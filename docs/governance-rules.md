@@ -214,11 +214,11 @@ The scripts stop on a 401 or 403 and print the permission the call needs. They n
 - Managed workspaces the service principal holds no role on; their description isn't checked
 - A description that differs from the manifest
 - An owner with no access or a different role, and a principal with access that isn't an owner (the automation service principal is ignored)
-- A manifest tag that isn't applied, and an applied tag that isn't in the manifest
+- A manifest tag that isn't applied, and an applied tag that isn't in the manifest. A manifest without `tags` expects none, so drift reports every tag applied to that workspace.
 
 It doesn't compare capacity, domain or sensitivity label, and it changes nothing.
 
-It exits 0 when it finds no drift, 2 when it finds drift and 3 when a call returns 401 or 403. On exit 2 the workflow opens an issue from `drift-report.md`. On exit 3 the job fails, and the report says the check didn't run. `scripts/provision.py` also exits 3 on a 401 or 403.
+It exits 0 when it finds no drift, 2 when it finds drift and 3 when a call returns 401 or 403. It exits 1 on any other error. On exit 2 the workflow opens an issue from `drift-report.md`. On exit 3 the job fails, and the report says the check didn't run. On exit 1 the job fails with a traceback in the log and no report. `scripts/provision.py` also exits 3 on a 401 or 403.
 
 The workspace list and applied tags come from the admin List Workspaces API, and roles from one List Workspace Access Details call per managed workspace. Each API allows 200 requests an hour. When a call returns 429, 502, 503 or 504, `_request` in `scripts/_fabric.py` makes up to five attempts. Between attempts it waits as long as `Retry-After` says, up to an hour. Without a usable `Retry-After`, it waits 2 seconds, doubling after each attempt. If the fifth attempt fails too, the error says `exhausted retries` and gives the last status.
 
