@@ -286,6 +286,7 @@ or a rerun export doesn't count twice.
         WorkspaceId = tostring(payload.WorkspaceId),
         WorkSpaceName = tostring(payload.WorkSpaceName),
         ItemName = tostring(payload.ItemName),
+        ArtifactId = tostring(payload.ArtifactId),
         ArtifactKind = tostring(payload.ArtifactKind)
 }
 
@@ -1372,7 +1373,8 @@ workspace names match, such as `(prd|stg|dev|sbx)-.*`
 `scripts/drift.py` then counts a workspace as unmanaged only when its whole
 name matches, so drift also stops reporting workspaces that people create
 under other names. The Task 5 snapshot ignores the variable, so
-`unmanaged_new_last_day()` and the Task 8 rule still count them.
+`unmanaged_new_last_day()` and the Task 8 `newUnmanaged` rule still count
+them.
 
 As a Fabric admin, open OneLake catalog > **Govern** for tenant-wide
 insights. They come from admin monitoring storage, which Fabric creates the
@@ -1458,12 +1460,15 @@ challenges in its Task 7 decision record.
   outliers with `series_decompose_anomalies`
   ([Learn](https://learn.microsoft.com/kusto/query/series-decompose-anomalies-function?view=microsoft-fabric)).
 - **Trace a data agent.** Find who created, changed or shared
-  `agent-finance-revenue-qa` in `prd-fin-revenue` in the last 30 days. Query
-  `activity()` where `ItemName` is the agent and `WorkSpaceName` is the
-  workspace, and list the distinct `Operation` and `ArtifactKind` values
-  first: Learn's operation list names no data agent operation (checked
-  2026-12-01)
-  ([Learn](https://learn.microsoft.com/fabric/admin/operation-list)).
+  `agent-finance-revenue-qa` in `prd-fin-revenue` in the last 30 days.
+  Learn's operation list names no data agent operation (checked
+  2026-12-01), so look for generic ones such as `CreateArtifact`,
+  `UpdateArtifact` and `ShareArtifact`
+  ([Learn](https://learn.microsoft.com/fabric/admin/operation-list)). Get
+  the agent's `ArtifactId` from `activity()` by its `ItemName` and
+  `WorkSpaceName`, then query on that ID, which stays the same if someone
+  renames the agent. List the distinct `Operation` and `ArtifactKind`
+  values before you filter on them.
   Sharing an agent doesn't give access to its data, which is shared
   separately
   ([Learn](https://learn.microsoft.com/fabric/data-science/data-agent-sharing)).
