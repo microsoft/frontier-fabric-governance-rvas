@@ -71,7 +71,9 @@ Add `schemas/network.schema.json` for these files. The validator checks that:
 
 Declare these rules in `rules/policy.yaml` and implement them in `scripts/validate.py`. Then copy `rules/policy.yaml` to `api/policy.yaml` so the two stay identical.
 
-Extend `changed_workspace_files()` in `validate.py` to return changed `network/*.yaml` files, and add `network/*.yaml` to the `paths` of `.github/workflows/validate.yml`.
+Leave `changed_workspace_files()` and `all_workspace_files()` as they are, because `main()` checks every file they return as a workspace manifest. Give the network manifests a loop of their own in `main()`, just before `render_markdown`. On every run, it checks each `network/<workspace>.yaml` and appends a `FileResult` for each to `results`, so the findings share the workspace report and its exit code. The loop doesn't depend on which files changed, so it also catches a PR that changes only a workspace manifest these rules read, for example one that changes its `environment` or deletes it.
+
+Add `network/*.yaml` to the `paths` of `.github/workflows/validate.yml`.
 
 Add this line to `.github/CODEOWNERS`, so the security team approves every network change:
 
@@ -347,7 +349,7 @@ Write `scripts/audit_external_shares.py`. It lists the shares and compares them 
 GET https://api.fabric.microsoft.com/v1/admin/items/externalDataShares
 ```
 
-Start that file with an empty list, `shares: []`. Each entry you add later names the workspace, item, paths and recipient of one approved share. It isn't a workspace manifest, so `validate.py`, `apply_network.py` and the drift check skip it. The script writes any share that isn't on the list to `drift-external-share.md` and exits 2. It exits 3 on 401 or 403, and 0 when every share is approved.
+Start that file with an empty list, `shares: []`. Each entry you add later names the workspace, item, paths and recipient of one approved share. It isn't a network manifest, so the `network/` loop in `validate.py`, `apply_network.py` and the drift check skip it. The script writes any share that isn't on the list to `drift-external-share.md` and exits 2. It exits 3 on 401 or 403, and 0 when every share is approved.
 
 Keep it out of `drift.py`, so a 403 from this call doesn't hide the network findings. If the SPN runs the audit, create the `drift/external-share` label and add these steps to `.github/workflows/drift.yml` after the network drift step:
 

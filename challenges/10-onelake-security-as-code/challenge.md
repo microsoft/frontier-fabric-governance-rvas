@@ -125,7 +125,11 @@ Run the Graph lookup only when `LIVE_CHECKS` is `true`, like the existing live c
 
 Declare these rules in `rules/policy.yaml` and implement them in `scripts/validate.py`. Then copy `rules/policy.yaml` to `api/policy.yaml` so the two stay identical.
 
-`changed_workspace_files()` in `scripts/validate.py` picks up only `workspaces/*.yaml`. Extend it to `onelake-security/**/*.yaml`, and add `onelake-security/**` to the `paths` in `.github/workflows/validate.yml`.
+Leave `changed_workspace_files()` and `all_workspace_files()` as they are, because `main()` checks every file they return as a workspace manifest. Give the role manifests a loop of their own in `main()`, just before `render_markdown`. On every run, it checks each `onelake-security/<workspace>/<item>.yaml` and appends a `FileResult` for each to `results`, so the findings share the workspace report and its exit code.
+
+Have `graph_find_group()` raise `AuthError`, a `PermissionError`, on 401 or 403, as `graph_group_exists()` does. Catch `PermissionError` in the new loop the way the workspace loop does, so a live 401 or 403 still writes the stopped report and exits 2.
+
+The loop doesn't depend on which files changed, so full runs and runs without arguments check the role manifests too. So does a PR that changes only a file the rules read, such as `items/dev-sales-core/lh_sales.yaml` for the `schemaEnabled` rule. For that PR to run the workflow, add `onelake-security/**` to the `paths` in `.github/workflows/validate.yml`, and `items/**` if challenge 02 didn't add it.
 
 Add the entry to `.github/CODEOWNERS`:
 
@@ -332,6 +336,8 @@ Add `schemas/onelake-shortcuts.schema.json` and these validator rules:
 - `mode` is `passthrough` or `delegated`;
 - a target outside OneLake, or in another tenant, has `mode: delegated`;
 - a delegated shortcut has a `justification`.
+
+`shortcuts.yaml` sits next to the role manifests, so the `onelake-security/` loop in `validate.py` checks it against this schema and these rules instead of the role ones. Make `apply_onelake_security.py` and the role drift check skip it: read as a role manifest, it has no roles, and the bulk call would delete every role on `lh_sales`.
 
 The CODEOWNERS entry from Task 2 already makes `@your-org/fabric-security` approve every change in `onelake-security/`, delegated shortcuts included.
 

@@ -14,14 +14,15 @@ The paths are in [section 5 of the challenges overview](challenges-overview.md#5
 
 ## Platform engineer
 
-Path A proves control before workloads scale. Add challenge 11 after 01, so the network rules exist before data lands. Add 09 and 13 after 03, so the catalog metadata and the Purview transition assessment are done before 04 grants access. Purview Data Governance is retiring; support ends 12 November 2027.
+Path A proves control before workloads scale. Add challenge 11 after 01, so the network rules exist before data lands, and 09 after 03, so the catalog metadata is in place before 04 grants access. Purview Data Governance is retiring; support ends 12 November 2027. Challenge 13, the Purview transition assessment, needs 04 and 05 as well as 09. Path A leaves items and the medallion until the control plane is hardened, so take 02 and 05 after 07, then 13. Challenge 13 pilots in `prd-fin-revenue`, which challenge 08 creates, and runs challenge 05's gold notebook there; without 08, it pilots in `dev-fin-revenue`.
 
-**Order:** 00 → 01 → 11 → 03 → 09 → 13 → 04 → 07 → Capstone
+**Order:** 00 → 01 → 11 → 03 → 09 → 04 → 07 → 02 → 05 → 13 → Capstone
 
 **Learn training:**
 
 - Before 03, the [Secure and govern analytics data in Microsoft Fabric](https://learn.microsoft.com/training/paths/secure-govern-analytics-data/) learning path (188 min). It covers the Fabric security model, workspace and item permissions, warehouse security, sensitivity labels and endorsement.
 - Before 07, [Monitor activities in Microsoft Fabric](https://learn.microsoft.com/training/modules/monitor-fabric-items/) (61 min).
+- Before 02 and 05, the CI/CD and medallion modules in the [data engineer](#data-engineer) list.
 - For 11, the network security docs in the challenge's references.
 
 **Certification:** DP-700. Add SC-401 if you own sensitivity labels and DLP.
@@ -64,7 +65,7 @@ Place each one after its prerequisites. The last column shows where this plan pu
 | [10 — OneLake security as code](../challenges/10-onelake-security-as-code/challenge.md) | 00, 01, 02, 04 | Fabric admin, after 04; data engineer, second wave |
 | [11 — Network exfiltration guardrails](../challenges/11-network-exfiltration-guardrails/challenge.md) | 00, 01 | Platform engineer, after 01 |
 | [12 — Tenant settings and policies as code](../challenges/12-tenant-settings-policies-as-code/challenge.md) | 00, 01, 03 | Fabric admin, after 03 |
-| [13 — Purview transition assessment](../challenges/13-purview-transition-assessment/challenge.md) | 00, 01, 03, 09 | Platform engineer, after 09 |
+| [13 — Purview transition assessment](../challenges/13-purview-transition-assessment/challenge.md) | 00, 01, 03, 04, 05, 09; 08 to pilot in production | Platform engineer, after 05 |
 
 ## Certifications
 
