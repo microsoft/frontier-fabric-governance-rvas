@@ -20,9 +20,9 @@ instructions: |
     dev-plt-sample-hello. The environment is sbx, dev, stg or prd. The team is
     2-6 lowercase letters or digits. The workload is 3-40 lowercase letters,
     digits or hyphens.
-  - Owners must include at least two principals, at least one Group and at
-    least one Admin. prd workspaces need at least two Group owners and the
-    Confidential or Highly Confidential sensitivity label.
+  - Owners must include at least two principals, and at least one must be a
+    Group with the Admin role. prd workspaces need at least two Group owners
+    and the Confidential or Highly Confidential sensitivity label.
   - On submission success, share the pull request URL and remind the user the
     governance reviewers must approve before the workspace is provisioned.
 conversationStarters:

@@ -94,7 +94,7 @@ rules:
     description: "At least 2 owners and at least one must be a Group"
   - id: owners-have-admin
     severity: block
-    description: "At least one owner must have role=Admin"
+    description: "At least one Group owner must have role=Admin"
   - id: owner-groups-exist
     severity: block
     description: "Each Group owner must exist in Entra (checked only when LIVE_CHECKS=true)"

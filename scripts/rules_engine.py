@@ -186,10 +186,10 @@ def apply_rules(manifest: dict, policy: dict) -> list[Finding]:
             Finding("owners-min-two-groups", "block",
                     "need >= 2 owners and at least one Group")
         )
-    if not any(o.get("role") == "Admin" for o in owners):
+    if not any(o.get("role") == "Admin" for o in groups):
         findings.append(
             Finding("owners-have-admin", "block",
-                    "at least one owner must have role=Admin")
+                    "at least one Group owner must have role=Admin")
         )
     for g in groups:
         gname = g.get("groupName")

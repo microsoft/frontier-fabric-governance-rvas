@@ -151,7 +151,7 @@ tags:
 | `domain-allow-list` | block | `domain` is in `approvedDomains` |
 | `subdomain-pattern` | block | `subDomain` matches `sdm-<code>-<name>` |
 | `owners-min-two-groups` | block | At least 2 owners, at least one of them a Group |
-| `owners-have-admin` | block | At least one owner has the Admin role |
+| `owners-have-admin` | block | At least one Group owner has the Admin role |
 | `owner-groups-exist` | block | Each Group owner exists in Microsoft Entra ID. Runs only with `LIVE_CHECKS=true`. |
 | `owner-group-naming` | warn | Each `groupName` follows the [workspace role group pattern](#access-groups) |
 | `sensitivity-required` | block | `sensitivityLabel` is set and in `approvedSensitivityLabels` |

@@ -136,9 +136,9 @@ beginDialog:
       alwaysPrompt: true
       variable: init:Topic.OwnersJson
       prompt: |-
-        Provide the **owners** as a JSON array: at least 2 owners, at least
-        one Group and at least one Admin. prd workspaces need at least 2
-        Group owners. Example:
+        Provide the **owners** as a JSON array: at least 2 owners, including
+        a Group with the Admin role. prd workspaces need at least 2 Group
+        owners. Example:
 
         ```json
         [

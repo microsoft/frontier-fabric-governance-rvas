@@ -53,7 +53,7 @@ Greet the user, then collect the fields below in this order. Repeat each answer 
     - `role`: `Admin`, `Member`, `Contributor` or `Viewer`
     - `groupName` (Groups only): the group's display name, which should follow `grp_<fabric|powerbi>_<env>_<team>_<role>`, for example `grp_fabric_dev_plt_admin`
 
-    Policy requires **at least one Group owner** and **at least one Admin**.
+    Policy requires **at least one Group owner with the Admin role**.
 13. **tags** (optional): up to 10 existing Fabric tag names. Skip this if the user has none.
 
 ## Pre-flight validation
