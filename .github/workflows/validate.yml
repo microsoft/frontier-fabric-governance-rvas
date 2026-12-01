@@ -38,6 +38,7 @@ jobs:
           echo "$GITHUB_WORKSPACE/.venv/bin" >> $GITHUB_PATH
 
       - name: Azure login (OIDC, optional live checks)
+        if: vars.LIVE_CHECKS == 'true'
         uses: azure/login@7ddb5af1ef8758cf1353cf3b42f940aee27ba21c # v3.0.2
         continue-on-error: true
         with:
