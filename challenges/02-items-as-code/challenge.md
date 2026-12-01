@@ -409,6 +409,8 @@ keep those codes for the new checks.
 
 ### Task 6 — Build the gold tables and check from chat
 
+> **Preview** (checked 2026-12-01): Fabric Data Warehouse MCP server, which `/sqldw-cli` uses to run T-SQL — [Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server). GA route: save the DDL below as `items/dev-fin-revenue/wh_gold_revenue.sql` yourself and run it in the warehouse's SQL query editor.
+
 In a Copilot CLI session:
 
 ```text
@@ -457,7 +459,8 @@ Promoting these items to `stg-fin-revenue` and `prd-fin-revenue` is
 Finance keeps exchange rates once, in a shared reference lakehouse, and other
 lakehouses read them through OneLake shortcuts instead of copying them. A
 shortcut is item configuration, so it gets a manifest entry and a PR check.
-Its authentication mode decides whose identity reads the target, and an
+Its authentication mode decides whose identity reads the target, though T-SQL
+in its default mode reads a passthrough shortcut as the lakehouse owner. An
 existing shortcut's mode can't change.
 
 First, add the reference data. Save `workspaces/dev-fin-core.yaml`:
@@ -651,8 +654,19 @@ POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{lakehou
 
 Creating a shortcut needs Write on the lakehouse and Read on the target. The
 SPN created both workspaces, so it's an Admin in each. With passthrough,
-everyone who reads `fx_rates` also needs read access to `lh_fin_ref`. The two
-workspaces share owner groups, so their members have it.
+OneLake reads the target as the user who reads `fx_rates`, for example from a
+notebook, so that user needs read access to `lh_fin_ref`. The two workspaces
+share owner groups, so their members have it.
+
+T-SQL reads differently. The lakehouse's SQL analytics endpoint starts in
+delegated identity mode: it reads the target as the lakehouse owner, and its
+SQL permissions decide who sees the rows. The owner is the SPN, because it
+created the lakehouse, and Learn's troubleshooting for these queries says the
+owner can't be a service principal. Before you query `fx_rates` with T-SQL, a
+member of `grp_fabric_dev_fin_admin`, the lakehouse's `owner` in its manifest,
+takes it over: in the lakehouse's settings, on the **About** tab, select
+**Take over**. That needs read and write permissions on the lakehouse. The new
+owner also needs read access to `lh_fin_ref`.
 
 Merge these changes in one PR. The provisioner creates `fx_rates`, and a
 second run leaves it alone.
@@ -669,8 +683,8 @@ service principal.
 
 | | Passthrough | Delegated |
 |---|---|---|
-| Identity that reads the target | The user who reads the shortcut | A connection's identity, such as an organizational account or a service principal |
-| Who needs access to the target | Every reader | The connection's identity |
+| Identity that reads the target | The user who reads the shortcut, except T-SQL in delegated identity mode (the default) and Direct Lake over SQL, which read as the item owner | A connection's identity, such as an organizational account or a service principal |
+| Who needs access to the target | Every reader, or the item owner for those engines | The connection's identity |
 | What a reader sees | What they can read at the target | The intersection of their access at the shortcut and the connection identity's access at the target |
 | OneLake in the same tenant | Default | Optional, chosen at creation |
 | OneLake in another tenant, or external storage such as S3 or ADLS | Not available | Always |
@@ -727,6 +741,9 @@ rules still review it.
 
 - **Column descriptions.** Challenge 09's stretch goal for table and column
   descriptions also applies to the silver and gold tables here.
+
+> **Preview** (checked 2026-12-01): Fabric Data Warehouse MCP server, which `/sqldw-cli` uses to run T-SQL — [Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server). GA route: run the statements in the SQL query editor.
+
 - **Row-level security.** Ask `/sqldw-cli` for a security policy on
   `fact_revenue` that filters rows by `region_code`, and keep the DDL in
   `wh_gold_revenue.sql`.

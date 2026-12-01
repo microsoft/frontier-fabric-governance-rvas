@@ -755,8 +755,17 @@ jobs:
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
         run: |
+          set -o pipefail
+          mkdir "$RUNNER_TEMP/scaffold"
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/scaffold"
+          cd "$RUNNER_TEMP/scaffold"
           PROMPT="Use the e2e-medallion-architecture skill to write files only. Follow medallion/finance-revenue.yaml, schemas/medallion.schema.json, schemas/item.schema.json and rules/items.yaml. Write medallion/$NAME.yaml with the description \"$DESCRIPTION\" and one stage: the environment in workspaces/$WORKSPACE.yaml, mapped to $WORKSPACE. Write the item manifests and notebook sources it names under items/$WORKSPACE/, with three schema-enabled lakehouses, one per layer. Don't create anything in Fabric."
           copilot -p "$PROMPT" -s --no-ask-user --allow-tool='write' --deny-tool='shell'
+
+      - name: Copy the files back without .git
+        run: |
+          set -o pipefail
+          tar -C "$RUNNER_TEMP/scaffold" --exclude=.git -cf - . | tar -xf -
 
       - name: Keep changes inside items and medallion
         run: |
@@ -783,8 +792,16 @@ Store a fine-grained personal access token with the **Copilot Requests**
 permission as the repository secret `COPILOT_PAT`; the CLI reads it from
 `COPILOT_GITHUB_TOKEN`. The run is unattended, so it allows only the `write`
 tool and denies `shell`. Don't use `--allow-all` here: the job holds a token
-that can push to the repo. The check step fails the run if Copilot changed
-anything outside `items/` and `medallion/`, or wrote nothing.
+that can push to the repo.
+
+Writing files is still enough to run code in a Git checkout. Git runs
+commands that `.git/config` names, such as a clean filter, so an agent that
+could write there could run code in a job that can push. That's why Copilot
+works in a copy of the repo under `$RUNNER_TEMP`, with no `.git` folder. The
+copy step brings new and changed files back without `.git`; it doesn't carry
+deletions back, which a scaffold doesn't need. The check step then fails the
+run if Copilot changed anything outside `items/` and `medallion/`, or wrote
+nothing.
 
 The workflow pushes a branch and stops. Open the pull request from
 `medallion/<name>` yourself: events from `GITHUB_TOKEN` don't start other
