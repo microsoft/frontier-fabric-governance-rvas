@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nightly drift check: compares the tenant's workspaces with workspaces/*.yaml.
+"""Daily drift check: compares the tenant's workspaces with workspaces/*.yaml.
 
 It reports:
   - unmanaged: active workspaces that have no manifest
