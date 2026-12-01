@@ -330,7 +330,10 @@ The sample rows include a duplicate invoice, a missing customer and untidy
 currency codes for challenge 02's silver notebook, and an invoice with no
 region for gold's constraints in Task 4. A real ingest reads the source with
 `notebookutils.credentials.getSecret("https://kv-contoso-fin.vault.azure.net/", "fin-revenue-sql")`,
-never with a connection string in the file.
+never with a connection string in the file. `getSecret` uses the credentials
+of the user the notebook runs as. On a schedule that's the person who created
+or last updated the schedule (Task 4), so that person needs permission to
+read secrets in `kv-contoso-fin`.
 
 **Deliberate failure:** in `lh_gold_revenue.yaml`, remove
 `endorsement: Certified`, set `sensitivityLabel` to `General`, remove `Gold`
@@ -486,6 +489,11 @@ schedule. In the UI the same schedule is under the lakehouse's
 Over REST it's
 `POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{itemId}/jobs/RefreshMaterializedLakeViews/schedules`.
 
+Learn doesn't say whether a schedule created through the API sends failure
+emails. Open it under **Manage schedules**, expand **Advanced settings**,
+check that **Failure notification** is On and add
+`grp_fabric_dev_fin_contributor`, as for the notebooks below.
+
 **Schedule the notebooks.** Learn's notebook API page lists job calls that
 run, cancel and check a notebook, but none that schedule one, and the
 schedule API reference names no notebook job type. Use each notebook's
@@ -496,8 +504,10 @@ so leave each layer time to finish. Under **Failure notifications**, add
 schedules and are sent only for scheduled runs.
 
 **Know who runs each schedule.** A notebook runs as the person who created or
-last updated its schedule. Ask `jobs_list-item-schedules` for each item's
-schedules and owners, and plan for these rules:
+last updated its schedule. `jobs_list-item-schedules` returns each schedule's
+owner, but it needs the job type, and Learn names none for notebook
+schedules. Use it for gold's `RefreshMaterializedLakeViews` schedule, record
+who created or last updated each notebook schedule, and plan for these rules:
 
 - Creating or changing a schedule needs Contributor or higher in the
   workspace, or Write permission on the item.
@@ -689,7 +699,9 @@ Ask the Core MCP:
 
 `search_catalog` matches names, workspace names and descriptions. Its results
 carry no tags, labels or endorsement, and new or changed items can take a
-while to appear in them, so the scan stays the audit of record.
+while to appear in them, so the scan stays the audit of record. Besides
+items, the Catalog Search API that `search_catalog` calls can return
+workspaces and objects such as tables.
 
 **Audit with the Skill.** In a Copilot CLI session:
 
@@ -759,10 +771,12 @@ jobs:
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
           COPILOT_CLI_VERSION: ${{ vars.COPILOT_CLI_VERSION }}
+          SKILLS_FOR_FABRIC_REF: ${{ vars.SKILLS_FOR_FABRIC_REF }}
         run: |
           test -n "$COPILOT_CLI_VERSION" || { echo "Set the COPILOT_CLI_VERSION variable"; exit 1; }
+          test -n "$SKILLS_FOR_FABRIC_REF" || { echo "Set the SKILLS_FOR_FABRIC_REF variable"; exit 1; }
           npm install -g "@github/copilot@$COPILOT_CLI_VERSION"
-          copilot plugin marketplace add microsoft/skills-for-fabric
+          copilot plugin marketplace add "microsoft/skills-for-fabric#$SKILLS_FOR_FABRIC_REF"
           copilot plugin install fabric-skills@fabric-collection
 
       - name: Scaffold
@@ -803,14 +817,29 @@ jobs:
           git push origin "medallion/$NAME"
 ```
 
-Set the repository variable `COPILOT_CLI_VERSION` to a published version you
-have tested. `npm view @github/copilot version` shows the latest.
+Set two repository variables to versions you have tested:
+`COPILOT_CLI_VERSION` to a published CLI version and `SKILLS_FOR_FABRIC_REF`
+to a [skills-for-fabric release](https://github.com/microsoft/skills-for-fabric/releases)
+tag such as `v0.3.23`. `npm view @github/copilot version` shows the latest
+CLI version.
 
-Store a fine-grained personal access token with the **Copilot Requests**
-permission as the repository secret `COPILOT_PAT`; the CLI reads it from
-`COPILOT_GITHUB_TOKEN`. The run is unattended, so it allows only the `write`
-tool and denies `shell`. Don't use `--allow-all` here: the job holds a token
-that can push to the repo.
+Create a fine-grained personal access token with your personal account, not
+an organization, as its **Resource owner**, and give it the
+**Copilot Requests** account permission. Store it as the repository secret
+`COPILOT_PAT`; the CLI reads it from `COPILOT_GITHUB_TOKEN`. Copilot CLI then
+authenticates as you: AI credits come from your Copilot seat, and your
+license decides which models and features it can use.
+
+In an organization's repository, GitHub recommends the built-in
+`GITHUB_TOKEN` with the `copilot-requests: write` permission instead. Usage
+is then billed to the organization and needs its
+**Allow use of Copilot CLI billed to the organization** policy. This job's
+`GITHUB_TOKEN` can push (`contents: write`), so the challenge gives Copilot a
+separate token that can't.
+
+The run is unattended, so it allows only the `write` tool and denies `shell`.
+Don't use `--allow-all` here: the job holds a token that can push to the
+repo.
 
 Writing files is still enough to run code in a Git checkout. Git runs
 commands that `.git/config` names, such as a clean filter, so an agent that
@@ -906,7 +935,8 @@ Task 3, so that `fact_revenue` gets the new column.
       that drops `endorsement: Certified` from a gold item, labels it General
       or removes its `Gold` tag fails `gold-metadata-minimum`.
 - [ ] Bronze, silver and gold hold data, gold refreshes on its 04:00 UTC
-      schedule, and `jobs_list-item-schedules` shows who owns each schedule.
+      schedule, you've recorded who owns each notebook schedule and
+      `jobs_list-item-schedules` shows who owns gold's schedule.
 - [ ] After a refresh, the lineage view reports the row that `known_region`
       dropped, and `gold.fact_revenue` has no row without a region.
 - [ ] `sm_gold_revenue` was created from the files in the repo and reads
@@ -937,21 +967,22 @@ Task 3, so that `fact_revenue` gets the new column.
 - **Create the model in one call.** Create `sm_gold_revenue` with
   `POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/semanticModels`,
   which takes the definition in its request, and compare it with Create Item.
-
-> **Preview** (checked 2026-11-27): Event-triggered materialized lake view refresh — [Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/schedule-lineage-run). GA route: a time-based schedule.
-
-- **Refresh on change.** Refresh gold when silver changes instead of at a
-  fixed time.
-- **Schedule across lakehouses.** Once silver is a view, schedule silver and
-  gold together from gold's lineage, which shows one level of parents in
-  other lakehouses. Scheduling an upstream view needs Contributor on its
-  lakehouse.
+- **Schedule across lakehouses.** Once silver is a view, refresh silver and
+  gold together from gold's schedule: turn on **Extended lineage** in the
+  schedule configuration and select silver's lakehouse. Including a lakehouse
+  in the refresh needs ReadWrite on it and, if OneLake-based permissions are
+  enabled, ReadWrite on the required views.
 - **Add a report.** Add `rpt_gold_revenue` over `sm_gold_revenue` as a
   manifest and definition. Add `Report` to `type` in
   `schemas/item.schema.json`, with a `report` block whose `source` names its
   definition folder, add `Report: '^rpt_[a-z0-9_]{3,40}$'` to `namePatterns`
   in `rules/items.yaml` and have the provisioner create it as Task 5 does for
   the semantic model. Challenge 08 creates it if you don't.
+
+> **Preview** (checked 2026-11-27): Event-triggered materialized lake view refresh — [Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/schedule-lineage-run). GA route: a time-based schedule.
+
+- **Refresh on change.** Refresh gold when silver changes instead of at a
+  fixed time.
 
 ## MCP tips
 
