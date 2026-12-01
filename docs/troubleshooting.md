@@ -19,7 +19,7 @@ copilot mcp remove fabric
 copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
 ```
 
-`copilot mcp remove` only removes servers in `~/.copilot/mcp-config.json`. If `copilot mcp list` shows `fabric` under Workspace, edit the repository's `.mcp.json` or `.github/mcp.json` instead. In VS Code, open **Chat: Open Customizations** > **MCP Servers** and choose **Uninstall** from the server's **...** menu, or delete its entry from `.vscode/mcp.json`. Then add it again with **MCP: Add Server**.
+`copilot mcp remove` only removes servers in `~/.copilot/mcp-config.json`. If `copilot mcp list` shows `fabric` under Workspace, edit the repository's `.mcp.json` or `.github/mcp.json` instead. In VS Code, open **Chat: Open Customizations** > **MCP Servers** and choose **Uninstall** from the server's **...** menu, or delete its entry from the file that defines it. Then add it again as [Install](mcp-and-skills.md#install) describes.
 
 ### A tool can't find a workspace
 

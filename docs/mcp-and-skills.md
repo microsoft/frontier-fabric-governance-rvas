@@ -21,7 +21,7 @@ Challenge 00 installs the first two servers. The rest are optional. Statuses wer
 | [Data Warehouse MCP](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server) | Remote | Preview | Run T-SQL against a warehouse or SQL analytics endpoint |
 | [Eventhouse MCP](https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-eventhouse) | Remote | Preview | Discover schemas and run KQL against Eventhouse data |
 | [Activator MCP](https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-activator) | Remote | Preview | Create and manage monitoring rules |
-| [Operations agent MCP](https://learn.microsoft.com/fabric/real-time-intelligence/mcp-overview) | Remote | Preview | Configure operations agent instructions, playbooks and monitoring |
+| [Operations agent MCP](https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-operations-agent) | Remote | Preview | Configure operations agent instructions, playbooks and monitoring |
 | [Fabric IQ MCP](https://learn.microsoft.com/fabric/iq/connectors/fabric-iq-mcp) | Remote | GA | Find reports and semantic models and run read-only DAX queries as the signed-in user |
 | [Power BI Authoring MCP](https://learn.microsoft.com/power-bi/developer/mcp/power-bi-authoring-mcp) | Remote or local | Remote Preview, local GA | Author semantic models |
 | [Data agent MCP](https://learn.microsoft.com/fabric/data-science/data-agent-mcp-server) | Remote | GA | Ask a published data agent questions grounded in its data sources |
@@ -97,20 +97,7 @@ Both ways write the server to `~/.copilot/mcp-config.json`:
 
 A repository can also define servers in `.mcp.json` or `.github/mcp.json`. Project config wins over `~/.copilot/mcp-config.json`, `.mcp.json` wins over `.github/mcp.json`, and Copilot CLI loads either one only after you trust the folder. Reference secrets as `${VAR}` instead of writing them into the file.
 
-In VS Code, run **MCP: Add Server**, choose **HTTP**, enter the URL and name the server `fabric`. Or add it to `.vscode/mcp.json`:
-
-```json
-{
-  "servers": {
-    "fabric": {
-      "type": "http",
-      "url": "https://api.fabric.microsoft.com/v1/mcp/core"
-    }
-  }
-}
-```
-
-Copilot CLI doesn't read `.vscode/mcp.json`.
+In VS Code, with Copilot selected, run **Chat: Open Customizations**, select **MCP Servers** and select **Add Server** (+) in the **User** group. Choose **HTTP**, enter the URL, enter `fabric` as the server ID and select **Global** > **Copilot Global**. That saves it in `~/.copilot/mcp-config.json`, so Copilot CLI uses it too ([Add and use MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers)). Don't add new servers to `.vscode/mcp.json`: it belongs to VS Code's Local harness, which retires in February 2027, and Copilot CLI doesn't read it.
 
 ### Check that it works
 
@@ -233,7 +220,7 @@ For Copilot CLI, add the server to `~/.copilot/mcp-config.json` with your app's 
 }
 ```
 
-In the GitHub Copilot app, use **Customize** > **MCP** > **Add server** > **HTTP** with the same name, URL and client ID. In VS Code, put the client ID in `oauth.clientId` in `mcp.json`. See the [overview](https://learn.microsoft.com/graph/mcp-server/overview) and [Get started](https://learn.microsoft.com/graph/mcp-server/get-started).
+In the GitHub Copilot app, use **Customize** > **MCP** > **Add server** > **HTTP** with the same name, URL and client ID. VS Code, with Copilot selected, reads the same `~/.copilot/mcp-config.json` ([MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)). Learn's [Get started](https://learn.microsoft.com/graph/mcp-server/get-started) still puts the client ID in `oauth.clientId` in VS Code's user `mcp.json`, which belongs to the Local harness. See also the [overview](https://learn.microsoft.com/graph/mcp-server/overview).
 
 ## What no MCP tool covers
 
@@ -348,7 +335,7 @@ Older material uses retired names. Use the current ones:
 | `powerbi-consumption-cli` | `fabriciq` (natural-language questions) or `semantic-model-authoring` (DAX `INFO` metadata) |
 | `onelake-catalog-govern-cli` | `onelake-catalog-cli` |
 
-(`*` is authoring, consumption or operations). None ships in v0.3.23. They changed across releases v0.3.2 to v0.3.20, so never attribute them to a single release.
+(`*` is authoring or consumption, and for `spark` and `sqldw` also operations). None ships in v0.3.23. They changed across releases v0.3.2 to v0.3.20, so never attribute them to a single release.
 
 ## How the pieces fit
 
