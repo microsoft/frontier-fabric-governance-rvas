@@ -213,6 +213,13 @@ Then write `scripts/apply_domains.py`. It runs as the SPN after a merge to
    doesn't need contributor rights. This step runs on every provision run, so
    it also removes contributors that someone adds in the portal.
 
+   Learn says subdomains currently have general settings only
+   ([Learn](https://learn.microsoft.com/fabric/governance/domains)), and the
+   role assignment API pages don't mention subdomains. If List Role Assignments
+   or Role Assignments Bulk Unassign rejects a subdomain's ID with an error
+   other than 401 or 403, print a warning that names the subdomain and go on to
+   the next one. A 401 or 403 still stops the script.
+
 6. Print a map from each manifest name to its domain ID.
 
 After the first run, copy the printed IDs into the manifests as `id`, in a
@@ -253,7 +260,7 @@ Add one manifest per capacity under `capacities/`, named after its key in
 Fabric Core MCP connected:
 
 ```text
-Use list_capacities and draft one YAML file per capacity for capacities/, with name, capacityId, region and sku. Name them contosononprodf2 and contosoprodf4.
+Use list_capacities and draft one YAML file per capacity for capacities/, with name, capacityId, region and sku. Name them contosononprodf2 and contosoprodf4. Write region as the Azure short name, such as northeurope.
 ```
 
 Then add the environments each capacity accepts:
@@ -327,12 +334,16 @@ Repeat with `capacity=66666666-6666-6666-6666-666666666666`. Both calls need
 a capacity admin, so the drift job can't check these settings.
 
 In the Capacity Metrics app, the **System events** table on the Compute page
-shows `SurgeProtectionActive` when surge protection starts rejecting and
-`NotOverloaded` when the capacity is back below all thresholds. Jobs that are
-already running continue, so the percentage can pass the threshold. Surge
-protection doesn't block operations billed with autoscale or affect OneLake
-activities, and it doesn't guarantee that interactive requests aren't delayed
-or rejected.
+shows `SurgeProtectionActive` when surge protection starts rejecting background
+operations. It shows `InteractiveDelayAndSurgeProtectionActive` or
+`InteractiveRejectedAndSurgeProtectionActive` when interactive operations are
+also delayed or rejected, and `NotOverloaded` when the capacity is back below
+all throttling and surge protection thresholds
+([Learn](https://learn.microsoft.com/fabric/enterprise/surge-protection)). Jobs
+that are already running continue, so the percentage can pass the threshold.
+Surge protection doesn't block operations billed with autoscale or affect
+OneLake activities, and it doesn't guarantee that interactive requests aren't
+delayed or rejected.
 
 ### Task 3 — Validate placement
 
@@ -454,7 +465,7 @@ moved to another domain in the portal is different: the drift job in Task 6
 reports it, and the next provision run moves it back. Start that run by hand
 from the Actions tab rather than waiting for the next merge.
 
-> **Preview** (checked 2026-11-27): Allow tenant and domain admins to override workspace assignments — [Learn](https://learn.microsoft.com/fabric/admin/service-admin-portal-domain-management-settings). GA route: unassign the workspace from its current domain, then assign it.
+> **Preview** (checked 2026-12-01): Allow tenant and domain admins to override workspace assignments — [Learn](https://learn.microsoft.com/fabric/admin/service-admin-portal-domain-management-settings). GA route: unassign the workspace from its current domain, then assign it.
 
 The domain APIs respect the domain management setting **Allow tenant and
 domain admins to override workspace assignments (preview)**. While it's on,
@@ -533,8 +544,12 @@ Connect-IPPSSession -UserPrincipalName compliance-admin@contoso.com
 Get-Label | Format-Table -Property DisplayName, Guid, Priority
 ```
 
-Record each label's `Guid` and `Priority` in `rules/labels.yaml`. A higher
-priority means a more sensitive label. Copy what `Get-Label` returns; your
+Record each label's `Guid` and `Priority` in `rules/labels.yaml`. Purview sets
+each label's priority by its place in the list. Learn recommends putting the
+least restrictive label at the top and the most restrictive at the bottom, so a
+higher priority usually means a more sensitive label
+([Learn](https://learn.microsoft.com/purview/sensitivity-labels#label-priority-order-matters)).
+Check that your labels follow that order. Copy what `Get-Label` returns; your
 priorities differ if your labels have sublabels.
 
 ```yaml
@@ -614,14 +629,23 @@ az login
 az rest --method post --url https://api.fabric.microsoft.com/v1/admin/items/bulkSetLabels --resource https://api.fabric.microsoft.com --body @labels-request.json
 ```
 
-**Route 3 — label one item by hand.** Someone who can edit the item, and has
-the label in their policy, sets it in the item's settings. Note the item in the
-PR or issue that asked for the label.
+If an item already has a label with protection settings, the administrator also
+needs usage rights to change it. The response gives each item a status, such as
+`Succeeded`, `InsufficientUsageRights` or `FailedToGetUsageRights`, so check it
+([Learn](https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels)).
+
+**Route 3 — label one item by hand.** Someone with a Power BI Pro or Premium Per
+User (PPU) license who can edit the item, and has the label in their policy,
+sets it in the item's settings
+([Learn](https://learn.microsoft.com/fabric/fundamentals/apply-sensitivity-labels)).
+Note the item in the PR or issue that asked for the label.
 
 **Prove it with the scanner.** The drift job in Task 6 reads every item's label
-with the metadata scanner (Power BI admin API; no Fabric API yet). The SPN calls
-it through the **Service principals can access read-only admin APIs** setting,
-with a token for `https://analysis.windows.net/powerbi/api/.default`:
+with the metadata scanner, a Power BI admin API that covers the whole tenant.
+Fabric's List Items also returns labels, but only in workspaces where the caller
+has the Viewer role or higher. The SPN calls the scanner through the
+**Service principals can access read-only admin APIs** setting, with a token for
+`https://analysis.windows.net/powerbi/api/.default`:
 
 ```http
 POST https://api.powerbi.com/v1.0/myorg/admin/workspaces/getInfo
@@ -650,17 +674,19 @@ the label's `id`.
 
 ### Task 6 — Detect drift
 
-`scripts/drift.py` reports unmanaged and missing workspaces, workspaces the
-SPN can't see, description differences, role drift and missing or extra tags.
-It doesn't compare domain, capacity or sensitivity label, and it doesn't check
-items. Add these checks:
+`scripts/drift.py` reports unmanaged and missing workspaces, workspaces the SPN
+can't see, description differences, role drift and missing or extra tags. If you
+did challenge 02's Task 5, it also reports item drift, including items with no
+label. It doesn't compare a workspace's domain or capacity with its manifest, or
+check its items' labels against the manifest's `sensitivityLabel`. Add these
+checks:
 
 - **Domain:** the workspace's `domainId` against the `id` of its manifest's
   subdomain.
 - **Capacity:** the workspace's `capacityId` against the `capacityId` in
   `capacities/<capacity>.yaml`.
-- **Item labels:** the scan from Task 5 against each manifest's
-  `sensitivityLabel`.
+- **Item labels:** the scan from Task 5. Each item's label must be at or above
+  its manifest's `sensitivityLabel`, by priority in `rules/labels.yaml`.
 - **Domain default labels:** each domain's `defaultLabelId` against its
   manifest's `defaultLabel`, through `rules/labels.yaml`.
 - **Domains:** Fabric domains that no manifest describes, and manifests with no
@@ -853,9 +879,11 @@ the models that the SPN deploys or owns. To test, a member of
 `grp_fabric_prd_fin_admin` publishes a small import model to
 `prd-fin-revenue`, labels it Highly Confidential and refreshes it. Open the
 policy, which shows **In simulation**, and select **View simulation** >
-**Items for review**. The first results can take hours. A simulation runs for
-up to 15 days, evaluates only items updated after it starts, and keeps its
-results for 30 days. Delete the test model afterward.
+**Items for review**. The first results can take hours. A simulation can run for
+up to 15 days and evaluates only items that are updated or refreshed after it
+starts. Its data is kept for 30 days
+([Learn](https://learn.microsoft.com/purview/dlp-simulation-mode-learn)). Delete
+the test model afterward.
 
 ## Success criteria
 
@@ -895,7 +923,10 @@ results for 30 days. Delete the test model afterward.
 - **Capacity scale as code.** Add `desiredSku` to the capacity manifests and
   reconcile it through Azure Resource Manager (`Microsoft.Fabric/capacities`).
   Use a separate Azure identity with Contributor on the capacity resource, not
-  the Fabric SPN, and make a change above F8 need CODEOWNERS approval.
+  the Fabric SPN. `CODEOWNERS` matches paths, not values, so it can't single out
+  a change above F8, and its `*` line already makes every capacity change need a
+  code owner's approval. Add a warning to `check_capacities()` for a
+  `desiredSku` above F8, so that the reviewer sees it.
 - **Domains in Terraform.** Manage Finance and its subdomains with the
   `microsoft/fabric` Terraform provider. Add `managedBy: terraform` to the
   domain schema and to `domains/dom-fin-corp.yaml`, and make
@@ -964,6 +995,14 @@ results for 30 days. Delete the test model afterward.
   with OIDC like `provision.yml`: `id-token: write`, `FABRIC_USE_OIDC=true`,
   and `FABRIC_TENANT_ID` and `FABRIC_CLIENT_ID` from `vars.AZURE_TENANT_ID`
   and `vars.AZURE_CLIENT_ID`.
+
+  The provider's docs say that `fabric_domain` supports a service principal,
+  that the caller must be a Fabric administrator and that a service principal's
+  app must have no Fabric permissions that need admin consent in the
+  Azure portal
+  ([Terraform Registry](https://registry.terraform.io/providers/microsoft/fabric/latest/docs/resources/domain)).
+  The SPN qualifies: the admin API settings in the prerequisites let it call the
+  admin domain APIs, and it has no admin-consent permissions.
 - **Workspace surge limits.** Stop one workspace from using up
   `contosononprodf2`, which sbx, dev and stg share. A capacity admin opens the
   OneLake catalog, selects **Govern** > **Capacities** > `contosononprodf2`
@@ -990,16 +1029,23 @@ results for 30 days. Delete the test model afterward.
 > **Preview** (checked 2026-11-27): Protection policies — [Learn](https://learn.microsoft.com/fabric/governance/protection-policies-create). GA route: none; stretch task.
 
 - **Protection policies.** A protection policy denies access to items with a
-  label, except for the users and groups it lists. Someone with at least the
-  Information Protection Admin role opens **Protection policies (preview)** in
-  the Microsoft Purview portal and selects **New protection policy**. Choose
-  Highly Confidential (one label per policy) and the data source
-  **Microsoft Fabric**, select **Allow users to retain full control**, and add
-  `grp_fabric_prd_fin_admin` and `sg-fabric-workspace-provisioner`. A service
-  principal can be added only through a security group, so leave out the
-  provisioner group and the SPN loses access to Highly Confidential items.
-  The policy covers supported items with the label in every workspace and
-  can take up to 24 hours to apply, so try it in a lab tenant.
+  label, except for the users and groups it lists. The label must apply
+  encryption and be scoped to Files & other data assets, and its protection
+  settings must include Control access
+  ([Learn](https://learn.microsoft.com/fabric/governance/protection-policies-create)).
+  The user who last applied the label isn't denied access to the item, even if
+  the policy doesn't list them
+  ([Learn](https://learn.microsoft.com/fabric/governance/protection-policies-overview)).
+  Someone with at least the Information Protection Admin role opens
+  **Protection policies (preview)** in the Microsoft Purview portal and selects
+  **New protection policy**. Choose Highly Confidential (one label per policy)
+  and the data source **Microsoft Fabric**, select
+  **Allow users to retain full control**, and add `grp_fabric_prd_fin_admin` and
+  `sg-fabric-workspace-provisioner`. A service principal can be added only
+  through a security group, so leave out the provisioner group and the SPN loses
+  access to Highly Confidential items. The policy covers supported items with
+  the label in every workspace and can take up to 24 hours to apply, so try it
+  in a lab tenant.
 
 ## MCP tips
 
@@ -1015,6 +1061,8 @@ results for 30 days. Delete the test model afterward.
   the SPN. Use the MCP server from chat.
 - `search_catalog` (Preview) finds items by name, but it can't confirm a
   workspace's domain. Use Get Workspace or the admin Domains APIs for that.
+
+> **Preview** (checked 2026-12-01): Catalog search API, which the `search_catalog` tool calls — [Learn](https://learn.microsoft.com/rest/api/fabric/core/catalog/search). GA route: List Items in each workspace, and Get Workspace or the admin Domains APIs for a workspace's domain.
 
 ## Skills tips
 
@@ -1075,12 +1123,15 @@ results for 30 days. Delete the test model afterward.
 - [Get Workspace](https://learn.microsoft.com/rest/api/fabric/core/workspaces/get-workspace)
 - [List Workspaces (admin)](https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspaces)
 - [Apply Workspace Tags (Preview)](https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags)
+- [List Capacities](https://learn.microsoft.com/rest/api/fabric/core/capacities/list-capacities)
 - [Surge protection](https://learn.microsoft.com/fabric/enterprise/surge-protection)
 - [Get Capacity Surge Protection](https://learn.microsoft.com/rest/api/fabric/core/surge-protection/get-capacity-surge-protection)
 - [Update Capacity Surge Protection](https://learn.microsoft.com/rest/api/fabric/core/surge-protection/update-capacity-surge-protection)
 - [Domain default sensitivity label (Preview)](https://learn.microsoft.com/fabric/governance/domain-default-sensitivity-label)
 - [Information protection in Fabric](https://learn.microsoft.com/fabric/governance/information-protection)
 - [Information protection tenant settings](https://learn.microsoft.com/fabric/admin/service-admin-portal-information-protection)
+- [Apply sensitivity labels to Fabric items](https://learn.microsoft.com/fabric/fundamentals/apply-sensitivity-labels)
+- [Learn about sensitivity labels](https://learn.microsoft.com/purview/sensitivity-labels)
 - [DLP for Fabric](https://learn.microsoft.com/fabric/governance/data-loss-prevention-configure)
 - [Get started with DLP for Fabric and Power BI](https://learn.microsoft.com/purview/dlp-powerbi-get-started)
 - [DLP simulation mode](https://learn.microsoft.com/purview/dlp-simulation-mode-learn)
@@ -1089,12 +1140,14 @@ results for 30 days. Delete the test model afterward.
 - [Create a protection policy](https://learn.microsoft.com/fabric/governance/protection-policies-create)
 - [Bulk Set Labels](https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels)
 - [Get Item](https://learn.microsoft.com/rest/api/fabric/core/items/get-item)
+- [List Items](https://learn.microsoft.com/rest/api/fabric/core/items/list-items)
 - [Get-Label](https://learn.microsoft.com/powershell/module/exchangepowershell/get-label)
 - [Metadata scanning](https://learn.microsoft.com/fabric/governance/metadata-scanning-overview)
 - [Post Workspace Info (scanner)](https://learn.microsoft.com/rest/api/power-bi/admin/workspace-info-post-workspace-info)
 - [Enable service principal access to admin APIs](https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis)
 - [Core MCP server](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/overview-core-mcp-server)
 - [Core MCP tools](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server)
+- [Catalog search (Preview)](https://learn.microsoft.com/rest/api/fabric/core/catalog/search)
 - [Terraform fabric_domain](https://registry.terraform.io/providers/microsoft/fabric/latest/docs/resources/domain)
 - [Skills for Fabric](https://github.com/microsoft/skills-for-fabric)
 - [About code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
