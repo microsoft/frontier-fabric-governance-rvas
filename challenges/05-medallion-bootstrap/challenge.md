@@ -687,10 +687,12 @@ hours, so the scan stays the audit of record.
 /onelake-catalog-cli
 ```
 
-Ask it to audit endorsement and sensitivity labels in `dev-fin-revenue`. Its
-admin-audit mode calls `/v1/admin/*` and needs a Fabric administrator; as an
-item owner, use its dataowner-audit mode. It only reads. Make any fix it
-suggests through a manifest and the routes above.
+Ask it to check domain assignment and description coverage in
+`dev-fin-revenue`. As an item owner, use its dataowner-audit mode. It only
+reads, and it doesn't report endorsement or labels. Its admin-audit mode
+reports both through the scanner, but it needs a Fabric administrator, so the
+scan in `drift.py` stays the audit of record. Make any fix it suggests through
+a manifest and the routes above.
 
 Deployment doesn't copy endorsement, so each stage needs its own
 certification: [challenge 08](../08-deployment-pipelines/challenge.md), Task
@@ -804,8 +806,9 @@ run if Copilot changed anything outside `items/` and `medallion/`, or wrote
 nothing.
 
 The workflow pushes a branch and stops. Open the pull request from
-`medallion/<name>` yourself: events from `GITHUB_TOKEN` don't start other
-workflows, so a pull request the workflow opened wouldn't be validated.
+`medallion/<name>` yourself. If the workflow opened it with `GITHUB_TOKEN`,
+validation wouldn't start on its own: someone with write access would have to
+approve the runs. A pull request you open starts validation at once.
 
 Run it from the Actions tab for a test medallion in a sandbox or dev
 workspace you own. Open the pull request, read what validation reports, and
@@ -949,8 +952,9 @@ Task 3, so that `fact_revenue` gets the new column.
   helps you schedule, refresh, monitor and diagnose them.
 - Use `semantic-model-authoring` for files only, let the provisioner create
   the model, and delete the report scaffold.
-- `onelake-catalog-cli` audits endorsement and labels without changing them.
-  Its admin-audit mode needs a Fabric administrator.
+- `onelake-catalog-cli`'s audit modes only read. Its dataowner-audit mode
+  doesn't report endorsement or labels. Its admin-audit mode does, but it
+  needs a Fabric administrator.
 - If the Skills aren't installed, run these from a terminal:
 
 ```bash

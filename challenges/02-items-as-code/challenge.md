@@ -98,13 +98,16 @@ Add `schemas/item.schema.json` for manifests saved as
 - `workspace`: matches the folder name and a manifest in `workspaces/`.
 - `type`: `Lakehouse`, `Notebook` or `Warehouse`.
 - `name`: the item's display name.
-- `description`: 30 to 256 characters. Fabric caps item descriptions at 256.
+- `description`: a string. Fabric caps item descriptions at 256 characters.
+  The `item-description-length` rule in Task 2 checks the length, so the
+  schema doesn't.
 - `owner`: the accountable group, one of the `groupName` values in the
   workspace manifest's `owners`. Fabric has no API to set an item's owner, so
   the manifest records it.
 - `sensitivityLabel`: required. Items don't inherit the workspace manifest's
   label.
-- `tags`: up to 10 tag names, the most Fabric allows on an item.
+- `tags`: a list of tag names. Fabric allows up to 10 on an item. The
+  `item-tags` rule in Task 2 checks the count, so the schema doesn't.
 - One block for the type: `lakehouse.schemaEnabled`, `notebook.source` (the
   notebook file, in the same folder) or `warehouse.collation`. Task 7 adds
   `lakehouse.shortcuts`.
@@ -144,8 +147,9 @@ warehouse:
 Two settings are fixed when an item is created: whether a lakehouse has
 schemas, and a warehouse's collation. Challenge 05's materialized lake views
 need schema-enabled lakehouses, and Fabric can't yet add schemas to an existing
-lakehouse. This warehouse is case-insensitive; the default collation,
-`Latin1_General_100_BIN2_UTF8`, is case-sensitive. To change either setting,
+lakehouse. This warehouse is case-insensitive. Without a collation, a new
+warehouse takes the workspace's default, which is the case-sensitive
+`Latin1_General_100_BIN2_UTF8` unless changed. To change either setting,
 create a new item and move the data.
 
 Save the notebook's manifest as
@@ -280,10 +284,16 @@ item descriptions and tags in `catalog/`.
 ### Task 3 — Check every PR
 
 Write `scripts/validate_items.py`, modeled on `scripts/validate.py`. It checks
-the manifests under `items/` (only the changed ones with `--changed-only`),
-writes `items-report.md`, and exits 0 when every rule passes, 1 on a failure
-and 2 when a live check gets a 401 or 403. Add `items-report.md` to
-`.gitignore`.
+the manifests under `items/` and writes `items-report.md`. It exits 0 when
+every rule passes, 1 on a failure and 2 when a live check gets a 401 or 403.
+Add `items-report.md` to `.gitignore`.
+
+With `--changed-only`, check each changed manifest and each manifest whose
+`notebook.source` file changed. When `workspaces/<workspace>.yaml` changed,
+check every manifest in `items/<workspace>/`. Like `validate.py`, check every
+manifest when a file under `rules/`, `schemas/` or `scripts/` changes, or when
+`git diff` fails. A list of changed manifests alone misses a PR that changes
+only a notebook or only a workspace's label.
 
 In `.github/workflows/validate.yml`, add `'items/**'` to
 `on.pull_request.paths`, and add two steps at the end of the job:
@@ -333,14 +343,21 @@ provisioner calls the Fabric REST APIs. Write `scripts/provision_items.py`:
    (`POST /v1/workspaces/{workspaceId}/items`). A lakehouse gets
    `"creationPayload": {"enableSchemas": true}`, because REST doesn't enable
    schemas unless asked. A warehouse gets
-   `"creationPayload": {"defaultCollation": "<collation>"}`. A notebook gets a
-   definition with one part, `notebook-content.py`, holding the file as
-   `InlineBase64`. A request can't carry both a definition and a creation
-   payload. Create Item can answer 202: poll the `Location` URL, honoring
+   `"creationPayload": {"defaultCollation": "<collation>"}`, as in the
+   collation article's Create Item sample. The Create Warehouse reference
+   names the field `collationType`, so after creating the warehouse, read
+   `properties.collationType` with Get Warehouse and fail the entry if it
+   differs. A notebook gets a definition with one part, `notebook-content.py`,
+   holding the file as `InlineBase64`. A request can't carry both a definition
+   and a creation payload. Create Item can answer 202 with an empty body, and
+   `_request` returns it as is: poll the `Location` URL, honoring
    `Retry-After`, until the operation succeeds or fails.
 5. For existing items, read the description and tags with Get Item, and update
-   a changed description with Update Item. For a notebook, compare Get Item
-   Definition with the file, and call Update Item Definition when they differ.
+   a changed description with Update Item. For a notebook, compare the
+   `notebook-content.py` part of Get Item Definition with the file, and call
+   Update Item Definition when they differ. Both calls can answer 202: poll
+   them as in step 4. When Get Item Definition's operation succeeds, read the
+   definition with Get Operation Result.
 6. Map tag names to IDs with one List Tags call, as `provision.py` does. Apply
    missing tags with Apply Tags and remove extra ones with Unapply Tags.
 
@@ -377,7 +394,9 @@ step after "Provision workspaces":
 
 Merging this change starts the workflow, because it touches `scripts/**`.
 Check that the four items exist, then run the workflow again from the Actions
-tab: the second run must write nothing.
+tab. In the second run, the **Provision items** step must write nothing.
+**Provision workspaces** still updates each workspace's description and
+capacity on every run.
 
 ### Task 5 — Report item drift
 
@@ -577,8 +596,9 @@ Next, declare the shortcut. Add an optional `lakehouse.shortcuts` list to
 - `target`: `onelake://<workspace>/<item>/<path>` for a OneLake target, or an
   `https://` URL for external storage.
 - `mode`: `passthrough` or `delegated`.
-- `justification`: required for `delegated`. Say who reads through the
-  connection's identity, and why.
+- `justification`: say who reads through the connection's identity, and why.
+  The `shortcut-delegated-justified` rule requires it for `delegated`, so the
+  schema doesn't.
 
 The lakehouse's `owner` owns its shortcuts. Add the shortcut to
 `items/dev-fin-revenue/lh_silver_revenue.yaml`:
@@ -726,7 +746,7 @@ rules still review it.
 - [ ] The four items in `dev-fin-revenue` and the two in `dev-fin-core` exist
       with the descriptions, tags and labels from their manifests.
 - [ ] The three changes in the Task 3 deliberate failure each fail validation.
-- [ ] A second provisioning run writes nothing.
+- [ ] In a second provisioning run, the Provision items step writes nothing.
 - [ ] An item you create by hand appears under `## Items` in the drift report,
       and the provisioner leaves it alone.
 - [ ] A tag you remove in the portal shows up as drift, and a manual
