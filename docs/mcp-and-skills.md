@@ -307,14 +307,14 @@ Invoke a Skill with `/SKILL-NAME`, followed by your request.
 | `ontology-cli` | Questions over new-experience ontologies (Preview); it can't create or upgrade them |
 
 - `/eventhouse-cli` works inside an existing KQL database. Create the Eventhouse first with the Core server's `create_item`.
-- `/activator-cli` needs the KQL database item ID and the workspace ID. Use a "becomes" condition and explicit `startTime` and `endTime` values, not `ago()`.
+- `/activator-cli` needs the KQL database item ID and the workspace ID. It prefers "becomes" conditions, which fire when a value crosses a threshold, not on every check. When the query returns a timestamp column, the Skill runs the source on a time axis, with `startTime` and `endTime` query parameters rather than `ago()`. When each row holds current state and has no timestamp, it uses snapshot mode with no time filter, as Challenge 07 Task 8 does.
 - For tenant-wide audits, `/onelake-catalog-cli` calls admin APIs, so run it as a Fabric administrator or as a service principal allowed to call read-only admin APIs.
 - No Skill manages OneLake security roles or network rules. Change roles with the Core server and network rules with REST, then prove the result with `spark-cli` or `sqldw-cli`.
 
 For example:
 
 ```text
-/eventhouse-cli In the KQL database "gov_audit" in workspace "dev-plt-audit", create the tables "pr_events" and "fabric_activity".
+/eventhouse-cli In KQL database "eh_gov_audit" of workspace "dev-plt-gov-audit", show the latest 10 rows of table gov_events.
 ```
 
 The Skill chooses its tools, often Core MCP tools and Fabric REST calls, and reports what it did.
