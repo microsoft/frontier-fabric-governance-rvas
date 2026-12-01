@@ -156,6 +156,24 @@ suggestions. Each rule fires when:
   whose manifest says `environment: prd`. Decide production from that field,
   never from the name.
 
+Check every `access/*.yaml` on each run, in a `check_access()` function of its
+own. `validate.yml` runs `validate.py --changed-only`, and
+`changed_workspace_files()` returns workspace manifests only. A PR that changes
+only `access/` would otherwise pass unchecked, even one that adds a User Admin
+to a production workspace. Checking every access file also catches a PR that
+changes only a manifest's `owners`, which `access-owners-declared` compares.
+Don't add access files to `changed_workspace_files()` or
+`all_workspace_files()`, because `main()` validates every file they return as a
+workspace manifest.
+
+Have `check_access()` return a `FileResult` for each access file. Call it in
+`main()`, just before `render_markdown`, so its findings go in the same report
+and a blocking one fails validation:
+
+```python
+results.extend(check_access())
+```
+
 ### Task 3 — Reconcile and report drift
 
 Extend `scripts/provision.py` so each `access/<workspace>.yaml` drives that
