@@ -10,7 +10,7 @@ Three facts shape the design:
 
 - Outbound access protection works only on F SKU capacities, not trials, and it doesn't work with external data sharing ([Learn](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview)).
 - The call that sets a workspace's network policy replaces the whole policy, and a `defaultAction` left out of the body becomes `Allow` ([Learn](https://learn.microsoft.com/rest/api/fabric/core/workspaces/set-network-communication-policy)). A pipeline must send the full policy every time.
-- Tenant-level Private Link with Block Public Internet Access protects every workspace, and it also turns off Govern in the OneLake catalog, the Capacity Metrics app and cross-tenant shortcuts for the whole tenant. For cross-tenant data access, Learn recommends OneLake data sharing without Private Link ([Learn](https://learn.microsoft.com/fabric/security/security-private-links-overview)). Turning it on is a design decision for the tenant, not a lab step.
+- Tenant-level Private Link with Block Public Internet Access protects every workspace, and it also turns off Govern in the OneLake catalog and cross-tenant shortcuts for the whole tenant. For cross-tenant data access, Learn recommends OneLake data sharing without Private Link ([Learn](https://learn.microsoft.com/fabric/security/security-private-links-overview)). The Chargeback app doesn't support private links ([Learn](https://learn.microsoft.com/fabric/enterprise/chargeback-app-install)). Learn disagrees about the Capacity Metrics app: the Private Link overview says the app doesn't support Private Link, but the app's own page says it supports tenant-level private links ([Learn](https://learn.microsoft.com/fabric/enterprise/metrics-app)), so test it. Turning tenant Private Link on is a design decision for the tenant, not a lab step.
 
 ## Learning objectives
 
@@ -341,7 +341,7 @@ Report a workspace whose default actions differ from its manifest in `network/`,
     labels: drift, governance, drift/network
 ```
 
-Two kinds of caller can list external data shares with the admin API: "The caller must be a Fabric administrator or authenticate using a service principal" ([Learn](https://learn.microsoft.com/rest/api/fabric/admin/external-data-shares-provider/list-external-data-shares)). A Fabric administrator's user token needs the delegated scope `Tenant.ReadWrite.All`. The SPN never gets that scope; it relies on the Admin API tenant settings instead. Learn doesn't say which of the two covers this call for a service principal, but challenge 00 turns on both. Learn adds a condition: "To use this API, enable the External data sharing admin switch for the calling principal." For the SPN, that means adding `sg-fabric-workspace-provisioner` to the "External data sharing" tenant setting. That setting also decides who can create shares, so the SPN could then create them in its workspaces. Decide who runs the audit, the SPN every night or a Fabric admin on demand, and record the decision in Task 7.
+Two kinds of caller can list external data shares with the admin API: "The caller must be a Fabric administrator or authenticate using a service principal" ([Learn](https://learn.microsoft.com/rest/api/fabric/admin/external-data-shares-provider/list-external-data-shares)). A Fabric administrator's user token needs the delegated scope `Tenant.ReadWrite.All`. The SPN never gets that scope; it relies on the Admin API tenant settings instead. Learn doesn't say which of the two covers this call for a service principal, but challenge 00 turns on both. Learn adds a condition: "To use this API, enable the External data sharing admin switch for the calling principal." For the SPN, that means adding `sg-fabric-workspace-provisioner` to the "External data sharing" tenant setting. That setting also decides who can create shares, so the SPN could then create them in its workspaces. Decide who runs the audit, the SPN every night or a Fabric admin on demand, and record the decision in Task 7. [Challenge 07](../07-audit-observability/challenge.md) Task 10 adds the same group to that setting for its share scan, so if you run that scan, the SPN can create shares whoever runs this audit. That task also keeps the share history in the audit store and alerts on new shares.
 
 Write `scripts/audit_external_shares.py`. It lists the shares and compares them with `network/external-shares.yaml`. The list comes in pages, so follow `continuationUri` until a response doesn't have it, and stay under the call's limit of 10 requests a minute:
 
@@ -411,8 +411,8 @@ Tenant-level Private Link with Block Public Internet Access protects every works
 | --- | --- | --- |
 | Outbound access protection | Workspace, outbound | F SKU only; no external data sharing; no PyPI; starter pools off |
 | IP firewall rules | Workspace, inbound | API in preview; doesn't support OneLake security, Power BI or Copilot |
-| Workspace-level Private Link | Workspace, inbound | F SKU only; one Private Link service per workspace; no deployment pipelines or Power BI semantic models |
-| Tenant Private Link with Block Public Internet Access | Tenant | Turns off Govern, the Capacity Metrics app and cross-tenant shortcuts |
+| Workspace-level Private Link | Workspace, inbound | F SKU only; one Private Link service per workspace; no deployment pipelines or Power BI semantic models; not on the workspace where the Capacity Metrics app is installed |
+| Tenant Private Link with Block Public Internet Access | Tenant | Turns off Govern and cross-tenant shortcuts; the Chargeback app doesn't support it; Learn disagrees on the Capacity Metrics app, so test it |
 
 ## External data share audit
 
