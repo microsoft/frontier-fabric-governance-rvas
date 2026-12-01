@@ -19,7 +19,7 @@ Challenge 04 Task 4 reads role members in the quarterly access review. This chal
 1. Model OneLake security roles as code (`onelake-security/<workspace>/<item>.yaml`).
 2. Apply them with the bulk API: a dry run on each PR, and a write guarded by an ETag on merge.
 3. Explain which identities the roles restrict, and prove that a denied read fails.
-4. Record each shortcut's target and access mode, and require approval for delegated shortcuts.
+4. Require the security team's approval for delegated shortcuts, and detect shortcuts that differ from their manifest.
 5. Inspect and dry-run roles from chat with the Core MCP.
 
 ## Prerequisites
@@ -32,22 +32,21 @@ Challenge 04 Task 4 reads role members in the quarterly access review. This chal
 - The SQL analytics endpoint of `lh_sales` uses User's identity access mode. New endpoints start in delegated identity mode, and an Admin or Member switches each endpoint once: open the endpoint, then Security > View data access mode > Data access mode settings > User's identity access mode > Apply.
 - For Task 5, the tenant setting "Users can access data stored in OneLake with apps external to Fabric" is on, because OneLake security works with shortcuts only when it is ([Learn](https://learn.microsoft.com/fabric/onelake/security/get-started-security)). The setting is at OneLake catalog > Govern > Configurations > Tenant settings > OneLake settings; where Govern isn't available, use Settings > Admin portal > Tenant settings.
 
-To set up the lab, declare `workspaces/dev-sales-core.yaml` the way you declared your playground workspace in challenge 01 Task 1, and merge it so the challenge 01 pipeline provisions the workspace. Then save this as `items/dev-sales-core/lh_sales.yaml`, adjusted to the `schemas/item.schema.json` you wrote in challenge 02, and merge it so the challenge 02 pipeline creates the lakehouse:
+To set up the lab, declare `workspaces/dev-sales-core.yaml` the way you declared your playground workspace in challenge 01 Task 1, and merge it so the challenge 01 pipeline provisions the workspace. Then save this as `items/dev-sales-core/lh_sales.yaml`, and merge it so the challenge 02 pipeline creates the lakehouse:
 
 ```yaml
 workspace: dev-sales-core
-kind: Lakehouse
+type: Lakehouse
 name: lh_sales
 description: "Sales orders, customers and margins for the OneLake security lab in challenge 10."
-owners:
-  - principalType: Group
-    identifier: 88888888-8888-8888-8888-888888888888
-    groupName: grp_fabric_dev_sales_admin
-Lakehouse:
+owner: grp_fabric_dev_sales_admin
+sensitivityLabel: Confidential
+tags: []
+lakehouse:
   schemaEnabled: true
 ```
 
-Replace `88888888-8888-8888-8888-888888888888` with the object ID of the Entra group that owns the lakehouse, and `groupName` with its name. Then create three tables in `lh_sales`: `sales.orders` with a `region` column and rows from several regions, `EMEA` among them; `sales.customers` with `customer_id`, `name`, `region`, `segment` and `email` columns; and `sales.margins`.
+`owner` must be the `groupName` of a Group in the `owners` of `workspaces/dev-sales-core.yaml` (`item-owner-group`), and the label can't come before that manifest's label in `approvedSensitivityLabels` (`item-label-at-least-workspace`). Confidential suits a table with customer emails. Challenge 02's provisioner doesn't apply labels, so apply it by hand in the lakehouse's settings. Then create three tables in `lh_sales`: `sales.orders` with a `region` column and rows from several regions, `EMEA` among them; `sales.customers` with `customer_id`, `name`, `region`, `segment` and `email` columns; and `sales.margins`.
 
 To install the Core MCP server and the Skills, run from a terminal:
 
@@ -113,7 +112,7 @@ Add `schemas/onelake-security.schema.json` and these validator rules:
 - role names start with a letter, use only letters and digits, are the same in every environment, and have at most 124 characters: the portal allows 128, but longer names fail to sync to the SQL analytics endpoint ([Learn](https://learn.microsoft.com/fabric/onelake/security/sql-analytics-endpoint-onelake-security#limitations));
 - an item has at most 250 roles, and a role has at most 500 members and 500 permissions; Azure Support can raise the role limit to 1,000;
 - no group is in two roles that put a row filter and column rules on the same table;
-- the item's challenge 02 manifest has `schemaEnabled: true`.
+- the item's challenge 02 manifest has `lakehouse.schemaEnabled: true`.
 
 Resolve groups with a new `graph_find_group(display_name)` in `scripts/_fabric.py`, next to `graph_group_exists()`:
 
@@ -129,7 +128,7 @@ Leave `changed_workspace_files()` and `all_workspace_files()` as they are, becau
 
 Have `graph_find_group()` raise `AuthError`, a `PermissionError`, on 401 or 403, as `graph_group_exists()` does. Catch `PermissionError` in the new loop the way the workspace loop does, so a live 401 or 403 still writes the stopped report and exits 2.
 
-The loop doesn't depend on which files changed, so full runs and runs without arguments check the role manifests too. So does a PR that changes only a file the rules read, such as `items/dev-sales-core/lh_sales.yaml` for the `schemaEnabled` rule. For that PR to run the workflow, add `onelake-security/**` to the `paths` in `.github/workflows/validate.yml`, and `items/**` if challenge 02 didn't add it.
+The loop doesn't depend on which files changed, so full runs and runs without arguments check the role manifests too. So does a PR that changes only a file the rules read, such as `items/dev-sales-core/lh_sales.yaml` for the `schemaEnabled` rule. For that PR to run the workflow, add `onelake-security/**` to the `paths` in `.github/workflows/validate.yml`; challenge 02 added `items/**`.
 
 Add the entry to `.github/CODEOWNERS`:
 
@@ -312,42 +311,73 @@ A shortcut reads data stored somewhere else, so the target's security shapes wha
 - OneLake shortcuts in the same tenant use passthrough mode by default: OneLake checks the reader's own access on the target. Delegated mode can be chosen when the shortcut is created.
 - In delegated mode, a reader sees only data that both they and the delegated identity can read.
 - Shortcuts to external storage, and shortcuts to another tenant, are always delegated.
-- The API doesn't return the mode, and changing it means deleting and recreating the shortcut. Record the mode when you create the shortcut.
+- The API doesn't return the mode, and changing it means deleting and recreating the shortcut.
 
-Save this as `onelake-security/dev-sales-core/shortcuts.yaml`:
+> **Preview** (checked 2026-12-01): Delegated OneLake shortcuts, in the same tenant or another — [Learn](https://learn.microsoft.com/fabric/fundamentals/whats-new#features-currently-in-preview). GA route: passthrough authentication for OneLake targets in the same tenant.
+
+Delegated shortcuts to external storage, like the lab's ADLS shortcut below, aren't part of that preview.
+
+[Challenge 02](../02-items-as-code/challenge.md) Task 7 already records each shortcut under `lakehouse.shortcuts` in its lakehouse's manifest: its target, its mode and, for a delegated one, a justification. Its rules check every entry, and its provisioner creates passthrough shortcuts and leaves delegated ones to a person. A delegated shortcut reads with its connection's identity, so its readers can see target data they have no access to themselves. This task has the security team approve each delegated shortcut, and reports shortcuts that differ from their entries.
+
+Add two shortcuts to `items/dev-sales-core/lh_sales.yaml`:
 
 ```yaml
 workspace: dev-sales-core
-item: lh_sales
-shortcuts:
-  - path: Tables/sales/fx_rates
-    target: onelake://dev-fin-core/lh_fin_ref/Tables/finance/fx_rates
-    mode: passthrough
-    owner: "@your-org/sales-data"
-  - path: Files/partner_feed
-    target: https://stcontosoapproved.dfs.core.windows.net/partner-feed
-    mode: delegated
-    owner: "@your-org/sales-data"
-    justification: "Partner files land in ADLS, and shortcuts to external storage are always delegated."
+type: Lakehouse
+name: lh_sales
+description: "Sales orders, customers and margins for the OneLake security lab in challenge 10."
+owner: grp_fabric_dev_sales_admin
+sensitivityLabel: Confidential
+tags: []
+lakehouse:
+  schemaEnabled: true
+  shortcuts:
+    - path: Tables/sales/fx_rates
+      target: onelake://dev-fin-core/lh_fin_ref/Tables/finance/fx_rates
+      mode: passthrough
+    - path: Files/partner_feed
+      target: https://stcontosoapproved.dfs.core.windows.net/partner-feed
+      mode: delegated
+      justification: "Sales analysts read the partner's daily order files through the connection's identity, because shortcuts to ADLS are always delegated."
 ```
 
-Add `schemas/onelake-shortcuts.schema.json` and these validator rules:
+As in challenge 02, the lakehouse's `owner` owns its shortcuts. The `sales` schema exists because you created its tables during setup. `dev-fin-core` and `lh_fin_ref` come from challenge 02 Task 7, and both workspaces are `dev`, so `shortcut-target-declared` passes. Replace `stcontosoapproved` with a storage account you can use; it needs a hierarchical namespace and a `partner-feed` container.
 
-- `mode` is `passthrough` or `delegated`;
-- a target outside OneLake, or in another tenant, has `mode: delegated`;
-- a delegated shortcut has a `justification`.
+Save the security team's approvals as `onelake-security/delegated-shortcuts.yaml`:
 
-`shortcuts.yaml` sits next to the role manifests, so the `onelake-security/` loop in `validate.py` checks it against this schema and these rules instead of the role ones. Make `apply_onelake_security.py` and the role drift check skip it: read as a role manifest, it has no roles, and the bulk call would delete every role on `lh_sales`.
-
-The CODEOWNERS entry from Task 2 already makes `@your-org/fabric-security` approve every change in `onelake-security/`, delegated shortcuts included.
-
-Add a check to `scripts/drift.py` that lists the shortcuts in each lakehouse and reports any the manifest doesn't list, or whose target differs. List Shortcuts pages its results too, so follow `continuationUri` until a response doesn't have it:
-
-```text
-GET https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{itemId}/shortcuts
+```yaml
+approved:
+  - workspace: dev-sales-core
+    lakehouse: lh_sales
+    path: Files/partner_feed
 ```
 
-Its findings join the same nightly drift issue, with the same exit codes. A separate `drift/shortcut` issue needs a change to `.github/workflows/drift.yml`: have `drift.py` also write the shortcut findings to `drift-shortcut.md`, create the `drift/shortcut` label, and add this step after the step that opens the drift issue:
+The list names each approved shortcut and nothing more, so the manifest stays the only record of its target and mode. The CODEOWNERS entry from Task 2 makes `@your-org/fabric-security` approve every change to it. The file sits in `onelake-security/` itself, not in a workspace folder. Have the role loop in `validate.py`, `apply_onelake_security.py` and the role drift check read only `onelake-security/<workspace>/<item>.yaml`, so none of them reads it as a role manifest.
+
+Add two rules to `rules/items.yaml`, each with `severity: block`:
+
+| Rule | Fails when |
+|---|---|
+| `shortcut-delegated-approved` | A `delegated` entry has no approval in `onelake-security/delegated-shortcuts.yaml`, or an approval matches no `delegated` entry. |
+| `shortcut-delegated-target-changed` | A `delegated` entry's `target` differs from the entry with the same `path` in the manifest on `main`. |
+
+An approval names only a path. If it outlived its entry, a later PR could declare a delegated shortcut at that path, to any target, without the security team's review. A PR that changes an approved entry's target would skip that review too. The two rules block both. To repoint a delegated shortcut, use two PRs, as challenge 02 does for a mode change. The first removes the entry and its approval, and after it merges, a person deletes the shortcut. The second adds both back with the new target.
+
+Check both rules in `scripts/validate_items.py` on every run, `--changed-only` included, in a pass of their own over every item manifest and the approval list. Add their findings to `items-report.md`. With `--changed-only` alone, a PR that changes only the list would check nothing. Task 2 already added `onelake-security/**` to the `paths` in `validate.yml`, so that PR runs the workflow.
+
+Merge the manifest, the list and the rules in one PR, which the security team approves. Challenge 02's provisioner creates `fx_rates` and logs that a person must create `partner_feed`. Create it in the lakehouse explorer, as [Learn](https://learn.microsoft.com/fabric/onelake/create-adls-shortcut) describes: right-click `Files`, select New shortcut > Azure Data Lake Storage Gen2, and enter `https://<account>.dfs.core.windows.net`. Connect with an organizational account, a service principal or the workspace identity that has Storage Blob Data Reader on the storage account. Avoid an account key, which grants full access to the storage account. Tick the `partner-feed` container, then on the review page use the pencil icon to rename the shortcut `partner_feed`, so that it matches the manifest.
+
+**Deliberate failure:** open a PR that changes the target of `Files/partner_feed` to another storage account, and adds a `delegated` entry at `Files/partner_feed_eu` with a justification but no approval. Both new rules must fail, and challenge 02's three shortcut rules must pass.
+
+Add a shortcut check to `scripts/drift.py`. For each lakehouse with a manifest under `items/`, list its shortcuts with challenge 02's `list_shortcuts`, which follows `continuationUri` through `_paged`. Then compare them with the manifest's entries:
+
+- The API returns the folder in `path` and the shortcut's name in `name`, so join them before you compare them with an entry's `path`.
+- Resolve an `onelake://` target as challenge 02's shortcut pass does, with `get_workspace_by_name` and List Items, and compare the IDs and the path with `target.oneLake`.
+- Compare an `https://` target with `target.adlsGen2`: its `location` and its `subpath`, joined by a single `/`.
+
+Report a shortcut with no entry, an entry with no shortcut, such as a delegated one nobody has created yet, and a target that differs from its entry. The API doesn't return the mode, so the manifest stays the only record of it.
+
+The findings join the same nightly drift issue, with the same exit codes. A separate `drift/shortcut` issue needs a change to `.github/workflows/drift.yml`: have `drift.py` also write the shortcut findings to `drift-shortcut.md`, create the `drift/shortcut` label, and add this step after the step that opens the drift issue:
 
 ```yaml
 - name: Open shortcut drift issue
@@ -375,7 +405,7 @@ Compare the answer with the dry-run comment on your last PR. They should match.
 - [ ] Every PR that touches `onelake-security/` gets a dry-run comment.
 - [ ] A role edited in the portal makes the next apply stop before it writes and open a `drift/onelake-security` issue.
 - [ ] The denied-read test passes, and the Task 2 PR fails validation.
-- [ ] Every shortcut in `lh_sales` is in `shortcuts.yaml` with its mode, and every delegated one has a justification.
+- [ ] Every shortcut in `lh_sales` has an entry under `lakehouse.shortcuts`, every delegated one is in `onelake-security/delegated-shortcuts.yaml`, and the two changes in the Task 5 deliberate failure each fail validation.
 
 ## Stretch goals
 
@@ -390,7 +420,7 @@ Compare the answer with the dry-run comment on your last PR. They should match.
 > **Preview** (checked 2026-11-27): Get authorized access for a principal — [Learn](https://learn.microsoft.com/fabric/onelake/security/authorized-access-for-principal-reference). GA route: none; stretch task.
 
 - **Effective access report.** Ask the API which paths and actions the test user can reach, and attach the answer to the Task 4 test file. Use it as evidence, never as a gate.
-- **Spark through a shortcut.** Create a passthrough shortcut to `lh_sales` in another lakehouse, then read it with `/spark-cli` as the test user. The row filter and the hidden column must still apply. Spark enforces OneLake security from Fabric Runtime 1.3 and blocks direct `abfss` reads of secured tables for users the roles restrict.
+- **Spark through a shortcut.** Declare a `passthrough` shortcut to `lh_sales` in another `dev` lakehouse's manifest, as in Task 5, and let challenge 02's provisioner create it. Then read it with `/spark-cli` as the test user. The row filter and the hidden column must still apply. Spark enforces OneLake security from Fabric Runtime 1.3 and blocks direct `abfss` reads of secured tables for users the roles restrict.
 
 ## MCP tips
 
@@ -415,15 +445,16 @@ copilot plugin install fabric-skills@fabric-collection
 This challenge extends these files in the repo root:
 
 - `scripts/_fabric.py` (a `headers` argument for `_request`, and `graph_find_group()`)
-- `scripts/validate.py`, `scripts/drift.py`
-- `rules/policy.yaml` and its copy `api/policy.yaml`
+- `scripts/validate.py`, `scripts/validate_items.py`, `scripts/drift.py`
+- `rules/policy.yaml` and its copy `api/policy.yaml`, and `rules/items.yaml`
 - `.github/workflows/validate.yml`, `drift.yml`
 - `.github/CODEOWNERS`
 
 It adds:
 
-- `onelake-security/<workspace>/<item>.yaml`, `onelake-security/<workspace>/shortcuts.yaml` and the test results in `onelake-security/tests/`
-- `schemas/onelake-security.schema.json`, `schemas/onelake-shortcuts.schema.json`
+- `workspaces/dev-sales-core.yaml` and `items/dev-sales-core/lh_sales.yaml`
+- `onelake-security/<workspace>/<item>.yaml`, `onelake-security/delegated-shortcuts.yaml` and the test results in `onelake-security/tests/`
+- `schemas/onelake-security.schema.json`
 - `scripts/apply_onelake_security.py`
 - `.github/workflows/onelake-security.yml`
 
