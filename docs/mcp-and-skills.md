@@ -293,7 +293,7 @@ apm install microsoft/skills-for-fabric --skill spark-cli --target copilot -g
 az login
 ```
 
-Without `-g`, APM writes the MCP config to `.vscode/mcp.json`, which Copilot CLI doesn't read.
+With `-g`, APM puts the Skill in `~/.agents/skills/` and adds the package's three MCP servers to `~/.copilot/mcp-config.json`: `FabricIQ`, `fabric-sqlendpoint` and `powerbi-modeling-mcp`. Copilot CLI reads both in any folder. `--skill` doesn't limit the servers; add `--only=apm` to skip them. APM sets up `powerbi-modeling-mcp` as a local `npx` server, not the remote one the plugin uses. Without `-g`, APM installs into the current folder and writes the servers to `.mcp.json` there. Copilot CLI loads that file only after you trust the folder.
 
 Invoke a Skill with `/SKILL-NAME`, followed by your request.
 `gh copilot` stopped working on 2025-10-25, and there's no `copilot skill install` or `skill run`.

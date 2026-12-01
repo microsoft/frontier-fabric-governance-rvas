@@ -36,7 +36,7 @@ The Skill expects an MCP server your client hasn't loaded. `copilot mcp list` sh
 Then check these:
 
 - The `fabric-skills` plugin doesn't add the Core MCP Server. Add `fabric` as in [Install](mcp-and-skills.md#install).
-- APM without `-g` writes the server to `.vscode/mcp.json`, which Copilot CLI doesn't read. Install again with `-g`.
+- APM without `-g` writes the servers to `.mcp.json` in the folder you ran it in. Copilot CLI loads that file only in a trusted folder, and `copilot -p` skips it in an untrusted one. Trust the folder, or install again with `-g`.
 - The local Fabric MCP Server needs Node.js 22 or later. It reads `--namespace` and `--read-only` when it starts, so restart it or start a new session after you change them.
 
 ## Sign-in and permissions
