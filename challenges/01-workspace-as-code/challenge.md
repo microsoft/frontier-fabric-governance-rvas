@@ -61,8 +61,8 @@ right:
   assigns them in Fabric.
 - `capacity` is a logical name from `rules/policy.yaml`. That capacity must
   allow the environment, and `region` must be the capacity's region.
-- `owners` has at least two entries, at least one of them a group and at least
-  one with the Admin role.
+- `owners` has at least two entries, and at least one of them is a group with
+  the Admin role.
 
 Workspace roles go to Microsoft Entra security groups, named
 `grp_<fabric|powerbi>_<environment>_<team>_<role>`. The Core MCP server has no
@@ -163,7 +163,12 @@ gh pr view --comments
 ```
 
 The `validate` check passes, and its comment lists both files with
-`- ✅ All rules passed.` Leave the pull request open for Task 2.
+`- ✅ All rules passed.` This is the first run that signs in with the
+`github-pull-request` credential. If that sign-in fails, the check still
+passes, but the comment shows an `owner-groups-exist` warning,
+`live check skipped`, for each file, and the run's
+**Azure login (OIDC, optional live checks)** step shows the error. Leave the
+pull request open for Task 2.
 
 ### Task 2 — See the rules block a change
 
@@ -198,8 +203,8 @@ Try each change below the same way, and restore the file after each one:
 | ------ | ---- | ------- |
 | `environment: stg` | `name-segments-match-fields` | `name segment 'environment' is 'dev' but field 'environment' is 'stg'` |
 | `capacity: contosoprodf4` | `capacity-allowed-for-env` | `capacity 'contosoprodf4' does not allow environment 'dev'` |
-| `role: Member` for the admin group | `owners-have-admin` | `at least one owner must have role=Admin` |
-| `principalType: User` for both owners | `owners-min-two-groups` | `need >= 2 owners and at least one Group` |
+| `role: Member` for the admin group | `owners-have-admin` | `at least one Group owner must have role=Admin` |
+| `principalType: User` for both owners | `owners-min-two-groups` and `owners-have-admin` | `need >= 2 owners and at least one Group` and `at least one Group owner must have role=Admin` |
 
 Three more change the name or the owner list:
 
@@ -413,6 +418,18 @@ While your tenant has workspaces without a manifest, they're listed under
 Unmanaged, drift.py still exits with code 2 and the run opens another issue. So
 a clean rerun means that none of your managed workspaces is under Missing, Not
 visible or Drifted.
+
+In a shared tenant, most of those workspaces belong to other teams. Set the
+repository variable `DRIFT_UNMANAGED_PATTERN` to a regular expression, and
+drift.py lists a workspace without a manifest under Unmanaged only when its
+whole name matches. This pattern matches every name the schema allows:
+
+```bash
+gh variable set DRIFT_UNMANAGED_PATTERN --body '(prd|stg|dev|sbx)-.*'
+```
+
+Workspaces whose names don't match drop out of the report, so they no longer
+make drift.py exit with code 2 or open an issue.
 
 The drift workflow also runs every day at 03:17 UTC. Each run that finds
 anything opens a new issue, and the workflow never closes one. Close all open

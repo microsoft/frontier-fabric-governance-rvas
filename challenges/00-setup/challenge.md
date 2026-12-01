@@ -351,9 +351,10 @@ the label `fabric-gov`. In **Settings** > **Actions** > **Runners** > **New
 self-hosted runner**, follow the commands for the runner machine's operating
 system. When the configuration script asks for labels, enter `fabric-gov`.
 
-Each job signs the Azure CLI in as the SPN, and the `azure/login` action clears
-every sign-in from the Azure CLI profile when the job ends. A runner that runs
-as your own user shares your profile, so each job would sign you out too. Give
+The drift and provision jobs sign the Azure CLI in as the SPN, and so does
+validate once live checks are on. The `azure/login` action clears every sign-in
+from the Azure CLI profile when the job ends. A runner that runs as your own
+user shares your profile, so each of those jobs would sign you out too. Give
 the runner its own profile. In the runner folder, run:
 
 ```bash
@@ -384,7 +385,8 @@ The dataowner-audit mode calls the Core API as you, so it covers the workspaces
 you administer. Challenge 03 assigns domains to the workspaces this repository
 manages.
 
-Now test the OIDC chain with a pull request that changes a manifest:
+Now test the `validate` workflow on your runner with a pull request that changes
+a manifest:
 
 ```bash
 git switch -c smoke-test
@@ -398,17 +400,17 @@ gh pr checks smoke-test --watch
 
 `gh pr checks` stops with "no checks reported" if the run hasn't started yet;
 run it again. The `validate` check passes and posts a comment with
-`**Overall:** ✅ PASS`. In the run's log, the
-**Azure login (OIDC, optional live checks)** step shows
-`Azure CLI login succeeds by using OIDC.` That step can fail without failing
-the check, so read it. Then close the pull request:
+`**Overall:** ✅ PASS`. The run skips its
+**Azure login (OIDC, optional live checks)** step, because `LIVE_CHECKS` is
+unset; challenge 01 turns live checks on. Then close the pull request:
 
 ```bash
 git switch main
 gh pr close smoke-test --delete-branch
 ```
 
-Run the drift check on demand:
+Run the drift check on demand. It signs in through OIDC with the `github-main`
+credential, so it tests the chain from GitHub to Fabric:
 
 ```bash
 gh workflow run drift.yml
@@ -425,8 +427,10 @@ ISSUE=$(gh issue list --label drift --json number --jq '.[0].number')
 gh issue close "$ISSUE"
 ```
 
-If the run fails with exit code 3, a call returned 401 or 403. The log names the
-API and the setting to check; settings can take 15 minutes to apply.
+If the **Azure login (OIDC)** step fails, compare the subject in its error with
+the `github-main` credential from Task 4. If the run fails with exit code 3, a
+call returned 401 or 403. The log names the API and the setting to check;
+settings can take 15 minutes to apply.
 
 ### Task 9 — Protect main
 
@@ -569,9 +573,10 @@ sleep 15
 gh pr checks --watch
 ```
 
-The pull request changes `scripts/`, so `validate` runs. Its comment says that
-no workspace manifests changed. When the check passes, merge the pull request
-and open the provision run:
+The pull request changes `scripts/`, so `validate` runs and checks every
+manifest, because a change under `scripts/` can change any manifest's result.
+Its comment lists the sample with `- ✅ All rules passed.` When the check
+passes, merge the pull request and open the provision run:
 
 ```bash
 gh pr merge --merge --admin --delete-branch
@@ -599,10 +604,9 @@ fails, as expected.
 - [ ] The four service principal settings are enabled for
       `sg-fabric-workspace-provisioner` only, and the group has Contributor
       permissions on your capacity.
-- [ ] The smoke test pull request's `validate` check passed after an OIDC
-      login.
-- [ ] A manual drift run opened an issue labeled `drift` and `governance`, and
-      you closed it.
+- [ ] The smoke test pull request's `validate` check passed.
+- [ ] A manual drift run signed in through OIDC and opened an issue labeled
+      `drift` and `governance`, and you closed it.
 - [ ] A ruleset requires a reviewed pull request and the `validate` check to
       change `main`.
 - [ ] `tenant/export/` on `main` holds a baseline with your tenant settings
