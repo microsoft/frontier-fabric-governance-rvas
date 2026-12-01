@@ -28,6 +28,7 @@ jobs:
   provision:
     runs-on: [self-hosted, fabric-gov]
     environment: production   # manual approval gate (configured in repo settings)
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
