@@ -79,10 +79,10 @@ In a lab where everyone who can push to the repository is trusted, one app with 
 |---|---|
 | Service principals can create workspaces, connections, and deployment pipelines | `provision.py` creates workspaces. Off by default in new tenants. |
 | Service principals can call Fabric public APIs | Every Fabric call the scripts make. Some Learn pages still use the older name "Service principals can use Fabric APIs" for this setting or the one above. |
-| Service principals can access read-only admin APIs | `drift.py` lists workspaces and their access. |
-| Service principals can access admin APIs used for updates | Fabric admin APIs that change data, such as assigning workspaces to domains. Challenge 00 turns it on. The shipped scripts don't use it. |
+| Service principals can access read-only admin APIs | `drift.py` lists workspaces and their access. Challenge 03 also uses it for the [scanner APIs](https://learn.microsoft.com/fabric/governance/metadata-scanning-overview) (Power BI admin API; no Fabric API yet). |
+| Service principals can access admin APIs used for updates | Fabric admin APIs that change data, such as assigning workspaces to domains. Challenge 00 turns it on. The shipped scripts don't use it. Challenge 03 uses it for the domain APIs. |
 
-The group also needs **Create workspaces**, because the Create Workspace API checks it. A Fabric administrator turns these on in **OneLake catalog** > **Govern** > **Configurations** > **Tenant settings**, or in the Admin portal where Govern isn't available. [One-time setup](setup.md#turn-on-the-tenant-settings) has the steps.
+The two admin API settings let the service principal, which isn't a Fabric administrator, call the admin APIs that support service principals. The group also needs **Create workspaces**, because the Create Workspace API checks it. A Fabric administrator turns these on in **OneLake catalog** > **Govern** > **Configurations** > **Tenant settings**, or in the Admin portal where Govern isn't available. [One-time setup](setup.md#turn-on-the-tenant-settings) has the steps.
 
 ## What the service principal holds
 

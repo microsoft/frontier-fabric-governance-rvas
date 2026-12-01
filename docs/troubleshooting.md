@@ -117,7 +117,7 @@ Put the real capacity IDs in `rules/policy.yaml`, and copy the file to `api/poli
 
 ### The workspace stays on its old capacity
 
-Assign To Capacity is asynchronous: Fabric accepts the request and moves the workspace afterward ([Assign To Capacity](https://learn.microsoft.com/rest/api/fabric/core/workspaces/assign-to-capacity)). A `warn: assignToCapacity:` line in the log means the request failed and the run went on. A move to a capacity in another region fails while the workspace holds items that can't move between regions ([Capacity reassignment restrictions](https://learn.microsoft.com/fabric/admin/portal-workspace-capacity-reassignment#restrictions-on-moving-workspaces-around)). `drift.py` doesn't compare capacities, so check the workspace in Fabric.
+Assign To Capacity is asynchronous: Fabric accepts the request and moves the workspace afterward ([Assign To Capacity](https://learn.microsoft.com/rest/api/fabric/core/workspaces/assign-to-capacity)). A `warn: assignToCapacity:` line in the log means the request failed and the run went on. A move to a capacity in another region fails while the workspace holds items that can't move between regions ([Capacity reassignment restrictions](https://learn.microsoft.com/fabric/admin/portal-workspace-capacity-reassignment#restrictions-on-moving-workspaces-around)). `drift.py` doesn't compare capacities, so check the workspace in Fabric. Challenge 03 extends `provision.py` to fail the run when a capacity assignment fails, and `drift.py` to compare capacities.
 
 ### An owner isn't added
 
@@ -132,7 +132,7 @@ If the manifest changes an owner's role, the script tries to add that owner agai
 
 ### A tag isn't applied
 
-`warn: tag '…' isn't a tenant tag or a tag of this workspace's domain; skipping it` means no tag with that name is in scope. `provision.py` looks for a tenant tag first, then a tag of the workspace's domain. It doesn't assign domains, so a domain tag applies only once the workspace is in that domain.
+`warn: tag '…' isn't a tenant tag or a tag of this workspace's domain; skipping it` means no tag with that name is in scope. `provision.py` looks for a tenant tag first, then a tag of the workspace's domain. It doesn't assign domains, so a domain tag applies only once the workspace is in that domain. After challenge 03 puts each workspace in its subdomain, the lookup still skips the parent domain's tags, although Fabric offers them in the subdomain's workspaces ([Define tags](https://learn.microsoft.com/fabric/governance/tags-define)). Use tenant tags, or extend the lookup to the parent domain.
 
 A Fabric administrator creates tenant tags, and a Fabric or domain administrator creates domain tags ([Define tags](https://learn.microsoft.com/fabric/governance/tags-define)). A workspace takes up to 10 tags ([Apply tags](https://learn.microsoft.com/fabric/governance/tags-apply)). With `LIVE_CHECKS=true`, `validate.py` warns about unknown tags before the merge. `provision.py` never removes tags, and `drift.py` reports missing and extra tags.
 

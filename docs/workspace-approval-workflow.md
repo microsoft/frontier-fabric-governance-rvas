@@ -39,7 +39,7 @@ A Fabric administrator enables each of these for specific security groups, inclu
 | Service principals can call Fabric public APIs | Developer settings | Every Fabric call |
 | Service principals can create workspaces, connections, and deployment pipelines | Developer settings | Creating workspaces. Off by default in new tenants. |
 | Service principals can access read-only admin APIs | Admin API settings | The drift check |
-| Service principals can access admin APIs used for updates | Admin API settings | Fabric admin APIs that change data, such as assigning workspaces to domains. The shipped scripts don't use it. |
+| Service principals can access admin APIs used for updates | Admin API settings | Fabric admin APIs that change data, such as assigning workspaces to domains. The shipped scripts don't use it. Challenge 03 uses it for the domain APIs. |
 | Create workspaces | Workspace settings | Creating workspaces. Limit it to the group and a break-glass group so requests go through the repository. |
 
 A change can take up to 15 minutes to take effect ([About tenant settings](https://learn.microsoft.com/fabric/admin/about-tenant-settings)).
@@ -157,6 +157,8 @@ Validation reads every field. The scripts act on fewer:
 | `sensitivityLabel` | Doesn't apply it; labels go on items | Doesn't compare it |
 | `environment`, `team`, `region`, `costCenter` | Doesn't use them | Doesn't use them |
 
+Challenge 03 extends both scripts: `provision.py` assigns each workspace to its subdomain and fails the run when a capacity or domain assignment fails, and `drift.py` compares each workspace's domain and capacity and its items' labels.
+
 To check a manifest and preview the provisioning plan on your machine, run these from the repository root:
 
 ```bash
@@ -230,7 +232,7 @@ For each manifest, `provision.py`:
 
 `provision.py` never deletes a workspace, removes or changes a role assignment, removes a tag, assigns a domain or applies a sensitivity label. [What people still do](#62-what-people-still-do) covers those.
 
-Some failures log a warning and don't fail the run, so read the log after each run. They cover a failed capacity assignment, a failed role assignment, a user it can't look up and a tag name it doesn't know. [Troubleshooting](troubleshooting.md) covers [capacity](troubleshooting.md#the-workspace-stays-on-its-old-capacity), [owner](troubleshooting.md#an-owner-isnt-added) and [tag](troubleshooting.md#a-tag-isnt-applied) warnings.
+Some failures log a warning and don't fail the run, so read the log after each run. They cover a failed capacity assignment, a failed role assignment, a user it can't look up and a tag name it doesn't know. Challenge 03 makes a failed capacity or domain assignment fail the run. [Troubleshooting](troubleshooting.md) covers [capacity](troubleshooting.md#the-workspace-stays-on-its-old-capacity), [owner](troubleshooting.md#an-owner-isnt-added) and [tag](troubleshooting.md#a-tag-isnt-applied) warnings.
 
 A 401 or 403 stops the run with exit code 3 and "Stopped: fix the permission above, then rerun." Any other error on a manifest makes the run exit with code 1 after it has tried the remaining manifests ([Exit codes](troubleshooting.md#exit-codes)).
 
