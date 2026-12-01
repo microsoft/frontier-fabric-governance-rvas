@@ -112,7 +112,8 @@ Add `schemas/item.schema.json` for manifests saved as
   `item-tags` rule in Task 2 checks the count, so the schema doesn't.
 - One block for the type: `lakehouse.schemaEnabled`, `notebook.source` (the
   notebook file, in the same folder) or `warehouse.collation`. Task 7 adds
-  `lakehouse.shortcuts`.
+  `lakehouse.shortcuts`. The `warehouse-must-set-collation` rule in Task 2
+  checks `collation`, so the schema accepts a `warehouse` block without it.
 
 Save this as `items/dev-fin-revenue/lh_bronze_revenue.yaml`:
 
@@ -381,7 +382,9 @@ item's label by hand in its settings.
 [Challenge 03](../03-domains-capacities-sensitivity/challenge.md), Task 5,
 covers the other routes. Its route 1, the domain's default label, may already
 label a new lakehouse, notebook or warehouse. That route never replaces a
-label someone applied by hand, and it skips semantic models and reports.
+label someone applied by hand, and it skips semantic models and reports. If
+route 1 applied a higher label than the manifest's, leave it: item drift flags
+only a lower one.
 
 Once [challenge 08](../08-deployment-pipelines/challenge.md) connects
 `dev-fin-revenue` to Git, Git owns the notebook's content: remove the

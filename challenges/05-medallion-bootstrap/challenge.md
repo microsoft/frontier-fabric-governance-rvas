@@ -771,8 +771,9 @@ jobs:
           mkdir "$RUNNER_TEMP/scaffold"
           git archive HEAD | tar -xf - -C "$RUNNER_TEMP/scaffold"
           cd "$RUNNER_TEMP/scaffold"
+          mkdir -p medallion "items/$WORKSPACE"
           PROMPT="Use the e2e-medallion-architecture skill to write files only. Follow medallion/finance-revenue.yaml, schemas/medallion.schema.json, schemas/item.schema.json and rules/items.yaml. Write medallion/$NAME.yaml with the description \"$DESCRIPTION\" and one stage: the environment in workspaces/$WORKSPACE.yaml, mapped to $WORKSPACE. Write the item manifests and notebook sources it names under items/$WORKSPACE/, with three schema-enabled lakehouses, one per layer. Don't create anything in Fabric."
-          copilot -p "$PROMPT" -s --no-ask-user --allow-tool='write' --deny-tool='shell'
+          copilot -p "$PROMPT" -s --no-ask-user --allow-tool='write' --deny-tool='shell' --disallow-temp-dir
 
       - name: Copy the files back without .git
         run: |
@@ -817,6 +818,13 @@ copy step brings new and changed files back without `.git`; it doesn't carry
 deletions back, which a scaffold doesn't need. The check step then fails the
 run if Copilot changed anything outside `items/` and `medallion/`, or wrote
 nothing.
+
+By default the CLI can also reach the system's temporary folder, and
+`--disallow-temp-dir` limits it to the copy. That matters on a runner whose
+temporary folder is, or holds, `$RUNNER_TEMP`, where checkout keeps its
+credentials. The `create` tool won't make a missing folder and shell is
+denied, so the step makes sure `medallion/` and `items/<workspace>/` exist in
+the copy first.
 
 The workflow pushes a branch and stops. Open the pull request from
 `medallion/<name>` yourself. If the workflow opened it with `GITHUB_TOKEN`,
