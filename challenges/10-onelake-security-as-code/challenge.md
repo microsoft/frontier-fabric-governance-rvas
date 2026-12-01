@@ -311,7 +311,7 @@ A shortcut reads data stored somewhere else, so the target's security shapes wha
 - OneLake shortcuts in the same tenant use passthrough mode by default: OneLake checks the reader's own access on the target. Delegated mode can be chosen when the shortcut is created.
 - In delegated mode, a reader sees only data that both they and the delegated identity can read.
 - Shortcuts to external storage, and shortcuts to another tenant, are always delegated.
-- The API doesn't return the mode, and changing it means deleting and recreating the shortcut.
+- Changing the mode means deleting and recreating the shortcut.
 
 > **Preview** (checked 2026-12-01): Delegated OneLake shortcuts, in the same tenant or another — [Learn](https://learn.microsoft.com/fabric/fundamentals/whats-new#features-currently-in-preview). GA route: passthrough authentication for OneLake targets in the same tenant.
 
@@ -375,7 +375,7 @@ Add a shortcut check to `scripts/drift.py`. For each lakehouse with a manifest u
 - Resolve an `onelake://` target as challenge 02's shortcut pass does, with `get_workspace_by_name` and List Items, and compare the IDs and the path with `target.oneLake`.
 - Compare an `https://` target with `target.adlsGen2`: its `location` and its `subpath`, joined by a single `/`.
 
-Report a shortcut with no entry, an entry with no shortcut, such as a delegated one nobody has created yet, and a target that differs from its entry. The API doesn't return the mode, so the manifest stays the only record of it.
+Report a shortcut with no entry, an entry with no shortcut, such as a delegated one nobody has created yet, and a target that differs from its entry. List Shortcuts documents no mode field, so the check misses a passthrough shortcut that someone recreates as delegated with the same path and target, which the security team never approved. A OneLake target has an optional `connectionId`, the connection bound to the shortcut, but Learn doesn't say that only delegated shortcuts have one. If your tests show that they do, also report a `passthrough` entry whose shortcut has a `connectionId`, and a `delegated` entry whose shortcut has none.
 
 The findings join the same nightly drift issue, with the same exit codes. A separate `drift/shortcut` issue needs a change to `.github/workflows/drift.yml`: have `drift.py` also write the shortcut findings to `drift-shortcut.md`, create the `drift/shortcut` label, and add this step after the step that opens the drift issue:
 
