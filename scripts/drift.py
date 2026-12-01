@@ -13,6 +13,10 @@ It reports:
 
 Capacity, domain and sensitivity label aren't compared.
 
+In a shared tenant, set DRIFT_UNMANAGED_PATTERN to a regular expression, such
+as (prd|stg|dev|sbx)-.*, to report as unmanaged only the workspaces whose
+names match it.
+
 The inventory, tags and roles come from read-only admin APIs: List Workspaces
 and List Workspace Access Details (Preview), one call per managed workspace.
 Each allows 200 requests an hour.
@@ -23,6 +27,7 @@ Writes drift-report.md and the GitHub step summary. Exit codes: 0 no drift;
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -110,7 +115,9 @@ def check() -> tuple[str, bool]:
     visible = {w["id"]: w for w in fab.list_workspaces() if w.get("id")}
     own_app_id = fab.caller_app_id()
 
-    unmanaged = sorted(set(tenant) - set(manifests))
+    pattern = os.environ.get("DRIFT_UNMANAGED_PATTERN")
+    unmanaged = sorted(n for n in set(tenant) - set(manifests)
+                       if not pattern or re.fullmatch(pattern, n))
     missing = sorted(set(manifests) - set(tenant))
     not_visible: list[str] = []
     drifted: dict[str, list[str]] = {}

@@ -210,7 +210,7 @@ The scripts stop on a 401 or 403 and print the permission the call needs. They n
 
 `scripts/drift.py` compares the tenant with `workspaces/*.yaml`. `.github/workflows/drift.yml` runs it daily on a self-hosted runner once you enable the workflow. It reports:
 
-- Active workspaces that have no manifest, and manifests that have no workspace
+- Active workspaces that have no manifest, and manifests that have no workspace. When the repository variable `DRIFT_UNMANAGED_PATTERN` holds a regular expression, such as `(prd|stg|dev|sbx)-.*`, only workspaces whose whole name matches it count as unmanaged.
 - Managed workspaces the service principal holds no role on; their description isn't checked
 - A description that differs from the manifest
 - An owner with no access or a different role, and a principal with access that isn't an owner (the automation service principal is ignored)

@@ -42,6 +42,8 @@ jobs:
       # Drift opens an issue; an auth failure or a crash fails the job instead.
       - name: Detect drift
         id: drift
+        env:
+          DRIFT_UNMANAGED_PATTERN: ${{ vars.DRIFT_UNMANAGED_PATTERN }}
         run: |
           set +e
           python scripts/drift.py
