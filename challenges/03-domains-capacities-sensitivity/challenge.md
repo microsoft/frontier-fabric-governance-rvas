@@ -151,7 +151,7 @@ The schema enforces Fabric's limits and the repo's names:
 
 The rules engine keeps reading `approvedDomains` in `rules/policy.yaml`; the
 manifests add what the scripts need. Add a check to `scripts/validate.py` that
-fails when `domains/` and `approvedDomains` don't list the same domains.
+fails when a file in `domains/` has a `name` that isn't in `approvedDomains`.
 
 Then write `scripts/apply_domains.py`. It runs as the SPN after a merge to
 `main`:
@@ -275,10 +275,11 @@ allowedEnvironments: [prd]
 ```
 
 The rules engine reads `approvedCapacities` in `rules/policy.yaml`, so keep that
-block. Add a check to `scripts/validate.py` that fails when it and
-`capacities/` disagree on a field they share. If you change
-`rules/policy.yaml`, copy it to `api/policy.yaml`; the two files must stay
-identical.
+block. Add a check to `scripts/validate.py` that fails when it and `capacities/`
+don't list the same capacities or disagree on a field they share. Match a file
+to its entry by name, not `capacityId`: in a lab, both entries can point to the
+same capacity. If you change `rules/policy.yaml`, copy it to `api/policy.yaml`;
+the two files must stay identical.
 
 These capacities follow the environment model of
 [challenge 08](../08-deployment-pipelines/challenge.md): one workspace per
@@ -362,6 +363,37 @@ They belong in `scripts/validate.py` rather than the rules engine, because they
 read `domains/`. `scripts/rules_engine.py` must stay identical to its copy,
 `api/rules_engine.py`, which runs without the repo's `domains/` folder.
 
+Tasks 1 and 2 added checks on `domains/` and `capacities/`, and Task 1's path
+filters start validate when those folders change. But `validate.yml` runs
+`validate.py --changed-only`, and `changed_workspace_files()` returns only
+workspace manifests, so a PR that changes only `domains/` or `capacities/` would
+pass unchecked. Put Task 1's domain check in a function `check_domains()` that
+also checks each file against the `schemas/domain.schema.json` you added in
+Task 1, and Task 2's capacity checks, the surge thresholds included, in
+`check_capacities()`. Both also check that each file's name is its `name` plus
+`.yaml`. Each checks every file in its folder on every run and returns a
+`FileResult` for each file; a file that isn't valid YAML is a blocking finding.
+Don't add these files to `changed_workspace_files()` or `all_workspace_files()`:
+`main()` validates every file those return as a workspace manifest. Call both
+functions in `main()`, just before `render_markdown`:
+
+```python
+results.extend(check_domains())
+results.extend(check_capacities())
+```
+
+`domain-manifest-exists` and `subdomain-in-domain-manifest` read `domains/`, so
+a change there can change a workspace manifest's result: removing
+`sdm-plt-sample` from `domains/dom-plt-data.yaml` breaks
+`workspaces/dev-plt-sample-hello.yaml`. Add `"domains/"` to `FULL_RUN_PREFIXES`
+in `scripts/validate.py`, so that such a PR checks every workspace manifest.
+`capacities/` doesn't need it: the capacity rules read `approvedCapacities` in
+`rules/policy.yaml`, whose folder is already in `FULL_RUN_PREFIXES`, and
+`check_capacities()` fails a `capacities/` file that disagrees with it.
+
+The report now lists the domain and capacity files on every run, so it no longer
+says that no workspace manifests changed.
+
 Test with a production manifest on the wrong capacity,
 `workspaces/prd-fin-revenue.yaml`:
 
@@ -389,7 +421,8 @@ owners:
 
 `python scripts/validate.py workspaces/prd-fin-revenue.yaml` fails on
 `capacity-allowed-for-env`. With `capacity: contosoprodf4` it passes, and with
-`sensitivityLabel: General` it fails again, on `prod-extra-controls`.
+`sensitivityLabel: General` it fails again, on `prod-extra-controls`. Each run
+also lists the domain and capacity files.
 
 ### Task 4 — Assign each workspace to its subdomain
 
@@ -438,6 +471,26 @@ Content-Type: application/json
 
 Here `{domainId}` is the domain the workspace is in now, from Get Workspace.
 Then it assigns the workspace as above.
+
+> **Preview** (checked 2026-12-01): Apply Workspace Tags API, which `scripts/provision.py` calls — [Learn](https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags). GA route: a workspace admin applies the tags in the workspace settings.
+
+Extend the tag lookup as well. A domain's tags are available for items in the
+workspaces of that domain and of its subdomains
+([Learn](https://learn.microsoft.com/fabric/governance/tags-define)), but
+`resolve_tag_ids()` accepts only tenant tags and tags of the workspace's own
+`domainId`. Once this task puts each workspace in its subdomain, `provision.py`
+skips the parent domain's tags with a warning. Make it also accept `Domain` tags
+of the subdomain's parent: read `parentDomainId` with the admin Get Domain API
+(`GET https://api.fabric.microsoft.com/v1/admin/domains/{domainId}`), once per
+domain, through `_request()`. A top-level domain has no `parentDomainId`. Put
+that call in a helper in `scripts/_fabric.py`, and don't look the parent up in
+`domains/`, because a manifest's `id` is optional.
+
+Change the warning in `reconcile_tags()` to "isn't a tenant tag or a tag of this
+workspace's domain or its parent domain". `reconcile_workspace()` applies tags
+last, after the domain assignment you add above. If you batch the domain calls,
+apply the tags in a second pass after the batch, so that a new workspace gets
+its domain's tags on its first run.
 
 Check the result from chat. In a Copilot CLI session with the Fabric Core MCP
 connected:
@@ -528,16 +581,20 @@ Task 4 puts every workspace in a subdomain. Test it once: create a lakehouse in
 a subdomain's workspace and check that it carries the parent domain's default
 label. If it doesn't, routes 2 and 3 label new items too.
 
-The default label applies when someone creates and saves a new item, or saves
-an unlabeled one. It never replaces a label someone applied by hand, or a
-higher label. Items that Git integration or deployment pipelines create don't
-get it, so routes 2 and 3 cover them.
+The default label applies when someone creates and saves a new item, or saves an
+unlabeled one. It never replaces a label someone applied by hand, or a higher
+label. It doesn't apply to reports, semantic models, dataflows, dashboards,
+scorecards and some other item types
+([Learn](https://learn.microsoft.com/fabric/admin/service-admin-portal-information-protection)).
+Items that Git integration or deployment pipelines create don't get it either,
+so routes 2 and 3 cover all of these.
 
 **Route 2 — Bulk Set Labels for existing items.** A Fabric administrator signed
-in as a user labels the items that already exist, and those that Git or a
-pipeline created. The API doesn't accept a service principal, and the label
-must be in the administrator's own label publishing policy. Each request takes
-up to 2,000 items, and the API allows 25 requests an hour. Save the body as
+in as a user labels the items that already exist, the reports and semantic
+models that the default label skips and the items that Git or a pipeline
+created. The API doesn't accept a service principal, and the label must be in
+the administrator's own label publishing policy. Each request takes up to 2,000
+items, and the API allows 25 requests an hour. Save the body as
 `labels-request.json`:
 
 ```json
@@ -660,14 +717,33 @@ Lowering a label removes protection, so make it visible in the PR:
    `sensitivityLabel` has a lower priority in `rules/labels.yaml`.
 2. Production already has a floor: `prod-extra-controls` blocks a manifest with
    `environment: prd` and a label below Confidential.
-3. In `.github/CODEOWNERS`, add the security team to the production manifests,
-   and cover the domain manifests and the label map:
+3. Create a team named `fabric-security` in your organization, make it visible
+   and give it the Write role on the repository, because a code owner team
+   needs both
+   ([GitHub Docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)).
+   In `.github/CODEOWNERS`, replace the `/workspaces/prd-*.yaml` line with the
+   first line below, and add the other two at the end of the file. On the
+   `/domains/` line, use the owner you set in challenge 00 Task 7 in place of
+   `@your-org/fabric-governance-maintainers`:
 
    ```text
-   /workspaces/prd-*.yaml  @your-org/fabric-governance-maintainers @your-org/fabric-security
+   /workspaces/prd-*.yaml  @your-org/fabric-security
    /domains/               @your-org/fabric-governance-maintainers @your-org/fabric-security
    /rules/labels.yaml      @your-org/fabric-security
    ```
+
+With **Require review from Code Owners** from
+[challenge 00](../00-setup/challenge.md) Task 9, an approval from any owner of a
+file is enough, so the production line names only the security team: with the
+maintainers on it too, a maintainer could approve a production manifest alone
+([GitHub Docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-and-branch-protection)).
+To require the security team's approval on a path that other owners share, such
+as `/domains/`, add **Required reviewers** to `protect-main`
+([GitHub Docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#required-reviewers)).
+The last matching line wins, so `/rules/labels.yaml` must come after `/rules/`.
+GitHub reads `CODEOWNERS` from the pull request's base branch, so the new owners
+apply once this change is on `main`. In a solo lab, the **Repository admin**
+bypass from challenge 00 Task 9 lets you merge without the team's approval.
 
 CODEOWNERS matches paths, not fields, and the `prd-*.yaml` path is safe here:
 `manifest-filename` and `name-segments-match-fields` tie the file name to
@@ -783,9 +859,9 @@ results for 30 days. Delete the test model afterward.
 
 ## Success criteria
 
-- [ ] `domains/` and `capacities/` validate and match `approvedDomains` and
-      `approvedCapacities`, and a second `apply_domains.py --dry-run` plans no
-      changes.
+- [ ] `domains/` and `capacities/` validate: each `domains/` file's `name` is in
+      `approvedDomains`, and `capacities/` matches `approvedCapacities`. A
+      second `apply_domains.py --dry-run` plans no changes.
 - [ ] No domain or subdomain lists a `Contributor`, and the Skill finds no
       ownerless domain and none whose contributor is the entire tenant.
 - [ ] Get Capacity Surge Protection returns the state and thresholds in each
@@ -801,8 +877,9 @@ results for 30 days. Delete the test model afterward.
 - [ ] Moving a workspace to another domain in the portal, or removing an item's
       label, makes the next drift run exit with code 2 and open a drift issue
       that lists the change.
-- [ ] A PR that lowers a label gets the `label-downgrade` warning, and a change
-      to a `prd-*.yaml` manifest needs the security team's approval.
+- [ ] A PR that lowers a label gets the `label-downgrade` warning, and a PR that
+      changes a `prd-*.yaml` manifest can't merge without an approval from the
+      `fabric-security` team unless a repository admin bypasses the ruleset.
 - [ ] A workspace that a member of `sg-fabric-fin-engineers` creates lands in
       Finance, and the next drift run lists it as unmanaged.
 - [ ] The domain overrides list Finance's certification override with
@@ -957,15 +1034,18 @@ results for 30 days. Delete the test model afterward.
   [`.github/workflows/provision.yml`](../../.github/workflows/provision.yml):
   Task 1 runs `apply_domains.py` from them.
 - [`scripts/provision.py`](../../scripts/provision.py): Task 4 adds domain
-  assignment and makes assignment failures fatal.
+  assignment, makes assignment failures fatal and accepts the parent domain's
+  tags.
 - [`scripts/drift.py`](../../scripts/drift.py): Task 6 adds the domain,
   capacity and label checks.
-- [`scripts/_fabric.py`](../../scripts/_fabric.py): the API helpers. Task 6
-  adds List Domains and the scanner.
+- [`scripts/_fabric.py`](../../scripts/_fabric.py): the API helpers. Task 4 adds
+  Get Domain, and Task 6 adds List Domains and the scanner.
 - [`.github/workflows/drift.yml`](../../.github/workflows/drift.yml): runs
   `drift.py` nightly and opens the drift issue. No task changes it.
 - [`scripts/validate.py`](../../scripts/validate.py): the checks and rules from
-  Tasks 1, 2, 3 and 7.
+  Tasks 1, 2, 3 and 7. Task 3 runs the domain and capacity checks in
+  `check_domains()` and `check_capacities()` and adds `domains/` to
+  `FULL_RUN_PREFIXES`.
 - [`rules/policy.yaml`](../../rules/policy.yaml): `approvedDomains`,
   `approvedCapacities` and `approvedSensitivityLabels`.
 - [`.github/CODEOWNERS`](../../.github/CODEOWNERS): Task 7.
@@ -977,8 +1057,10 @@ results for 30 days. Delete the test model afterward.
 
 - [Fabric domains](https://learn.microsoft.com/fabric/governance/domains)
 - [Domains best practices](https://learn.microsoft.com/fabric/governance/domains-best-practices)
+- [Create and manage a set of tags](https://learn.microsoft.com/fabric/governance/tags-define)
 - [Domains admin REST API](https://learn.microsoft.com/rest/api/fabric/admin/domains)
 - [List Domains](https://learn.microsoft.com/rest/api/fabric/admin/domains/list-domains)
+- [Get Domain](https://learn.microsoft.com/rest/api/fabric/admin/domains/get-domain)
 - [Create Domain](https://learn.microsoft.com/rest/api/fabric/admin/domains/create-domain)
 - [Update Domain](https://learn.microsoft.com/rest/api/fabric/admin/domains/update-domain)
 - [Role Assignments Bulk Assign](https://learn.microsoft.com/rest/api/fabric/admin/domains/role-assignments-bulk-assign)
@@ -992,6 +1074,7 @@ results for 30 days. Delete the test model afterward.
 - [Govern tab](https://learn.microsoft.com/fabric/governance/onelake-catalog-govern)
 - [Get Workspace](https://learn.microsoft.com/rest/api/fabric/core/workspaces/get-workspace)
 - [List Workspaces (admin)](https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspaces)
+- [Apply Workspace Tags (Preview)](https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags)
 - [Surge protection](https://learn.microsoft.com/fabric/enterprise/surge-protection)
 - [Get Capacity Surge Protection](https://learn.microsoft.com/rest/api/fabric/core/surge-protection/get-capacity-surge-protection)
 - [Update Capacity Surge Protection](https://learn.microsoft.com/rest/api/fabric/core/surge-protection/update-capacity-surge-protection)
@@ -1014,3 +1097,5 @@ results for 30 days. Delete the test model afterward.
 - [Core MCP tools](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server)
 - [Terraform fabric_domain](https://registry.terraform.io/providers/microsoft/fabric/latest/docs/resources/domain)
 - [Skills for Fabric](https://github.com/microsoft/skills-for-fabric)
+- [About code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+- [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
