@@ -57,6 +57,15 @@ In a Copilot CLI session, `/mcp add` adds the server too.
 
 ### Task 1 — Access manifest and schema
 
+[Challenge 01](../01-workspace-as-code/challenge.md) created the admin and
+member groups. The manifest below also binds a viewer group, so create it and
+print its object ID:
+
+```bash
+az ad group create --display-name grp_fabric_dev_plt_viewer --mail-nickname grp_fabric_dev_plt_viewer
+az ad group show --group grp_fabric_dev_plt_viewer --query id -o tsv
+```
+
 Add `schemas/access.schema.json` and one manifest per workspace under `access/`,
 named after the workspace. Start with `access/dev-plt-myteam-playground.yaml`:
 
