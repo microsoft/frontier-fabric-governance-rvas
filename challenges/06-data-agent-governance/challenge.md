@@ -21,9 +21,10 @@ do, and where its answers go. Microsoft Learn warns that when an agent is
 used from a service outside Fabric, such as Microsoft 365 Copilot or an MCP
 client, "responses returned by Fabric data agents may be sent outside of
 Fabric's compliance boundary or geographic region." Anyone with the
-Contributor role can create an agent in a workspace, and nothing reviews its
-sources or instructions before it's shared. This challenge puts production
-agents through the same pull-request review as workspaces and items.
+Contributor role or higher in a workspace can create an agent there, and
+nothing reviews its sources or instructions before it's shared. This
+challenge puts production agents through the same pull-request review as
+workspaces and items.
 
 Tenant settings decide who can use data agents and Copilot, and the Copilot
 defaults change on 2026-12-08. Once Microsoft Purview Data Security Posture
@@ -54,7 +55,11 @@ keeps a dated record of each review in the repo.
 - Challenges 00–05 and 08 complete. The service principal from
   [challenge 00](../00-setup/challenge.md) created `prd-fin-revenue` through
   `provision.yml`, so it's an Admin there. It isn't a Fabric or capacity
-  administrator and holds no `Tenant.ReadWrite.All`.
+  administrator, and its app registration has no admin-consent-required
+  Fabric permissions, such as `Tenant.ReadWrite.All`. Learn requires this
+  for service principals that call the read-only admin APIs in Tasks 6
+  and 7.
+  ([Learn](https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis))
 - `workspaces/prd-fin-revenue.yaml` from
   [challenge 03](../03-domains-capacities-sensitivity/challenge.md) is
   merged: capacity `contosoprodf4`, region `northeurope`, owners
@@ -68,8 +73,9 @@ keeps a dated record of each review in the repo.
   Their manifests, each labeled `Confidential`, are under
   `items/dev-fin-revenue/`, because `items/` covers only sandbox and dev
   workspaces ([challenge 02](../02-items-as-code/challenge.md)).
-- A Fabric capacity of F2 or higher, or a P1 or higher with Fabric enabled.
-  Sources must be in the same region as the agent's capacity.
+- A paid Fabric capacity of F2 or higher, or a Power BI Premium per
+  capacity (P1 or higher) with Microsoft Fabric enabled. Sources must be in
+  the same region as the agent's capacity.
 - A sandbox workspace, `sbx-fin-agent-lab` on `contosononprodf2`, created
   from a manifest like any other workspace.
 - A group for the agent's users, `sg-fin-revenue-agent-users`, and two test
@@ -90,13 +96,18 @@ keeps a dated record of each review in the repo.
     can be processed outside your capacity's geographic region, compliance
     boundary, or national cloud instance" and its twin for data "stored
     outside". `northeurope` doesn't need them.
-- For Task 8, a Compliance Administrator in Microsoft Entra ID, or a member
-  of the Microsoft Purview Compliance Administrator role group, completes
-  the DSPM setup. "Activate Microsoft Purview Audit" also needs a Microsoft
-  Exchange role group: Compliance Management, Records Management or
-  Organization Management. Reviewing needs only a view-only role group,
-  such as Microsoft Purview Security Reader or Data Security Viewers.
-  ([Learn](https://learn.microsoft.com/purview/data-security-posture-management-permissions))
+- For the Purview stretch goal, a Compliance Administrator in Microsoft
+  Entra ID, or a member of the Microsoft Purview Compliance Administrator
+  role group, completes the DSPM setup. A member of the Microsoft Purview
+  Compliance Administrator role group also needs a Microsoft Exchange role
+  group (Compliance Management, Records Management or Organization
+  Management) to complete "Activate Microsoft Purview Audit". Auditing is
+  on by default for new tenants, so that task is often already complete.
+  Reviewing needs only a view-only role, such as the Microsoft Purview
+  Security Reader role group, the Data Security Viewers role group or the
+  Purview Data Security AI Viewer role.
+  ([DSPM permissions](https://learn.microsoft.com/purview/data-security-posture-management-permissions),
+  [DSPM setup](https://learn.microsoft.com/purview/data-security-posture-management-setup))
 - The Fabric Core MCP server and Skills for Fabric, installed as shown below.
 
 To install the Core MCP server and the Skills, run from a terminal:
@@ -156,8 +167,11 @@ exampleQuestions:
 
 - `name`: the agent's name in Fabric. The file name must match.
 - `workspace`: a workspace with a manifest in `workspaces/`.
-- `description`: at least 30 characters. An owner enters it when publishing,
-  and Microsoft 365 Copilot uses it to decide when to call the agent.
+- `description`: 30 to 256 characters; the minimum is a house rule, and the
+  create API accepts at most 256. An owner enters it when publishing.
+  Microsoft 365 Copilot uses it as the agent's `description_for_model`, and
+  MCP clients read it to decide when to call the agent. In
+  `schemas/agent.schema.json`, give it `minLength: 30` and `maxLength: 256`.
 - `clearance`: the highest sensitivity label the agent may read, as named in
   `rules/labels.yaml`.
 - `owners`: at least two groups with Admin or Member in the workspace's
@@ -180,7 +194,8 @@ exampleQuestions:
 - `instructionsFile`: instructions for the agent, or for one source when set
   on a source. Task 3 lints them.
 - `fewShotsFile`: up to 100 example queries for one source. Semantic model
-  sources don't accept them.
+  and ontology sources don't accept them
+  ([Learn](https://learn.microsoft.com/fabric/data-science/data-agent-example-queries)).
 - `exampleQuestions`: questions with the answer you expect, including one the
   agent must refuse. Task 5 uses them.
 
@@ -319,6 +334,14 @@ alternative. Add item and long-running-operation helpers to
 `scripts/_fabric.py`; it already pages, retries and raises `AuthError` on
 a 401 or 403.
 
+Learn's data agent REST pages list service principals as supported, but the
+data agent source control page says service principals are supported only
+for ALM operations
+([Update data agent definition](https://learn.microsoft.com/rest/api/fabric/dataagent/items/update-data-agent-definition),
+[Data agent source control](https://learn.microsoft.com/fabric/data-science/data-agent-source-control)).
+This challenge treats writing the draft from a pipeline as ALM; the
+service principal never queries the agent.
+
 Before you script anything, build a throwaway agent by hand in
 `sbx-fin-agent-lab`, with a small lakehouse in that workspace as its only
 source, and read its definition. The script must send parts in exactly that
@@ -336,20 +359,31 @@ For each manifest in `agents/`, the script:
 3. Creates the agent if it doesn't exist
    (`POST /v1/workspaces/{workspaceId}/dataAgents` with `displayName` and
    `description`). A 201 returns the agent. A 202 starts a long-running
-   operation: read `Location` and `Retry-After`, poll until the status is
-   `Succeeded` or `Failed`, then `GET {Location}/result`.
+   operation: read `Location` and `Retry-After`, poll the `Location` URL
+   until the status is `Succeeded` or `Failed`, then read the result from
+   `GET /v1/operations/{operationId}/result`, which the final poll's
+   `Location` header points to
+   ([Long-running operations](https://learn.microsoft.com/rest/api/fabric/articles/long-running-operation),
+   [Get operation result](https://learn.microsoft.com/rest/api/fabric/core/long-running-operations/get-operation-result)).
+   Not every operation has a result: `updateDefinition` documents none, so
+   stop at `Succeeded`.
 4. Reads the definition
    (`POST /v1/workspaces/{workspaceId}/dataAgents/{dataAgentId}/getDefinition`),
    replaces the draft parts and sends every part back with
    `updateDefinition`. Both calls can be long-running.
    - `Files/Config/draft/stage_config.json` holds the agent instructions in
      `aiInstructions`.
-   - `Files/Config/draft/<type>-<name>/datasource.json` holds a source and
+   - `Files/Config/draft/<prefix><name>/datasource.json` holds a source and
      its instructions, and `fewshots.json` beside it holds its example
-     queries.
+     queries. The prefix depends on the source kind, for example
+     `lakehouse-tables-`, `warehouse-tables-`, `kusto-`, `semantic-model-`
+     or `ontology-`. It isn't the `type` value inside `datasource.json`, so
+     copy the prefixes from the definition of an agent you built by hand
+     ([Learn](https://learn.microsoft.com/fabric/data-science/data-agent-source-control)).
    - Draft source folders the manifest doesn't declare are removed.
-   - `Files/Config/data_agent.json`, `Files/Config/publish_info.json` and
-     the `published/` parts stay as they are.
+   - `Files/Config/data_agent.json` is sent back unchanged, and so are
+     `Files/Config/publish_info.json` and the `published/` parts once the
+     agent has been published. A new agent has no published parts.
 5. Prints what it changed. With `DRY_RUN=true`, it prints the planned calls
    and writes nothing.
 
@@ -548,8 +582,8 @@ Export the tenant settings again the way
 `capacityOverrides` key with each capacity's overrides, and put each
 capacity's `displayName` from `list_capacities()` in `scripts/_fabric.py`
 beside its `id`. `list_capacities()` lists only capacities where the
-service principal is a contributor, so an override on any other capacity
-keeps only its `id`.
+service principal is a capacity administrator or contributor, so an
+override on any other capacity keeps only its `id`.
 
 ```text
 GET https://api.fabric.microsoft.com/v1/admin/tenantsettings
@@ -594,7 +628,7 @@ Record the review in `agents/evidence/ai-settings-<YYYY-MM-DD>.md`:
 |---|---|---|---|---|---|
 | Users can use Copilot and other features powered by Azure OpenAI | | | | Data agents, Copilot | |
 | <Copilot capacities setting, as the export titles it> | | | | Data agents, Copilot | |
-| Users can use Copilot, AI Agents and other AI experiences powered by OpenAI as a Microsoft Subprocessor | | | | Copilot and agents on OpenAI-operated models | |
+| <OpenAI subprocessor setting, as the export titles it> | | | | Copilot and agents on OpenAI-operated models | |
 | Allow Microsoft Purview to secure AI interactions | | | | Purview records of data agent use | |
 | Make Microsoft Copilot available in Power BI and Fabric | | | | Microsoft Copilot in Power BI and Fabric | |
 | <standalone Copilot in Power BI setting, as the export titles it> | | | | Standalone Copilot in Power BI, until 2027-01-15 | |
@@ -603,8 +637,10 @@ Record the review in `agents/evidence/ai-settings-<YYYY-MM-DD>.md`:
 
 Copy each title exactly as the export shows it, because Learn words some
 settings two ways. Outside the EU data boundary and the US, add rows for the
-two settings that let data be processed or stored outside the capacity's
-region.
+two Azure OpenAI settings that let data be processed or stored outside the
+capacity's region, and for "Data sent to OpenAI as a Microsoft Subprocessor
+can be processed outside your capacity's geographic region, compliance
+boundary, or national cloud instance".
 
 Data agents don't need the last three settings in the table, but those
 settings change what the agent's audience can reach. Microsoft Copilot
@@ -680,9 +716,10 @@ overrides.
   `/agents/surfaces.yaml @your-org/fabric-governance-maintainers` to
   `.github/CODEOWNERS` so the platform team approves every change. Block
   `copilotStudio` while it's in preview when the agent's workspace manifest
-  sets `environment: prd`. Publishing to Microsoft 365 Copilot lists the
-  agent in the Agent Store once a Microsoft 365 administrator allows Copilot
-  agents, and its answers can leave Fabric's compliance boundary.
+  sets `environment: prd`. If an owner selects **Publish to Agent Store**
+  while publishing, the agent is listed in the Agent Store in Microsoft
+  Copilot wherever a Microsoft 365 administrator has enabled Copilot
+  extensibility, and its answers can leave Fabric's compliance boundary.
 
 - **Check the Agent 365 registry.** Microsoft Agent 365 is generally
   available for the Commercial segment (checked 2026-12-01). If your tenant
@@ -725,8 +762,10 @@ overrides.
   4. Open **Activity Explorer** and filter **Activity Type** to Copilot
      Interaction, **App** to Fabric-Data Agent, and **Timestamp** to a
      range that covers the test. Check that the test account's questions
-     appear. These filters don't pick out one agent, so the review covers
-     every data agent in the tenant.
+     appear. Learn documents no filter for one agent, so the review covers
+     every data agent in the tenant. Open one of the test account's
+     records and note which field names the agent, because Learn says each
+     record includes application and agent details.
   5. Record the review in `agents/evidence/dspm-<YYYY-MM-DD>.md`:
 
      ```markdown
@@ -749,7 +788,11 @@ overrides.
   The records hold what people asked and what the agent answered. Queries
   the agent ran but didn't show in its answer aren't recorded. To see who
   created, changed or shared an agent, look in the Fabric activity events
-  from [challenge 07](../07-audit-observability/challenge.md).
+  from [challenge 07](../07-audit-observability/challenge.md). Learn lists
+  no operations specific to data agents, so filter generic events such as
+  `CreateArtifact`, `UpdateArtifact` and `ShareArtifact` by the agent's
+  item ID
+  ([Learn](https://learn.microsoft.com/fabric/admin/operation-list)).
 
   The review is done when `agents/evidence/dspm-<YYYY-MM-DD>.md` records
   the filters, period, counts and follow-up issues, shows that the Task 5
@@ -759,8 +802,9 @@ overrides.
 
 - **Test the example questions in code.** In a notebook, run each
   `exampleQuestions` entry against the agent with the SDK's evaluation
-  functions, and fail when an answer doesn't match. Run it before an owner
-  publishes.
+  functions, and fail when an answer doesn't match. The SDK evaluates the
+  `"production"` stage by default, so set `data_agent_stage` to
+  `"sandbox"` to test the agent before an owner publishes it.
 
 > **Preview** (checked 2026-11-27): Ontology as a data agent source — [Learn](https://learn.microsoft.com/fabric/iq/ontology/how-to-create-data-agent). GA route: none; stretch task.
 
@@ -773,10 +817,11 @@ overrides.
   create ontology (preview) items". Create an ontology in Fabric bound to
   those tables; a known issue stops data agents from using an ontology
   bound to a semantic model. Make the ontology the only source of a sandbox
-  agent, ask it the Task 5 questions, ask the same questions with
-  `/ontology-cli`, and compare the answers. Drift reports the
-  agent as unmanaged until you declare it in `agents/`, which needs
-  `Ontology` in the item types from
+  agent. Learn advises adding "Support group by in GQL" to the agent
+  instructions because of a known aggregation issue. Ask the agent the
+  Task 5 questions, ask the same questions with `/ontology-cli` and compare
+  the answers. Drift reports the agent as unmanaged until you declare it in
+  `agents/`, which needs `Ontology` in the item types from
   [challenge 02](../02-items-as-code/challenge.md), and as a source type in
   `schemas/agent.schema.json` if your schema lists them.
 
@@ -806,10 +851,12 @@ overrides.
   Run it on `prd-fin-revenue` before Task 4 to find sources without labels.
 - `/ontology-cli` answers questions over ontologies made in Fabric's new
   ontology experience, through the ontology MCP endpoint (preview). It can
-  also write ontology definitions, but only in an older format it can't
-  query, so create and change ontologies in Fabric. Use it for checks a
-  person runs: a known issue stops service principals from using the
-  ontology MCP endpoint.
+  also write ontology definitions, but only in the older format, which it
+  can't query and which retires on 2027-01-31, so create and change
+  ontologies in Fabric
+  ([Learn](https://learn.microsoft.com/fabric/iq/ontology/overview)). Use
+  it for checks a person runs: a known issue stops service principals from
+  using the ontology MCP endpoint.
 
 If `/fabriciq` can't reach its server, add it under `mcpServers` in
 `~/.copilot/mcp-config.json`:
@@ -828,6 +875,9 @@ If `/fabriciq` can't reach its server, add it under `mcpServers` in
 
 In the Copilot app, use **Customize** > **MCP** > **Add server** > **HTTP**
 with the same URL.
+
+If your organization uses private links, use
+`https://api.fabric.microsoft.com/v1/mcp/fabriciq` instead.
 
 ## References
 
@@ -849,16 +899,21 @@ with the same URL.
 - [Use Copilot with semantic models](https://learn.microsoft.com/power-bi/create-reports/copilot-semantic-models)
 - [Roles in workspaces](https://learn.microsoft.com/fabric/fundamentals/roles-workspaces)
 - [Data agent configurations](https://learn.microsoft.com/fabric/data-science/data-agent-configurations)
+- [Data agent example queries](https://learn.microsoft.com/fabric/data-science/data-agent-example-queries)
 - [Data agent definition (REST)](https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/data-agent-definition)
+- [Data agent source control, CI/CD and ALM (Preview)](https://learn.microsoft.com/fabric/data-science/data-agent-source-control)
 - [Data agent items (REST)](https://learn.microsoft.com/rest/api/fabric/dataagent/items)
+- [Update data agent definition (REST)](https://learn.microsoft.com/rest/api/fabric/dataagent/items/update-data-agent-definition)
 - [Publish data agent (REST, Preview)](https://learn.microsoft.com/rest/api/fabric/dataagent/items/publish-data-agent)
 - [Long-running operations (REST)](https://learn.microsoft.com/rest/api/fabric/articles/long-running-operation)
+- [Get operation result (REST)](https://learn.microsoft.com/rest/api/fabric/core/long-running-operations/get-operation-result)
 - [List items (REST)](https://learn.microsoft.com/rest/api/fabric/core/items/list-items)
 - [Get item (REST)](https://learn.microsoft.com/rest/api/fabric/core/items/get-item)
 - [List items (REST, admin, Preview)](https://learn.microsoft.com/rest/api/fabric/admin/items/list-items)
 - [List tenant settings (REST, admin)](https://learn.microsoft.com/rest/api/fabric/admin/tenants/list-tenant-settings)
 - [List capacities tenant settings overrides (REST, admin)](https://learn.microsoft.com/rest/api/fabric/admin/tenants/list-capacities-tenant-settings-overrides)
 - [List capacities (REST)](https://learn.microsoft.com/rest/api/fabric/core/capacities/list-capacities)
+- [Enable service principal authentication for admin APIs](https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis)
 - [Core MCP server tools](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server)
 - [Data agent MCP server](https://learn.microsoft.com/fabric/data-science/data-agent-mcp-server)
 - [Data agents in Microsoft 365 Copilot](https://learn.microsoft.com/fabric/data-science/data-agent-microsoft-365-copilot)
@@ -867,9 +922,11 @@ with the same URL.
 - [DSPM permissions](https://learn.microsoft.com/purview/data-security-posture-management-permissions)
 - [DSPM setup tasks](https://learn.microsoft.com/purview/data-security-posture-management-setup)
 - [Search the audit log](https://learn.microsoft.com/purview/audit-search)
+- [Operation list](https://learn.microsoft.com/fabric/admin/operation-list)
 - [Evaluate a data agent (Preview)](https://learn.microsoft.com/fabric/data-science/evaluate-data-agent)
 - [Fabric IQ MCP server](https://learn.microsoft.com/fabric/iq/connectors/fabric-iq-mcp)
 - [What is Fabric IQ?](https://learn.microsoft.com/fabric/iq/overview)
+- [What is ontology? (Preview)](https://learn.microsoft.com/fabric/iq/ontology/overview)
 - [Ontology as a data agent source (Preview)](https://learn.microsoft.com/fabric/iq/ontology/how-to-create-data-agent)
 - [Required tenant settings for ontology (Preview)](https://learn.microsoft.com/fabric/iq/ontology/overview-tenant-settings)
 - [Ontology as an MCP server (Preview)](https://learn.microsoft.com/fabric/iq/ontology/how-to-use-ontology-mcp-server)
