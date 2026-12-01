@@ -1,11 +1,11 @@
 name: validate
 
-# ── Blueprint reference workflow — inactive in the canonical public repo ─────────────
+# ── Blueprint reference workflow — dormant in the canonical public repo ──────────────
 # Pull-request gate that validates workspace manifests on a customer-provided
-# [self-hosted, fabric-gov] runner. The canonical public repo has no such runner, so it
-# stays inactive (no runs). To use in a real delivery: fork/clone, register the runner +
-# set the required repo variables (Azure OIDC client/tenant, Fabric capacity) — it then
-# runs automatically on pull requests touching the paths below.
+# [self-hosted, fabric-gov] runner. The canonical public repo has no such runner, so this
+# workflow is DISABLED in repo settings (Actions tab) to avoid runs that queue forever.
+# To use in a real delivery: fork/clone, register the runner + set the required repo
+# variables (Azure OIDC client/tenant), then Actions → validate → "Enable".
 # ─────────────────────────────────────────────────────────────────────────────────────
 
 on:

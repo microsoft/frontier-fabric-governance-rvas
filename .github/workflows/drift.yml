@@ -5,7 +5,7 @@ name: drift
 # Azure OIDC. The canonical public repo has no such runner, so this workflow is DISABLED
 # in repo settings (Actions tab) to avoid a daily run that queues forever.
 # To use in a real delivery: fork/clone, register the runner + set the required repo
-# variables (Azure OIDC client/tenant, Fabric capacity), then Actions → drift → "Enable".
+# variables (Azure OIDC client/tenant), then Actions → drift → "Enable".
 # ─────────────────────────────────────────────────────────────────────────────────────
 
 on:
