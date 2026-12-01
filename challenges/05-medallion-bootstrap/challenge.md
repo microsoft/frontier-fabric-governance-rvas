@@ -356,7 +356,9 @@ don't retry or poll on their own, and each call starts a new run: check
 second run duplicates rows, and silver's deduplication drops them. Over REST
 the call is
 `POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{itemId}/jobs/instances?jobType=RunNotebook`,
-and the job type is case sensitive.
+the form the Skills use. Learn now puts the job type in the path,
+`…/items/{itemId}/jobs/RunNotebook/instances`, and still accepts the query
+form. The job type is case sensitive.
 
 ### Task 4 — Build gold as materialized lake views
 
@@ -367,11 +369,12 @@ In a Copilot CLI session:
 ```
 
 Ask it to write `items/dev-fin-revenue/nb_gold_mlv_revenue.py` in challenge
-02's notebook format, with no default lakehouse. The notebook defines two
-materialized lake views in `lh_gold_revenue.gold`, each with a data quality
-constraint. The Skill's authoring mode writes the definitions; its `mlv` mode
-helps you schedule, refresh, monitor and diagnose them later. Check the
-notebook's cells against this Spark SQL:
+02's notebook format, with no default lakehouse. Ask for files only, and
+decline its offer to create or update the notebook in Fabric. The notebook
+defines two materialized lake views in `lh_gold_revenue.gold`, each with a
+data quality constraint. The Skill's authoring mode writes the definitions;
+its `mlv` mode helps you schedule, refresh, monitor and diagnose them later.
+Check the notebook's cells against this Spark SQL:
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS lh_gold_revenue.gold;
@@ -469,15 +472,17 @@ scheduler. Ask the local server first:
 > Use jobs_list-item-schedules to list the RefreshMaterializedLakeViews schedules of lh_gold_revenue in dev-fin-revenue.
 
 If there's none, create one. The create call isn't idempotent, so list first
-every time:
+every time. Replace START with tomorrow's date in UTC and END with the same
+date a year later, both in the form `YYYY-MM-DDT00:00:00Z`:
 
-> Use jobs_create-item-schedule on lh_gold_revenue in dev-fin-revenue with job type RefreshMaterializedLakeViews, enabled true and configuration {"type": "Daily", "startDateTime": "2026-12-01T00:00:00Z", "endDateTime": "2027-12-01T00:00:00Z", "localTimeZoneId": "UTC", "times": ["04:00"]}.
+> Use jobs_create-item-schedule on lh_gold_revenue in dev-fin-revenue with job type RefreshMaterializedLakeViews, enabled true and configuration {"type": "Daily", "startDateTime": "START", "endDateTime": "END", "localTimeZoneId": "UTC", "times": ["04:00"]}.
 
 Set `startDateTime` in the future, because an enabled schedule with a past
-start can trigger a run at once. `endDateTime` is required, a lakehouse takes
-up to 20 schedules, and each runs independently. In the UI the same schedule
-is under the lakehouse's **Materialized lake views** tab > **Manage** >
-**Manage schedules**. Over REST it's
+start can trigger a run at once. `endDateTime` is required. A lakehouse takes
+up to 20 schedules, but each lineage can have only one active refresh
+schedule. In the UI the same schedule is under the lakehouse's
+**Materialized lake views** tab > **Manage** > **Manage schedules**.
+Over REST it's
 `POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{itemId}/jobs/RefreshMaterializedLakeViews/schedules`.
 
 **Schedule the notebooks.** Learn's notebook API page lists job calls that
@@ -621,7 +626,9 @@ After the merge, check the model's settings:
   identity is the alternative.
 - **Keep your Direct Lake data up to date** is on by default, so the model
   picks up each refresh of the views without a refresh schedule of its own.
-  Framing runs as the model's owner.
+  Framing checks that the model's owner can read the gold tables. If a
+  refresh hits an error it can't recover from, automatic updates stop until
+  an on-demand refresh succeeds.
 - Anyone who can query the lakehouse's SQL analytics endpoint reads gold
   without the model's permissions, so grant lakehouse access with the same
   care.
@@ -635,17 +642,18 @@ The answer comes from `list_items`, `get_item` and `get_item_definition`.
 ### Task 6 — Certify, label and audit gold
 
 Endorsement follows the same rule everywhere. Declare it in the manifest,
-audit it with the scanner API (Power BI admin API; no Fabric API yet) or
-catalog search, and have a person who can certify apply it in the UI.
-There's no endorsement write API; never script one.
+audit it with the scanner API (Power BI admin API; no Fabric API yet) or the
+OneLake catalog's Explore tab, and have a person who can certify apply it in
+the UI. There's no endorsement write API; never script one.
 
 **Certify.** Open the settings of `lh_gold_revenue` in `dev-fin-revenue`,
 expand **Endorsement**, select **Certified**, and select **Apply**. Do the
 same for `sm_gold_revenue`. You need write permission on each item as well as
 the right to certify; if you can't certify, ask someone who can.
 
-**Label.** Label `sm_gold_revenue` Confidential through a route from
-challenge 03, Task 5, as you did for `lh_gold_revenue`.
+**Label.** Label `sm_gold_revenue` Confidential with route 2 or 3 from
+challenge 03, Task 5. Route 1, the domain's default label, skips semantic
+models.
 
 **Audit in `drift.py`.** No MCP tool runs the scanner, so `drift.py` calls it
 over REST. The metadata scanner that challenge 03, Task 6, uses for labels
@@ -678,8 +686,8 @@ Ask the Core MCP:
 > Use search_catalog to find the gold revenue items, then get the description of each.
 
 `search_catalog` matches names, workspace names and descriptions. Its results
-carry no tags, labels or endorsement, and its index can lag by up to 24
-hours, so the scan stays the audit of record.
+carry no tags, labels or endorsement, and new or changed items can take a
+while to appear in them, so the scan stays the audit of record.
 
 **Audit with the Skill.** In a Copilot CLI session:
 
@@ -748,8 +756,10 @@ jobs:
       - name: Install Copilot CLI and the Skills
         env:
           COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
+          COPILOT_CLI_VERSION: ${{ vars.COPILOT_CLI_VERSION }}
         run: |
-          npm install -g @github/copilot
+          test -n "$COPILOT_CLI_VERSION" || { echo "Set the COPILOT_CLI_VERSION variable"; exit 1; }
+          npm install -g "@github/copilot@$COPILOT_CLI_VERSION"
           copilot plugin marketplace add microsoft/skills-for-fabric
           copilot plugin install fabric-skills@fabric-collection
 
@@ -789,6 +799,9 @@ jobs:
           git commit -m "Scaffold medallion $NAME"
           git push origin "medallion/$NAME"
 ```
+
+Set the repository variable `COPILOT_CLI_VERSION` to a published version you
+have tested. `npm view @github/copilot version` shows the latest.
 
 Store a fine-grained personal access token with the **Copilot Requests**
 permission as the repository secret `COPILOT_PAT`; the CLI reads it from
@@ -864,12 +877,13 @@ tier names it.
 
 **Notify the owners.** Select **Notify contacts**, describe the change, and
 select **Send**. Fabric emails the contact lists of all the affected
-workspaces, including those you can't open. By default a contact list holds
-the workspace's creator, and the SPN created `dev-fin-revenue`, so no person
-would get the email. Before you send, have a workspace admin add the people
-who own `dev-fin-revenue`, or a mail-enabled group, under More options >
-**Workspace settings** > **Contact list**. The workspace manifest doesn't
-cover the contact list, so set it in the UI.
+workspaces, including those you can't open. Learn's pages differ on who is on
+a contact list by default: the workspace's creator or its admins. The SPN
+created `dev-fin-revenue`, so the email might reach no person. Before you
+send, have a workspace admin add the people who own `dev-fin-revenue`, or a
+mail-enabled group, under More options > **Workspace settings** >
+**Contact list**. The workspace manifest doesn't cover the contact list, so
+set it in the UI.
 
 **Merge.** Paste the list of downstream items into the pull request
 description, then merge. The provisioner updates the notebook definition, as
@@ -923,7 +937,11 @@ Task 3, so that `fact_revenue` gets the new column.
   other lakehouses. Scheduling an upstream view needs Contributor on its
   lakehouse.
 - **Add a report.** Add `rpt_gold_revenue` over `sm_gold_revenue` as a
-  manifest and definition. Challenge 08 creates it if you don't.
+  manifest and definition. Add `Report` to `type` in
+  `schemas/item.schema.json`, with a `report` block whose `source` names its
+  definition folder, add `Report: '^rpt_[a-z0-9_]{3,40}$'` to `namePatterns`
+  in `rules/items.yaml` and have the provisioner create it as Task 5 does for
+  the semantic model. Challenge 08 creates it if you don't.
 
 ## MCP tips
 
@@ -933,23 +951,25 @@ Task 3, so that `fact_revenue` gets the new column.
 - The `jobs_` tools run as you, aren't idempotent, and don't retry or poll.
   List runs or schedules before you submit again, and give a new schedule a
   future start: an enabled schedule with a past start runs at once.
-- `onelake_list-tables` and `onelake_get-table` show what the views wrote
-  without opening a notebook.
+- `onelake_list-tables` and `onelake_get-table` list the tables the views
+  created and show their schemas, without opening a notebook. They don't
+  return rows.
 - `get_item_definition` returns each part in Base64. Ask Copilot to decode it
   before comparing it with the repo.
 - The Core MCP's `update_item_definition` replaces the whole definition. Send
   every part, and commit the same change.
-- No MCP tool sets endorsement, labels or tags, or runs the scanner. The
-  scripts call REST for tags and the scanner, and people apply endorsement
-  and labels.
+- No MCP tool sets endorsement or tags, changes an existing item's label or
+  runs the scanner. The local server's `core_create-item` can set a label
+  only when it creates an item. The scripts call REST for tags and the
+  scanner, and people apply endorsement and labels.
 
 ## Skills tips
 
 - Ask `e2e-medallion-architecture` only for the layers you need, and state
   the layout: three schema-enabled lakehouses in one workspace. Decline its
   offers to create items or run notebooks.
-- `spark-cli` writes view definitions in its authoring mode; its `mlv` mode
-  helps you schedule, refresh, monitor and diagnose them.
+- `spark-cli` writes view definitions in its authoring mode; ask it for files
+  only. Its `mlv` mode helps you schedule, refresh, monitor and diagnose them.
 - Use `semantic-model-authoring` for files only, let the provisioner create
   the model, and delete the report scaffold.
 - `onelake-catalog-cli`'s audit modes only read. Its dataowner-audit mode

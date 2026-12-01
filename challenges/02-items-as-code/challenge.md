@@ -82,7 +82,7 @@ copilot plugin install fabric-skills@fabric-collection
 In a Copilot CLI session, `/mcp add` adds the server too.
 
 Tasks 1 and 7 also use the local Fabric MCP server, for its documentation and
-job tools. Add it from a terminal:
+job tools. It needs Node.js 22 or later. Add it from a terminal:
 
 ```bash
 copilot mcp add fabric-local -- npx -y @microsoft/fabric-mcp@latest server start --mode all
@@ -102,8 +102,10 @@ Add `schemas/item.schema.json` for manifests saved as
   The `item-description-length` rule in Task 2 checks the length, so the
   schema doesn't.
 - `owner`: the accountable group, one of the `groupName` values in the
-  workspace manifest's `owners`. Fabric has no API to set an item's owner, so
-  the manifest records it.
+  workspace manifest's `owners`. The identity that creates an item, the SPN
+  here, becomes its owner in Fabric. The documented APIs that change an owner
+  cover only some item types, and none takes a group, so the manifest records
+  the group.
 - `sensitivityLabel`: required. Items don't inherit the workspace manifest's
   label.
 - `tags`: a list of tag names. Fabric allows up to 10 on an item. The
@@ -253,7 +255,7 @@ secretPatterns:
   - 'AccountKey='
   - 'SharedAccessSignature='
   - 'sig=[A-Za-z0-9%]{20,}'
-  - 'client_secret\s*='
+  - 'client_secret\s*=(?!\s*notebookutils\.credentials\.getSecret\()'
   - 'PRIVATE KEY-----'
 ```
 
@@ -273,7 +275,7 @@ each rule below, each with `severity: block`:
 | `notebook-source-format` | The notebook file is missing, doesn't start with `# Fabric notebook source`, or sets `default_lakehouse` in its metadata. |
 | `notebook-no-hardcoded-secret` | The notebook file matches an entry in `secretPatterns`. |
 | `warehouse-must-set-collation` | A warehouse manifest has no `collation`. |
-| `immutable-field-changed` | A field in `immutableFields` differs from the manifest on `main`, read with `git show origin/main:<path>`. |
+| `immutable-field-changed` | A field in `immutableFields` differs from the manifest on `main`, read with `git show origin/main:<path>`. If the file isn't on `main` yet, the rule passes. |
 
 Items reach `stg` and `prd` through deployment pipelines in
 [challenge 08](../08-deployment-pipelines/challenge.md), so `items/` covers
@@ -300,21 +302,21 @@ In `.github/workflows/validate.yml`, add `'items/**'` to
 
 ```yaml
       - name: Validate items
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           LIVE_CHECKS: ${{ vars.LIVE_CHECKS || 'false' }}
         run: python scripts/validate_items.py --changed-only
 
       - name: Sticky PR comment (items)
-        if: ${{ always() && hashFiles('items-report.md') != '' }}
+        if: ${{ !cancelled() && hashFiles('items-report.md') != '' }}
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: item-validation
           path: items-report.md
 ```
 
-`always()` runs the item checks even when the workspace checks fail, so a PR
-shows both reports.
+`!cancelled()` runs the item checks even when the workspace checks fail, so a
+PR shows both reports. It skips them when the run is canceled.
 
 Open a PR with the files from Tasks 1 to 3, and merge it when the check
 passes.
@@ -373,10 +375,13 @@ in the drift report, and a person decides what to do with it.
 The provisioner doesn't set sensitivity labels: the SPN isn't in a label
 publishing policy, so it can't apply one. Create Item accepts a
 `sensitivityLabelSettings` object, but leave it out: its default strategy,
-`ApplyOrFail`, fails the whole request when the label can't be applied. Apply
-each item's label by hand in its settings.
+`ApplyOrFail`, fails the whole request when the label can't be applied, and
+the other strategy, `Ignore`, creates the item without the label. Apply each
+item's label by hand in its settings.
 [Challenge 03](../03-domains-capacities-sensitivity/challenge.md), Task 5,
-covers the other routes.
+covers the other routes. Its route 1, the domain's default label, may already
+label a new lakehouse, notebook or warehouse. That route never replaces a
+label someone applied by hand, and it skips semantic models and reports.
 
 Once [challenge 08](../08-deployment-pipelines/challenge.md) connects
 `dev-fin-revenue` to Git, Git owns the notebook's content: remove the
@@ -413,8 +418,8 @@ Report:
 - items with no sensitivity label.
 
 Once challenge 03 has added `rules/labels.yaml`, also flag an item whose label
-ID isn't the one for its manifest's label. Challenge 03 checks the label floor
-across the workspace.
+has a lower `priority` there than its manifest's label. Challenge 03 checks
+the label floor across the workspace.
 
 Write the findings under `## Items`, add an "Items with drift" bullet to the
 summary, and count them as drift in what `check()` returns.
@@ -629,7 +634,7 @@ them in `scripts/validate_items.py`:
 |---|---|
 | `shortcut-target-declared` | An `onelake://` target names a workspace with no manifest in `workspaces/`, a workspace whose `environment` differs from the lakehouse's workspace, or an item with no manifest under `items/<workspace>/`. |
 | `shortcut-delegated-justified` | A `delegated` entry has no `justification`, or an `https://` target isn't `delegated`. |
-| `shortcut-mode-changed` | An entry's `mode` differs from the entry with the same `path` in the manifest on `main`. |
+| `shortcut-mode-changed` | An entry's `mode` differs from the entry with the same `path` in the manifest on `main`. If the file or the entry isn't on `main` yet, the rule passes. |
 
 The environment check keeps a dev lakehouse from reading production data
 through a shortcut.
@@ -696,8 +701,8 @@ Shortcut reference documents no mode field. Its OneLake target takes an
 optional `connectionId`, but the reference doesn't say that one makes a
 shortcut delegated. A person creates delegated shortcuts in the lakehouse
 explorer: under **Connection method**, choose **Delegated identity** instead of
-**Pass-through (default)**, then connect with an organizational account or a
-service principal.
+**Pass-through (default)**, then choose the connection's authentication kind,
+such as an organizational account or a service principal.
 
 > **Preview** (checked 2026-11-28): Delegated OneLake shortcuts — [Learn](https://learn.microsoft.com/fabric/fundamentals/whats-new#features-currently-in-preview). GA route: passthrough authentication.
 
@@ -741,6 +746,13 @@ owns them, as it owns the notebook's content: remove the shortcut pass, and
 change a shortcut in the manifest and in that file in the same PR, so the
 rules still review it.
 
+Learn says deployment pipelines remap a OneLake shortcut whose target is in
+the same workspace. It doesn't say so for a target in another workspace, such
+as `fx_rates`'s, and each deployment overwrites the target lakehouse's
+shortcuts. If a deployment pipeline deploys this lakehouse, check `fx_rates`'s
+target in each stage. If it still points at `dev-fin-core`, update it after
+each deployment, in the portal or with the OneLake APIs.
+
 ## Success criteria
 
 - [ ] The four items in `dev-fin-revenue` and the two in `dev-fin-core` exist
@@ -768,14 +780,14 @@ rules still review it.
   `fact_revenue` that filters rows by `region_code`, and keep the DDL in
   `wh_gold_revenue.sql`.
 
-> **Preview** (checked 2026-11-27): Workspace folder REST APIs — [Learn](https://learn.microsoft.com/rest/api/fabric/core/folders). GA route: none; stretch task.
+> **Preview** (checked 2026-12-01): Workspace folder REST APIs — [Learn](https://learn.microsoft.com/rest/api/fabric/core/folders/create-folder). GA route: none; stretch task.
 
 - **Folders.** Add an optional `folder` to the manifest. Have the provisioner
   create missing folders and move items into them with Bulk Move Items, up to
   50 items per call. The Core MCP tools are `create_folder` and
   `bulk_move_items`.
 
-> **Preview** (checked 2026-11-27): Item relations API (beta) — [Learn](https://learn.microsoft.com/rest/api/fabric/core/items). GA route: the scanner API's lineage output (Power BI admin API; no Fabric API yet).
+> **Preview** (checked 2026-12-01): Item relations API (beta) — [Learn](https://learn.microsoft.com/rest/api/fabric/core/items/get-upstream-relations%28beta%29). GA route: the scanner API's lineage output (Power BI admin API; no Fabric API yet), which documents only data sources and upstream dataflows, datamarts and datasets, not lakehouses, notebooks or warehouses.
 
 - **Lineage check.** In `drift.py`, call Get Upstream Relations with
   `beta=true` for each item that has a manifest, and flag any upstream item
@@ -790,7 +802,9 @@ rules still review it.
   put the result in a manifest.
 - `get_item_definition` returns each part in Base64. Ask Copilot to decode it
   before comparing it with the repo.
-- No MCP tool covers tags or sensitivity labels, so the scripts call REST.
+- No MCP tool applies tags, so the scripts call REST. No MCP tool changes an
+  existing item's sensitivity label either; the local server's
+  `core_create-item` can set one only when it creates an item.
 - `onelake_list_shortcuts` and `onelake_get_shortcut` only read shortcuts.
   `onelake_create_shortcut` and `onelake_delete_shortcut` change them: declare
   a shortcut in its lakehouse manifest rather than creating it from chat, so
