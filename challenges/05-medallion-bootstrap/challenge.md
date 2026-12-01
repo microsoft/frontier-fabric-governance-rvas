@@ -369,12 +369,13 @@ In a Copilot CLI session:
 ```
 
 Ask it to write `items/dev-fin-revenue/nb_gold_mlv_revenue.py` in challenge
-02's notebook format, with no default lakehouse. Ask for files only, and
-decline its offer to create or update the notebook in Fabric. The notebook
-defines two materialized lake views in `lh_gold_revenue.gold`, each with a
-data quality constraint. The Skill's authoring mode writes the definitions;
-its `mlv` mode helps you schedule, refresh, monitor and diagnose them later.
-Check the notebook's cells against this Spark SQL:
+02's notebook format, with no default lakehouse. Ask for files only, and tell
+it not to create or update the notebook in Fabric: its authoring mode
+otherwise ends with that write. The notebook defines two materialized lake
+views in `lh_gold_revenue.gold`, each with a data quality constraint. The
+Skill's authoring mode writes the definitions; its `mlv` mode helps you
+schedule, refresh, monitor and diagnose them later. Check the notebook's cells
+against this Spark SQL:
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS lh_gold_revenue.gold;
@@ -526,8 +527,9 @@ In a Copilot CLI session:
 Ask it for a Direct Lake semantic model, `sm_gold_revenue`, over
 `gold.fact_revenue` and `gold.dim_date` in `lh_gold_revenue`, as TMDL files
 only, with a relationship from `fact_revenue[invoice_date]` to
-`dim_date[calendar_date]`. Decline its offer to deploy: its deploy isn't
-idempotent, and a second run leaves two models with the same name. Keep only
+`dim_date[calendar_date]`. Tell it not to deploy. When it can reach a Fabric
+workspace, its workflow otherwise ends with a deploy, and that deploy isn't
+idempotent: a second run leaves two models with the same name. Keep only
 `items/dev-fin-revenue/sm_gold_revenue.SemanticModel/`, and delete any
 `.Report` folder or `.pbip` file it adds. The folder holds:
 
@@ -974,8 +976,9 @@ Task 3, so that `fact_revenue` gets the new column.
 ## Skills tips
 
 - Ask `e2e-medallion-architecture` only for the layers you need, and state
-  the layout: three schema-enabled lakehouses in one workspace. Decline its
-  offers to create items or run notebooks.
+  the layout: three schema-enabled lakehouses in one workspace. Tell it to
+  write files only: its end-to-end flow otherwise creates the items and runs
+  the notebooks.
 - `spark-cli` writes view definitions in its authoring mode; ask it for files
   only. Its `mlv` mode helps you schedule, refresh, monitor and diagnose them.
 - Use `semantic-model-authoring` for files only, let the provisioner create

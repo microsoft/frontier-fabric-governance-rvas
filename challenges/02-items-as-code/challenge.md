@@ -790,11 +790,12 @@ each deployment, in the portal or with the OneLake APIs.
   50 items per call. The Core MCP tools are `create_folder` and
   `bulk_move_items`.
 
-> **Preview** (checked 2026-12-01): Item relations API (beta) — [Learn](https://learn.microsoft.com/rest/api/fabric/core/items/get-upstream-relations%28beta%29). GA route: the scanner API's lineage output (Power BI admin API; no Fabric API yet), which documents only data sources and upstream dataflows, datamarts and datasets, not lakehouses, notebooks or warehouses.
+> **Preview** (checked 2026-12-01): Item relations API (beta) — [Learn](https://learn.microsoft.com/rest/api/fabric/core/items). GA route: the scanner API's lineage output (Power BI admin API; no Fabric API yet), which documents only data sources and upstream dataflows, datamarts and datasets, not lakehouses, notebooks or warehouses.
 
-- **Lineage check.** In `drift.py`, call Get Upstream Relations with
-  `beta=true` for each item that has a manifest, and flag any upstream item
-  that has none.
+- **Lineage check.** In `drift.py`, call
+  [Get Upstream Relations](https://learn.microsoft.com/rest/api/fabric/core/items/get-upstream-relations(beta))
+  with `beta=true` for each item that has a manifest, and flag any upstream
+  item that has none.
 
 ## MCP tips
 
@@ -816,8 +817,8 @@ each deployment, in the portal or with the OneLake APIs.
 ## Skills tips
 
 - Ask `spark-cli` for the Fabric Git source format and no default lakehouse,
-  and decline its offers to create or run the notebook in Fabric: the
-  provisioner creates it.
+  and tell it to write the file only. Its authoring mode otherwise ends by
+  creating or updating the notebook in Fabric, which is the provisioner's job.
 - `sqldw-cli` runs as you, not as the SPN. Keep every DDL change in
   `wh_gold_revenue.sql`, so the PR review sees it.
 - If the Skills aren't installed, run these from a terminal:
