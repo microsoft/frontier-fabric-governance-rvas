@@ -33,6 +33,8 @@ from rules_engine import (
 
 WORKSPACES_DIR = REPO_ROOT / "workspaces"
 EXIT_AUTH = 2
+# A change under these folders can change any manifest's result.
+FULL_RUN_PREFIXES = ("rules/", "schemas/", "scripts/")
 
 
 @dataclass
@@ -52,13 +54,15 @@ class FileResult:
 def changed_workspace_files() -> list[Path]:
     base = os.environ.get("GITHUB_BASE_REF", "main")
     try:
-        subprocess.run(["git", "fetch", "origin", base, "--depth=1"], check=False, capture_output=True)
+        subprocess.run(["git", "fetch", "origin", base], check=False, capture_output=True)
         out = subprocess.run(
             ["git", "diff", "--name-only", f"origin/{base}...HEAD"],
             check=True, capture_output=True, text=True,
         ).stdout
     except Exception:
-        out = ""
+        return all_workspace_files()
+    if any(line.startswith(FULL_RUN_PREFIXES) for line in out.splitlines()):
+        return all_workspace_files()
     paths = []
     for line in out.splitlines():
         if line.startswith("workspaces/") and (line.endswith(".yaml") or line.endswith(".yml")):
