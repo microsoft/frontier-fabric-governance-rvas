@@ -24,6 +24,7 @@ FABRIC_SCOPE = "https://api.fabric.microsoft.com/.default"
 PBI_SCOPE = "https://analysis.windows.net/powerbi/api/.default"
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 GRAPH_SCOPE = "https://graph.microsoft.com/.default"
+MAX_RETRY_WAIT = 3600.0  # seconds; the admin APIs allow 200 requests an hour
 
 # What to fix when a call returns 401 or 403. The automation service principal
 # is never a Fabric administrator; its group holds these tenant settings.
@@ -87,17 +88,22 @@ def _request(method: str, url: str, *, scope: str = FABRIC_SCOPE,
              json: Any = None, params: dict | None = None,
              expect: tuple[int, ...] = (200, 201, 202, 204),
              retries: int = 5, hint: str = HINT_FABRIC) -> requests.Response:
-    headers = {"Authorization": f"Bearer {token(scope)}", "Content-Type": "application/json"}
     backoff = 2.0
     for attempt in range(retries):
+        headers = {"Authorization": f"Bearer {token(scope)}", "Content-Type": "application/json"}
         r = requests.request(method, url, headers=headers, json=json, params=params, timeout=60)
         if r.status_code in expect:
             return r
         if r.status_code in (401, 403):
             raise AuthError(f"{method} {url} returned {r.status_code} ({_error_detail(r)}). {hint}")
         if r.status_code in (429, 502, 503, 504):
-            wait = float(r.headers.get("Retry-After", backoff))
-            time.sleep(wait)
+            if attempt == retries - 1:
+                break
+            try:
+                wait = float(r.headers.get("Retry-After", backoff))
+            except ValueError:
+                wait = backoff
+            time.sleep(min(wait, MAX_RETRY_WAIT))
             backoff *= 2
             continue
         raise RuntimeError(f"{method} {url} returned {r.status_code}: {_error_detail(r)}")

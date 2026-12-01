@@ -220,6 +220,6 @@ It doesn't compare capacity, domain or sensitivity label, and it changes nothing
 
 It exits 0 when it finds no drift, 2 when it finds drift and 3 when a call returns 401 or 403. On exit 2 the workflow opens an issue from `drift-report.md`. On exit 3 the job fails, and the report says the check didn't run. `scripts/provision.py` also exits 3 on a 401 or 403.
 
-The workspace list and applied tags come from the admin List Workspaces API, and roles from one List Workspace Access Details call per managed workspace. Each API allows 200 requests an hour. When Fabric throttles a call, the script waits for the `Retry-After` time and retries.
+The workspace list and applied tags come from the admin List Workspaces API, and roles from one List Workspace Access Details call per managed workspace. Each API allows 200 requests an hour. When a call returns 429, 502, 503 or 504, `_request` in `scripts/_fabric.py` makes up to five attempts. Between attempts it waits as long as `Retry-After` says, up to an hour. Without a usable `Retry-After`, it waits 2 seconds, doubling after each attempt. If the fifth attempt fails too, the error says `exhausted retries` and gives the last status.
 
 > **Preview** (checked 2026-11-27): List Workspace Access Details API — [Learn](https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspace-access-details). GA route: List Workspace Role Assignments ([Learn](https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspace-role-assignments)), which needs Member or higher on each workspace.
