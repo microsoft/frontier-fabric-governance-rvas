@@ -1002,7 +1002,7 @@ the test model afterward.
   Azure portal
   ([Terraform Registry](https://registry.terraform.io/providers/microsoft/fabric/latest/docs/resources/domain)).
   The SPN qualifies: the admin API settings in the prerequisites let it call the
-  admin domain APIs, and it has no admin-consent permissions.
+  admin domain APIs, and challenge 00 gave it only Microsoft Graph permissions.
 - **Workspace surge limits.** Stop one workspace from using up
   `contosononprodf2`, which sbx, dev and stg share. A capacity admin opens the
   OneLake catalog, selects **Govern** > **Capacities** > `contosononprodf2`
