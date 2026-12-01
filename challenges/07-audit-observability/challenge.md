@@ -1364,9 +1364,15 @@ Each app installs into a workspace of its own, with no manifest. Check the
 next drift report: if it lists the app workspaces as unmanaged, every
 nightly run finds drift and opens a new issue, and the Task 8 drift rule
 fires once the oldest open issue passes 7 days. A manifest can't fix that,
-because the app workspace names don't follow the naming rules. Decide:
-delete the apps and their workspaces when you finish, or change
-`scripts/drift.py` to skip their names and say why in the pull request.
+because the app workspace names don't follow the naming rules. Either
+delete the apps and their workspaces when you finish, or set the repository
+variable `DRIFT_UNMANAGED_PATTERN` to a regular expression that your
+workspace names match, such as `(prd|stg|dev|sbx)-.*`
+([GitHub Docs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)).
+`scripts/drift.py` then counts a workspace as unmanaged only when its whole
+name matches, so drift also stops reporting workspaces that people create
+under other names. The Task 5 snapshot ignores the variable, so
+`unmanaged_new_last_day()` and the Task 8 rule still count them.
 
 As a Fabric admin, open OneLake catalog > **Govern** for tenant-wide
 insights. They come from admin monitoring storage, which Fabric creates the
@@ -1558,8 +1564,9 @@ challenges in its Task 7 decision record.
   approve one.
 - [`.github/workflows/drift.yml`](../../.github/workflows/drift.yml): opens
   the drift issues on the Task 7 Drift page.
-- [`scripts/drift.py`](../../scripts/drift.py): Task 11 may change it to
-  skip the app workspaces, which it would otherwise report as unmanaged.
+- [`scripts/drift.py`](../../scripts/drift.py): reports the Task 11 app
+  workspaces as unmanaged unless you delete them or set
+  `DRIFT_UNMANAGED_PATTERN`.
 - [`scripts/_fabric.py`](../../scripts/_fabric.py): the token helper that
   `audit_export.py` imports in Task 5.
 - [`scripts/requirements.txt`](../../scripts/requirements.txt): Task 5 adds
