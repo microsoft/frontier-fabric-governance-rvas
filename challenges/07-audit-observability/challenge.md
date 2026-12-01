@@ -1461,8 +1461,9 @@ challenges in its Task 7 decision record.
   Sharing an agent doesn't give access to its data, which is shared
   separately
   ([Learn](https://learn.microsoft.com/fabric/data-science/data-agent-sharing)).
-  For what people ask agents, see the `CopilotInteraction` records in
-  [challenge 06](../06-data-agent-governance/challenge.md) Task 8.
+  For the questions people ask an agent, see the Copilot Interaction
+  records in the "Review data agent use in Microsoft Purview" stretch goal
+  of [challenge 06](../06-data-agent-governance/challenge.md).
 - **Snapshot network posture.** Add each workspace's network policy to the
   nightly snapshot as a `fabric-snapshot` event, from
   `GET https://api.fabric.microsoft.com/v1/admin/workspaces/networking/communicationpolicies`
