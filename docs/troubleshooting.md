@@ -103,7 +103,7 @@ A tenant setting change can take up to 15 minutes to apply. [What the service pr
 
 ### `429` or `exhausted retries`
 
-Fabric limits how many calls a caller can make. `_request` in `scripts/_fabric.py` makes up to five attempts on 429, 502, 503 and 504, waiting for `Retry-After`, or without it 2 seconds, doubling each time. If the last attempt fails too, the error says `exhausted retries` and gives the last status. List Tags allows 25 requests a minute, and each admin workspace API allows 200 requests an hour. Wait and rerun. Route any call you add through `_request`.
+Fabric limits how many calls a caller can make. `_request` in `scripts/_fabric.py` makes up to five attempts on 429, 502, 503 and 504. Between attempts, it waits as long as `Retry-After` says, up to an hour, or without it 2 seconds, doubling each time. If the fifth attempt fails too, the error says `exhausted retries` and gives the last status. List Tags allows 25 requests a minute, and each admin workspace API allows 200 requests an hour. Wait and rerun. Route any call you add through `_request`.
 
 ### The workspace name is taken
 
@@ -127,6 +127,8 @@ Look for these lines in the provision log:
 - `warn: role assignment failed for …`: Fabric rejected the assignment. The message after it says why.
 
 `provision.py` only adds missing role assignments, so a run can't lock anyone out. It doesn't change a role someone already holds or remove anyone. `drift.py` reports those differences until you fix them in Fabric.
+
+If the manifest changes an owner's role, the script tries to add that owner again with the new role, because it compares principal and role together. If Fabric refuses, the log shows `warn: role assignment failed for …`. The script never calls Update Workspace Role Assignment, so change the role in Fabric.
 
 ### A tag isn't applied
 

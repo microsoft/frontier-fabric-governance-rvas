@@ -126,7 +126,7 @@ In **Settings** > **Secrets and variables** > **Actions**, add these repository 
 |---|---|
 | `AZURE_TENANT_ID` | The tenant ID |
 | `AZURE_CLIENT_ID` | The application (client) ID |
-| `FABRIC_CAPACITY_ID` | Optional. The capacity ID that `provision.py` uses for an `approvedCapacities` entry that still holds a placeholder. |
+| `FABRIC_CAPACITY_ID` | Optional. The capacity ID that `provision.py` uses for every `approvedCapacities` entry that still holds a placeholder, production included. Once you have more than one capacity, set real IDs in `rules/policy.yaml`. |
 | `DRY_RUN` | Optional, `false` by default. With `true`, `provision.py` logs what it would do and makes no API calls. |
 | `LIVE_CHECKS` | Optional, `false` by default. With `true`, `validate.py` checks owner groups and tags against the tenant. |
 | `DRIFT_UNMANAGED_PATTERN` | Optional. A regular expression. `drift.py` counts as unmanaged only workspaces without a manifest whose whole name matches it. See the example below the table. |

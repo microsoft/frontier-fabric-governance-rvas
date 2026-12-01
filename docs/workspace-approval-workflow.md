@@ -216,7 +216,7 @@ The check then fails:
 
 ## 6. Provisioning
 
-`provision` runs when a push to `main` changes `workspaces/`, `rules/`, `scripts/` or its own workflow file, and when someone runs it from the **Actions** tab. A change to `schemas/` alone doesn't start it. Every run waits for approval of the `production` environment, then signs in and runs `provision.py`, which applies every manifest in `workspaces/`, not only the changed ones.
+`provision` runs when a push to `main` changes `workspaces/`, `rules/`, `scripts/` or its own workflow file, and when someone runs it from the **Actions** tab. A change to `schemas/` alone doesn't start it. `provision.py` doesn't read `schemas/`, so a schema change alone has nothing to apply. Every run waits for approval of the `production` environment, then signs in and runs `provision.py`, which applies every manifest in `workspaces/`, not only the changed ones.
 
 For each manifest, `provision.py`:
 
@@ -234,7 +234,7 @@ Some failures log a warning and don't fail the run, so read the log after each r
 
 A 401 or 403 stops the run with exit code 3 and "Stopped: fix the permission above, then rerun." Any other error on a manifest makes the run exit with code 1 after it has tried the remaining manifests ([Exit codes](troubleshooting.md#exit-codes)).
 
-To rehearse, set the `DRY_RUN` variable to `true`. The job still waits for approval and signs in, then `provision.py` logs what it would do and makes no API calls. The log has a section for each manifest. When you run it locally as in [§4](#4-manifest), the section for `prd-fin-revenue` reads:
+To rehearse, set the `DRY_RUN` variable to `true`. The job still waits for approval and signs in, then `provision.py` logs what it would do and makes no API calls. The log has a section for each manifest whose `capacity` is in `approvedCapacities`. For any other manifest it logs `ERROR processing <file>: capacity '<name>' not in approvedCapacities`, and the run exits with code 1. When you run it locally as in [§4](#4-manifest), the section for `prd-fin-revenue` reads:
 
 ```text
 --- prd-fin-revenue ---
@@ -262,7 +262,7 @@ To rehearse, set the `DRY_RUN` variable to `true`. The job still waits for appro
 | Look up a user | [Get user](https://learn.microsoft.com/graph/api/user-get) | Microsoft Graph, for a `User` owner given by user principal name |
 | Apply tags | [List Tags](https://learn.microsoft.com/rest/api/fabric/core/tags/list-tags), [Get Workspace](https://learn.microsoft.com/rest/api/fabric/core/workspaces/get-workspace), [Apply Workspace Tags](https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags) (Preview) | List Tags allows 25 requests a minute, so the script reads it once per run |
 
-`_fabric.py` makes up to five attempts when a call returns 429, 502, 503 or 504. It waits as long as `Retry-After` says, or 2 seconds doubling each time, then fails with "exhausted retries" ([Troubleshooting](troubleshooting.md#429-or-exhausted-retries)).
+`_fabric.py` makes up to five attempts when a call returns 429, 502, 503 or 504. Between attempts, it waits as long as `Retry-After` says, up to an hour, or 2 seconds doubling each time. If the fifth attempt fails too, the error says "exhausted retries" ([Troubleshooting](troubleshooting.md#429-or-exhausted-retries)).
 
 ### 6.2 What people still do
 
@@ -312,7 +312,7 @@ If a pull request merged without code owner review, see [Troubleshooting](troubl
 
 > **Preview** (checked 2026-11-27): List Workspace Access Details API — [Learn](https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspace-access-details). GA route: List Workspace Role Assignments ([Learn](https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspace-role-assignments)), which needs Member or higher on each workspace.
 
-`drift.py` reads each managed workspace's role assignments with List Workspace Access Details and ignores the service principal's own role. It makes one call per managed workspace, and the API allows 200 requests an hour. With more than about 200 managed workspaces, a run waits on `Retry-After` and takes more than an hour.
+`drift.py` reads each managed workspace's role assignments with List Workspace Access Details and ignores the service principal's own role. It makes one call per managed workspace, and the API allows 200 requests an hour. With more than about 200 managed workspaces, a run waits on `Retry-After` and takes more than an hour. The `drift` job stops after 180 minutes (`timeout-minutes` in `drift.yml`), so a run can't finish with more than about 600 managed workspaces. Azure access tokens from an OIDC sign-in last about an hour by default ([Azure Login](https://github.com/Azure/login#login-with-openid-connect-oidc-recommended)), so test a long run first.
 
 Unmanaged, missing, not visible and drifted workspaces all count as drift. Set the repository variable `DRIFT_UNMANAGED_PATTERN` to a regular expression, such as `(prd|stg|dev|sbx)-.*`, and only workspaces whose whole name matches it count as unmanaged. A report looks like this:
 
