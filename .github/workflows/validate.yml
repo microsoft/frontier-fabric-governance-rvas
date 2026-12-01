@@ -4,8 +4,8 @@ name: validate
 # Pull-request gate that validates workspace manifests on a customer-provided
 # [self-hosted, fabric-gov] runner. The canonical public repo has no such runner, so this
 # workflow is DISABLED in repo settings (Actions tab) to avoid runs that queue forever.
-# To use in a real delivery: fork/clone, register the runner + set the required repo
-# variables (Azure OIDC client/tenant), then Actions → validate → "Enable".
+# It needs only the runner: register it in your copy, then Actions → validate → "Enable".
+# Live checks also need repo variables LIVE_CHECKS=true, AZURE_CLIENT_ID and AZURE_TENANT_ID.
 # ─────────────────────────────────────────────────────────────────────────────────────
 
 on:
