@@ -150,7 +150,7 @@ All three workflows run on a self-hosted runner with the label `fabric-gov`. Che
 
 ### `validate` reports "No workspace manifests changed in this PR"
 
-The workflow checks only the manifests a pull request changes. A pull request that changes only rules, schemas or scripts doesn't recheck the existing manifests, so check them all locally. With the virtual environment from [`ModuleNotFoundError`](#modulenotfounderror), run:
+The workflow checks the manifests a pull request adds or changes. If the pull request changes `rules/`, `schemas/` or `scripts/` (`FULL_RUN_PREFIXES` in `scripts/validate.py`), or `git diff` against the base branch fails, it checks every manifest. You get this message when the pull request adds or changes no manifest and changes nothing in those folders, for example when it only deletes a manifest or edits the workflow. To check every manifest anyway, run this with the virtual environment from [`ModuleNotFoundError`](#modulenotfounderror):
 
 ```bash
 .venv/bin/python scripts/validate.py
@@ -162,7 +162,7 @@ Under **Actions**, select the workflow, and if it's disabled, choose **Enable wo
 
 ### A new drift issue every day
 
-`drift` opens a new issue each day it finds drift, and never updates or closes an earlier one. It counts every active workspace in the tenant that has no manifest as unmanaged, and every managed workspace the service principal has no role on as not visible. `drift.py` has no exclusion list, so in a shared tenant it finds drift every day. To bring a workspace under management, have one of its Admins add the service principal as Admin, then merge a manifest for it. After you fix the drift, run **drift** from **Actions** and close the old issues.
+`drift` opens a new issue each day it finds drift, and never updates or closes an earlier one. It counts every active workspace in the tenant that has no manifest as unmanaged, and every managed workspace the service principal has no role on as not visible. In a shared tenant, set the repository variable `DRIFT_UNMANAGED_PATTERN` to a regular expression that matches your managed names, such as `(prd|stg|dev|sbx)-.*`. Only workspaces whose whole name matches it then count as unmanaged ([One-time setup](setup.md#configure-the-repository)). Without it, drift reports the tenant's other workspaces every day. If the pattern isn't a valid regular expression, `drift.py` exits 1 without a report. To bring a workspace under management, have one of its Admins add the service principal as Admin, then merge a manifest for it. After you fix the drift, run **drift** from **Actions** and close the old issues.
 
 ### A pull request merged without code owner review
 

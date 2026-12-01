@@ -105,7 +105,7 @@ api/                             Microsoft 365 agent backend, with copies of the
 - Names follow `<environment>-<team>-<workload>`, such as `prd-fin-revenue` ([Workspace names](governance-rules.md#workspace-names)). The manifest's `environment` and `team` must equal the first two segments (`name-segments-match-fields`).
 - Save each manifest as `workspaces/<name>.yaml`, where `<name>` is its `name`. `validate` blocks any other path (`manifest-filename`). `provision` and `drift` read only `.yaml` files, so they ignore a `.yml` manifest.
 - A manifest with `environment: prd` needs the sensitivity label Confidential or Highly Confidential and at least two group owners (`prod-extra-controls`). Production rules key on `environment`, never on the name.
-- `owner-groups-exist` and `tags-exist-in-tenant` check the tenant with the job's sign-in, and run only when the `LIVE_CHECKS` variable is `true`. Read [Pull request runs](identity-model.md#pull-request-runs) before you turn them on.
+- `owner-groups-exist` and `tags-exist-in-tenant` check the tenant with the job's sign-in, and run only when the `LIVE_CHECKS` variable is `true`. Read [Pull request runs](identity-model.md#pull-request-runs) before you add the pull request credential. `validate` signs in only when `LIVE_CHECKS` is `true`, but a pull request can change the workflow to sign in anyway.
 - No rule enforces `quotas.perGroupPerEnv` yet ([Capacities, environments and quotas](governance-rules.md#capacities-environments-and-quotas)).
 
 ## 4. Manifest
@@ -168,9 +168,9 @@ DRY_RUN=true .venv/bin/python scripts/provision.py
 
 ## 5. Validation
 
-`validate` runs on each pull request that changes `workspaces/`, `rules/`, `schemas/`, `scripts/` or its own workflow file. It runs `python scripts/validate.py --changed-only`, which checks only the manifests the pull request adds or changes.
+`validate` runs on each pull request that changes `workspaces/`, `rules/`, `schemas/`, `scripts/` or its own workflow file. It runs `python scripts/validate.py --changed-only`, which checks the manifests the pull request adds or changes. If the pull request changes `rules/`, `schemas/` or `scripts/`, or the comparison with the base branch fails, it checks every manifest.
 
-A pull request that changes only rules, the schema or scripts therefore gets "No workspace manifests changed in this PR", even if the change breaks existing manifests. Run `validate.py` with no arguments to check every manifest ([Troubleshooting](troubleshooting.md#validate-reports-no-workspace-manifests-changed-in-this-pr)).
+A pull request that adds or changes no manifest and changes nothing in those folders, such as one that only deletes a manifest or edits the workflow, gets "No workspace manifests changed in this PR" ([Troubleshooting](troubleshooting.md#validate-reports-no-workspace-manifests-changed-in-this-pr)).
 
 With `LIVE_CHECKS` set to `true`, a failed sign-in doesn't fail the job: the live rules report "live check skipped" warnings instead ([Troubleshooting](troubleshooting.md#live-check-skipped)). A 401 or 403 from a live check stops validation with exit code 2, and the report says no manifest has a result.
 
@@ -314,7 +314,7 @@ If a pull request merged without code owner review, see [Troubleshooting](troubl
 
 `drift.py` reads each managed workspace's role assignments with List Workspace Access Details and ignores the service principal's own role. It makes one call per managed workspace, and the API allows 200 requests an hour. With more than about 200 managed workspaces, a run waits on `Retry-After` and takes more than an hour.
 
-Unmanaged, missing, not visible and drifted workspaces all count as drift. A report looks like this:
+Unmanaged, missing, not visible and drifted workspaces all count as drift. Set the repository variable `DRIFT_UNMANAGED_PATTERN` to a regular expression, such as `(prd|stg|dev|sbx)-.*`, and only workspaces whose whole name matches it count as unmanaged. A report looks like this:
 
 ```text
 # Fabric workspace drift report
@@ -376,7 +376,7 @@ To bring a workspace created by hand under the repository:
 - **Capacity assignment needs Contributor permissions on the target capacity**, plus the Admin role on the workspace. Give `sg-fabric-workspace-provisioner` Contributor permissions on each capacity. Don't make the service principal a capacity administrator.
 - **No marker.** The scripts match workspaces to manifests by exact name. They don't write a `managed-by:` marker into the description.
 - **A workspace can have up to 10 tags** ([Apply tags](https://learn.microsoft.com/fabric/governance/tags-apply)).
-- **Make a group the Admin owner.** `owners-have-admin` needs one owner with the Admin role but accepts any principal type. If only one user or app holds Admin, managing the workspace depends on that identity.
+- **An Admin owner must be a group.** `owners-have-admin` needs at least one Group owner with the Admin role, so a manifest whose Admin owners are all users or apps fails validation.
 - **OIDC subjects must match exactly.** If a credential's subject differs from the token's by one character, the sign-in fails ([Troubleshooting](troubleshooting.md#aadsts700213-or-aadsts70021-in-the-azure-login-step-oidc)).
 - **Fabric and Power BI admin APIs overlap.** Prefer the Fabric admin APIs, such as [Tenants](https://learn.microsoft.com/rest/api/fabric/admin/tenants) and [Bulk Set Labels](https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels), over Power BI ones such as [Set Labels As Admin](https://learn.microsoft.com/rest/api/power-bi/admin/information-protection-set-labels-as-admin). Activity data still needs Get Activity Events ([§1.4](#14-extending-the-design)). The shipped scripts call only Fabric and Microsoft Graph.
 

@@ -42,7 +42,7 @@ One app registration, `gh-fabric-workspace-provisioner`, is the only identity th
 └───────────────────────────────┘
 ```
 
-No step uses a client secret or certificate. In each job, `azure/login` signs the Azure CLI in to the app with the job's short-lived GitHub OIDC token. `DefaultAzureCredential` in the scripts then gets Fabric and Microsoft Graph tokens from that session.
+No step uses a client secret or certificate. In `provision` and `drift`, and in `validate` when `LIVE_CHECKS` is `true`, `azure/login` signs the Azure CLI in to the app with the job's short-lived GitHub OIDC token. `DefaultAzureCredential` in the scripts then gets Fabric and Microsoft Graph tokens from that session.
 
 ## Federated credentials
 
@@ -58,12 +58,12 @@ The app has one federated credential per workflow:
 
 ## Pull request runs
 
-The `validate` workflow asks for an OIDC token on each pull request that changes its paths, and GitHub runs the workflow and scripts as they are in the pull request. Anyone who can push a branch to your repository can therefore change them and sign in as `gh-fabric-workspace-provisioner`, with every permission the service principal holds, before anyone reviews the change and without the `production` approval.
+The `validate` job has `id-token: write` and signs in when `LIVE_CHECKS` is `true`. GitHub runs the workflow and scripts as they are in the pull request, so anyone who can push a branch to your repository can change them to sign in whatever `LIVE_CHECKS` says. They then act as `gh-fabric-workspace-provisioner`, with every permission the service principal holds, before anyone reviews the change and without the `production` approval.
 
 To close that gap, choose one of these:
 
 - Give pull request runs their own app. Register a second app with only the pull request federated credential. Add it to its own security group in "Service principals can call Fabric public APIs", and grant it `GroupMember.Read.All` (or `Group.Read.All`). Give it no capacity or workspace roles, and keep it out of `sg-fabric-workspace-provisioner`. Then remove the pull request credential from `gh-fabric-workspace-provisioner`, and in your copy of `validate.yml` set `client-id` to a repository variable that holds the second app's client ID.
-- Don't add the pull request credential. The sign-in step then fails and the job carries on without it. With `LIVE_CHECKS` set to `false`, the default, `validate` needs no token. With `true`, the live checks report "live check skipped" warnings instead of running.
+- Don't add the pull request credential, and leave `LIVE_CHECKS` at `false`, the default. `validate` then skips the sign-in step and needs no token. With `true` and no credential, the sign-in step fails and the job carries on. The live checks then report "live check skipped" warnings instead of running.
 
 Either way, limit the `production` environment's deployments to `main`, as [One-time setup](setup.md#configure-the-repository) says. A pull request run then can't use that environment or its credential, even with an approval ([Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags)).
 

@@ -129,6 +129,9 @@ In **Settings** > **Secrets and variables** > **Actions**, add these repository 
 | `FABRIC_CAPACITY_ID` | Optional. The capacity ID that `provision.py` uses for an `approvedCapacities` entry that still holds a placeholder. |
 | `DRY_RUN` | Optional, `false` by default. With `true`, `provision.py` logs what it would do and makes no API calls. |
 | `LIVE_CHECKS` | Optional, `false` by default. With `true`, `validate.py` checks owner groups and tags against the tenant. |
+| `DRIFT_UNMANAGED_PATTERN` | Optional. A regular expression. `drift.py` counts as unmanaged only workspaces without a manifest whose whole name matches it. See the example below the table. |
+
+In a shared tenant, set `DRIFT_UNMANAGED_PATTERN` to a pattern such as `(prd|stg|dev|sbx)-.*`.
 
 Then:
 
