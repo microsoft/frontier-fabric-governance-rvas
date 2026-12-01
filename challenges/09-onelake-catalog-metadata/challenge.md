@@ -75,7 +75,7 @@ For workspaces whose manifest in `workspaces/` has `environment: prd`, the valid
 
 - an `owner` that also owns the manifest in CODEOWNERS;
 - a `description` of 1 to 256 characters;
-- 1 to 10 tags from `catalog/tags.yaml`, where domain tags match the workspace's domain from challenge 03.
+- 1 to 10 tags from `catalog/tags.yaml`, where each domain tag belongs to the domain in the workspace manifest's `domain` field, not its `subDomain`. Items in a subdomain's workspaces can use the parent domain's tags ([Learn](https://learn.microsoft.com/fabric/governance/tags-define)).
 
 **Deliberate failure:** open a PR that adds one item with no description and another with 11 tags. Both must fail.
 
@@ -145,7 +145,7 @@ Compare the report with the **Govern** section of the OneLake catalog. A Fabric 
 
 > **Preview** (checked 2026-11-27): Apply Workspace Tags API, which `scripts/provision.py` calls — [Learn](https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags). GA route: apply the tags in the workspace settings, under Tags.
 
-- **Workspace tags.** `scripts/provision.py` applies the `tags` in each workspace manifest. Make the validator check them against `catalog/tags.yaml` too, with domain tags matching the workspace's domain. A tag that doesn't exist or belongs to another domain then fails the PR, instead of getting a warning and being skipped at provisioning.
+- **Workspace tags.** `scripts/provision.py` applies the `tags` in each workspace manifest. Make the validator check them against `catalog/tags.yaml` too, with each domain tag belonging to the domain in the manifest's `domain` field, as in Task 2. A tag that doesn't exist or belongs to another domain then fails the PR, instead of getting a warning and being skipped at provisioning.
 
 > **Preview** (checked 2026-11-27): Item relations API (beta) — [Learn](https://learn.microsoft.com/rest/api/fabric/core/items). GA route: the scanner's lineage output.
 
