@@ -31,7 +31,15 @@ This challenge turns that guidance into files reviewed in Git: an inventory, a g
 - Two test users: `no-access-test@contoso.com`, with no access to `prd-fin-revenue`, and `fin-reader-test@contoso.com`.
 - For a real export (optional): the Data Governance Administrator role in Purview.
 
-Create the sandbox with this manifest, saved as `workspaces/sbx-plt-purview-assess.yaml` and merged through the challenge 01 flow:
+The sandbox goes in a new subdomain, because challenge 03 gives `dom-plt-data` only `sdm-plt-sample`. Add this entry under `subdomains:` in `domains/dom-plt-data.yaml`:
+
+```yaml
+- name: sdm-plt-shared
+  displayName: Shared
+  description: Shared platform workspaces, such as assessment sandboxes.
+```
+
+Save this manifest as `workspaces/sbx-plt-purview-assess.yaml`, and merge both files in one pull request through the challenge 01 flow. The provision workflow runs `apply_domains.py` before `provision.py`, so the subdomain exists when the workspace is assigned to it.
 
 ```yaml
 name: sbx-plt-purview-assess
@@ -819,6 +827,7 @@ copilot plugin install fabric-skills@fabric-collection
 
 This challenge reuses the synthetic export in `data/purview-export/` and the loader notebook in this folder, and extends these files in the repo root:
 
+- `domains/dom-plt-data.yaml` (`sdm-plt-shared` subdomain)
 - `access/prd-fin-revenue.yaml` (Viewer binding)
 - `catalog/prd-fin-revenue.yaml` (`lh_gold_revenue` entry)
 - `.github/workflows/validate.yml` (transition step)
