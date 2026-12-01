@@ -54,7 +54,7 @@ The app has one federated credential per workflow:
 | `provision` | Environment `production` | `<prefix>:environment:production` | After a push to `main` that changes `workspaces/`, `rules/`, `scripts/` or `provision.yml`, or a manual run, once an approver releases `production` |
 | `drift` | Branch `main` | `<prefix>:ref:refs/heads/main` | Daily at 03:17 UTC, or a manual run from `main` |
 
-`<prefix>` is `repo:<owner>@<owner-id>/<repo>@<repo-id>` if your repository uses GitHub's immutable subjects, as every repository created after 2026-07-15 does, and `repo:<owner>/<repo>` if it doesn't. All three use the audience `api://AzureADTokenExchange`. [One-time setup](setup.md#add-the-federated-credentials) shows how to add them.
+`<prefix>` is `repo:<owner>@<owner-id>/<repo>@<repo-id>` if your repository uses GitHub's immutable subjects, and `repo:<owner>/<repo>` if it doesn't. Repositories created, renamed or transferred after 2026-07-15 use immutable subjects, and older ones can opt in. All three use the audience `api://AzureADTokenExchange`. [One-time setup](setup.md#add-the-federated-credentials) shows how to add them.
 
 ## Pull request runs
 
@@ -78,7 +78,7 @@ In a lab where everyone who can push to the repository is trusted, one app with 
 | Setting | Why the service principal needs it |
 |---|---|
 | Service principals can create workspaces, connections, and deployment pipelines | `provision.py` creates workspaces. Off by default in new tenants. |
-| Service principals can call Fabric public APIs | Every Fabric call the scripts make. With the setting above, it replaced "Service principals can use Fabric APIs". |
+| Service principals can call Fabric public APIs | Every Fabric call the scripts make. Some Learn pages still use the older name "Service principals can use Fabric APIs" for this setting or the one above. |
 | Service principals can access read-only admin APIs | `drift.py` lists workspaces and their access. |
 | Service principals can access admin APIs used for updates | Fabric admin APIs that change data, such as assigning workspaces to domains. Challenge 00 turns it on. The shipped scripts don't use it. |
 

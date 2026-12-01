@@ -36,7 +36,7 @@ For each setting below, select **Enabled**, choose **Specific security groups**,
 | Service principals can access read-only admin APIs | Admin API settings | `scripts/drift.py` |
 | Service principals can access admin APIs used for updates | Admin API settings | None of the shipped scripts. Challenge 00 turns it on for Fabric admin APIs that change data, such as assigning workspaces to domains. |
 
-The two Developer settings replaced "Service principals can use Fabric APIs" ([Developer admin settings](https://learn.microsoft.com/fabric/admin/service-admin-portal-developer)). [Enable service principal authentication for admin APIs](https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis) covers the other two.
+Some Learn pages, such as [Identity support](https://learn.microsoft.com/rest/api/fabric/articles/identity-support), still use the older name "Service principals can use Fabric APIs". Use the two Developer settings above ([Developer admin settings](https://learn.microsoft.com/fabric/admin/service-admin-portal-developer)). [Enable service principal authentication for admin APIs](https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis) covers the other two.
 
 **Create workspaces**, under Workspace settings, must also cover the group, because the Create Workspace API checks it ([Workspace admin settings](https://learn.microsoft.com/fabric/admin/portal-workspace)). To route workspace requests through this repository, limit it to `sg-fabric-workspace-provisioner` and a break-glass group of people who still need to create workspaces by hand.
 
@@ -101,7 +101,7 @@ SUBJECT_PREFIX=$(gh api repos/{owner}/{repo} --jq '"repo:\(.owner.login)@\(.owne
 echo "$SUBJECT_PREFIX"
 ```
 
-Check that it names your repository. If it names the repository you forked, run `gh repo set-default`, pick yours and set the prefix again. If your repository was created before 2026-07-15, hasn't been renamed or transferred since and hasn't opted in, set the prefix with this line instead:
+Check that it names your repository. If it names this repository instead of your copy, run `gh repo set-default`, pick your copy and set the prefix again. If your repository was created before 2026-07-15, hasn't been renamed or transferred since and hasn't opted in, set the prefix with this line instead:
 
 ```bash
 SUBJECT_PREFIX=$(gh api repos/{owner}/{repo} --jq '"repo:\(.full_name)"')
@@ -135,7 +135,7 @@ In a shared tenant, set `DRIFT_UNMANAGED_PATTERN` to a pattern such as `(prd|stg
 
 Then:
 
-1. Register a self-hosted runner with the label `fabric-gov`, with Python 3 and the Azure CLI installed. All three workflows run on it, including on pull requests, so read [Pull request runs](identity-model.md#pull-request-runs) first.
+1. Register a self-hosted runner with the label `fabric-gov`, with Python 3 and the Azure CLI installed. All three workflows run on it, including on pull requests, so read [Pull request runs](identity-model.md#pull-request-runs) first. Run it as a dedicated user, or set `AZURE_CONFIG_DIR` for it, because `azure/login` clears the Azure CLI sign-in after each job ([Enable/Disable the cleanup steps](https://github.com/Azure/login#enabledisable-the-cleanup-steps)).
 2. Before the first merge, create the `production` environment under **Settings** > **Environments**, add required reviewers and limit deployments to the `main` branch. If the environment doesn't exist, the first provisioning run creates it with no protection. In a private repository, required reviewers need GitHub Enterprise, and deployment branch limits need GitHub Pro, Team or Enterprise ([Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers)).
 3. Protect `main` with a branch protection rule or ruleset that requires a pull request, review from Code Owners and the `validate` status check. The `validate` workflow runs only when a pull request changes `workspaces/`, `rules/`, `schemas/`, `scripts/` or the workflow file. GitHub keeps a skipped required check pending, so a pull request that changes only other files can't merge unless someone allowed to bypass the rule merges it ([Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)).
 4. In `.github/CODEOWNERS`, replace `@your-org/fabric-governance-maintainers` with a team that has write access to the repository.
