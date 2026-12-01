@@ -45,7 +45,7 @@ Two obvious shortcuts don't work:
 
 ## Prerequisites
 
-- Challenges 00–02 complete. You have the service principal (SPN) and its
+- Challenges 00 and 01 complete. You have the service principal (SPN) and its
   group, `sg-fabric-workspace-provisioner`, from
   [challenge 00](../00-setup/challenge.md), and the `provision` and `drift`
   workflows and the `dev-plt-myteam-playground` workspace from
