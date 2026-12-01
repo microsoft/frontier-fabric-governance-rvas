@@ -150,7 +150,7 @@ Compare the report with the **Govern** section of the OneLake catalog. A Fabric 
 > **Preview** (checked 2026-11-27): Item relations API (beta) — [Learn](https://learn.microsoft.com/rest/api/fabric/core/items). GA route: the scanner's lineage output.
 
 - **Certified lineage.** Call Get Upstream Relations with `beta=true` for each Certified item, and fail the audit when one reads from an item that isn't endorsed.
-- **Delegated certification.** Record which domains delegate certification in `domains/*.yaml`. In the drift run, check it against `delegateToDomain` in List Tenant Settings and against the domain overrides that `GET /v1/admin/domains/delegatedTenantSettingOverrides` lists.
+- **Delegated certification.** [Challenge 03](../03-domains-capacities-sensitivity/challenge.md) Task 8, "Default domain and delegated settings", records the delegation as a `certification` block in `domains/dom-fin-corp.yaml`, with `delegated`, `securityGroups` and `documentationUrl`. In the drift run, compare that block with `delegateToDomain` in List Tenant Settings and with the domain overrides that `GET /v1/admin/domains/delegatedTenantSettingOverrides` lists.
 - **An issue for certifiers.** The shipped `drift.yml` puts every finding in one issue. To give certifiers an issue of their own, have `drift.py` also write the Endorsement findings to `drift-endorsement.md` when there are any, and add a `drift.yml` step that opens an issue from that file when it exists, labeled `drift`, `governance` and `drift/endorsement`. Create the label first.
 
 ## MCP tips

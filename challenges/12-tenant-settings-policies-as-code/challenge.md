@@ -32,16 +32,15 @@ Fabric policies add allow-only rules for item creation, external data sharing an
 
 ### Task 1 — Export
 
-No MCP tool covers tenant settings or the admin APIs, so Tasks 1 to 4 call REST. Write `scripts/export_tenant_settings.py` and reuse `scripts/_fabric.py` for tokens and retries. It calls:
+No MCP tool covers tenant settings or the admin APIs, so Tasks 1 to 4 call REST. Extend `scripts/export_tenant_settings.py` from [challenge 00](../00-setup/challenge.md) Task 10, "Check permissions and save a tenant settings baseline", rather than write a new one, so it also calls the three override lists:
 
 ```text
-GET https://api.fabric.microsoft.com/v1/admin/tenantsettings
 GET https://api.fabric.microsoft.com/v1/admin/capacities/delegatedTenantSettingOverrides
 GET https://api.fabric.microsoft.com/v1/admin/domains/delegatedTenantSettingOverrides
 GET https://api.fabric.microsoft.com/v1/admin/workspaces/delegatedTenantSettingOverrides
 ```
 
-Follow the continuation token on each list and merge the pages. Save one JSON object to `tenant/export/<YYYY-MM-DD>.json`, with the settings under `tenantSettings` and the overrides under `capacityOverrides`, `domainOverrides` and `workspaceOverrides`. [Challenge 00](../00-setup/challenge.md) saves its baseline to the same folder with the same `tenantSettings` key, so your first comparison is like for like. Each setting has a `settingName` for the API, a `title` as the portal shows it, `enabled`, `enabledSecurityGroups` and delegation flags. Stop on 401 or 403 with a clear error, and never read either as "not found".
+Follow the continuation token on each list and merge the pages. The script still saves one JSON object to `tenant/export/<YYYY-MM-DD>.json`: keep the settings under `tenantSettings`, so your first comparison with challenge 00's baseline is like for like, and add the overrides under `capacityOverrides`, `domainOverrides` and `workspaceOverrides`. Each setting has a `settingName` for the API, a `title` as the portal shows it, `enabled`, `enabledSecurityGroups` and delegation flags. Keep exit code 3 for a 401 or 403, on the new calls too, and never read either as an empty list.
 
 Choose 8 to 10 settings your team owns, including the service principal settings from challenge 00. To check what a setting does, ask the Core MCP (`get_knowledge`) or the local MCP's `docs_*` tools:
 
@@ -106,7 +105,7 @@ To test it, change one of your settings in OneLake catalog > Govern > Configurat
 
 On 2026-12-08 the standalone Power BI Copilot setting turns off by default, and "Make Microsoft Copilot available in Power BI and Fabric" turns on by default. Admins can turn the standalone setting back on until standalone Power BI Copilot and App Copilot retire on 2027-01-15; turning it on doesn't extend that date. Copilot in the report pane isn't part of the change.
 
-1. Find both settings in the export. Learn words the standalone setting's title two ways, so take the exact title from the export. Record the decision in `tenant/settings.yaml` and a short `docs/decisions/copilot.md` (what, who, when).
+1. Find both settings in the export. Learn words the standalone setting's title two ways, so take the exact title from the export. Record the decision in `tenant/settings.yaml` and a short `docs/decisions/copilot.md` (what, who, when). If you did [challenge 06](../06-data-agent-governance/challenge.md) Task 7, "Review the AI tenant settings", its review already records both settings and the OpenAI subprocessor setting, so link to it from `docs/decisions/copilot.md` rather than record them there again.
 2. Record the Microsoft 365 side: unless a Microsoft 365 admin enables "Fabric data available in Microsoft Copilot", Copilot can't use Fabric data, and that setting isn't in the Fabric export. If standalone Copilot is restricted to approved items, Microsoft Copilot honors that during the preview, so include that setting in the decision.
 3. Before 2026-12-08, compare the decision with the new defaults and prepare the PR where they differ. After that date, confirm the export and check the nightly drift report.
 
@@ -256,6 +255,7 @@ copilot plugin install fabric-skills@fabric-collection
 This challenge reuses `scripts/_fabric.py` and extends these files in the repo root:
 
 - `scripts/validate.py`, `scripts/drift.py`
+- `scripts/export_tenant_settings.py`, which challenge 00 adds
 - `rules/policy.yaml` and its copy `api/policy.yaml`
 
 It adds:
@@ -263,7 +263,7 @@ It adds:
 - `tenant/settings.yaml`, `tenant/capacities/<capacity>.yaml` and the exports in `tenant/export/`
 - `policies/lab-item-creation/policySet.json`
 - `schemas/tenant-settings.schema.json`
-- `scripts/export_tenant_settings.py`, `scripts/apply_tenant_settings.py`
+- `scripts/apply_tenant_settings.py`
 - `.github/workflows/tenant-settings.yml`
 - `docs/decisions/copilot.md`
 
