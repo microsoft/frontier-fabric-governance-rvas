@@ -14,7 +14,7 @@ The paths are in [section 5 of the challenges overview](challenges-overview.md#5
 
 ## Platform engineer
 
-Path A proves control before workloads scale. Add challenge 11 after 01, so the network rules exist before data lands, and 09 after 03, so the catalog metadata is in place before 04 grants access. Purview Data Governance is retiring; support ends 12 November 2027. Challenge 13, the Purview transition assessment, needs 04 and 05 as well as 09. Path A leaves items and the medallion until the control plane is hardened, so take 02 and 05 after 07, then 13. Challenge 13 pilots in `prd-fin-revenue`, which challenge 08 creates, and runs challenge 05's gold notebook there; without 08, it pilots in `dev-fin-revenue`.
+Path A proves control before workloads scale. Add challenge 11 after 01, so the network rules exist before data lands, and 09 after 03, so the catalog metadata is in place before 04 grants access. Purview Data Governance is retiring; support ends 12 November 2027. Challenge 13, the Purview transition assessment, needs 04 and 05 as well as 09. Path A leaves items and the medallion until the control plane is hardened, so take 02 and 05 after 07, then 13. Challenge 13 pilots in `prd-fin-revenue`, which gets its content from challenge 08's deployment pipeline, and runs challenge 05's gold notebook there; without 08, it pilots in `dev-fin-revenue`.
 
 **Order:** 00 → 01 → 11 → 03 → 09 → 04 → 07 → 02 → 05 → 13 → Capstone
 
@@ -29,27 +29,29 @@ Path A proves control before workloads scale. Add challenge 11 after 01, so the 
 
 ## Fabric admin
 
-Path C puts guardrails in place before the first data agent ships in 06. Add challenge 12 after 03 to manage tenant settings and policies as code, and 10 after 04 to put OneLake security roles in Git.
+Path C puts guardrails in place before the first data agent ships in 06. Add challenge 12 after 03 to manage tenant settings and policies as code, and 10 after 04 to put OneLake security roles in Git. Challenge 06 needs a gold lakehouse and semantic model in `prd-fin-revenue`: 05 builds them in dev and 08 promotes them. Take both before 06, unless a data engineer on your team has already run them on path B.
 
-**Order:** 00 → 01 → 02 → 03 → 12 → 04 → 10 → 06 → Capstone
+**Order:** 00 → 01 → 02 → 03 → 12 → 04 → 10 → 05 → 08 → 06 → Capstone
 
 **Learn training:**
 
 - Before 01, the [Manage a Microsoft Fabric environment](https://learn.microsoft.com/training/paths/manage-microsoft-fabric-environment/) learning path (177 min). It covers CI/CD with Git integration and deployment pipelines, the monitoring hub, and workspace and item permissions.
 - Before 03, [Govern analytics data in Microsoft Fabric](https://learn.microsoft.com/training/modules/fabric-govern-analytics-data/) (44 min). It covers sensitivity labels, endorsement and documenting data assets.
+- Before 05, the medallion module in the [data engineer](#data-engineer) list.
 - Before 06, [Implement Microsoft Fabric Data Agents (chat with your data)](https://learn.microsoft.com/training/modules/implement-fabric-data-agents/) (55 min).
 
 **Certification:** DP-600 if Power BI semantic models are in scope, DP-700 otherwise. Add SC-401 if you own sensitivity labels and DLP.
 
 ## Data engineer
 
-Path B ships a governed medallion stack first and adds access and audit in a second wave. If your team manages the data access roles on its lakehouses, add challenge 10 to the second wave, after 04.
+Path B ships a governed medallion stack first and adds access and audit in a second wave. Take 03 before 05, which uses 03's finance domain and the label scan 03 adds to the drift report. If your team manages the data access roles on its lakehouses, add challenge 10 to the second wave, after 04.
 
-**Order:** 00 → 01 → 02 → 05 → 08 → Capstone, then 04 → 10 → 07
+**Order:** 00 → 01 → 02 → 03 → 05 → 08 → Capstone, then 04 → 10 → 07
 
 **Learn training:**
 
 - Before 02, [Implement continuous integration and continuous delivery (CI/CD) in Microsoft Fabric](https://learn.microsoft.com/training/modules/implement-cicd-in-fabric/) (46 min). Its deployment pipelines unit also prepares you for 08.
+- Before 03, [Govern analytics data in Microsoft Fabric](https://learn.microsoft.com/training/modules/fabric-govern-analytics-data/) (44 min). It covers sensitivity labels, endorsement and documenting data assets, which 05 applies to gold.
 - Before 05, [Organize a Fabric lakehouse using medallion architecture design](https://learn.microsoft.com/training/modules/describe-medallion-architecture/) (71 min).
 - Before the second wave, [Secure data access in Microsoft Fabric](https://learn.microsoft.com/training/modules/secure-data-access-in-fabric/) (70 min).
 
