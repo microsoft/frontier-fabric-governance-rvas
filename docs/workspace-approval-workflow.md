@@ -64,7 +64,7 @@ A change can take up to 15 minutes to take effect ([About tenant settings](https
 The shipped scripts govern workspaces only. The other challenges extend the same pull request flow:
 
 - [Challenge 02](../challenges/02-items-as-code/challenge.md): every lakehouse, notebook and warehouse gets a manifest in `items/<workspace>/`.
-- [Challenge 03](../challenges/03-domains-capacities-sensitivity/challenge.md): each workspace's domain, capacity and sensitivity label change only through a pull request. `provision.py` doesn't assign domains, and the service principal can't apply labels ([§9](#9-limitations-and-gotchas)).
+- [Challenge 03](../challenges/03-domains-capacities-sensitivity/challenge.md): each workspace's domain, capacity and sensitivity label change only through a pull request. Challenge 03 extends `provision.py` to assign each workspace to its subdomain. The service principal still can't apply labels, so people label the items ([§9](#9-limitations-and-gotchas)).
 - [Challenge 04](../challenges/04-access-rbac-lifecycle/challenge.md): role assignments live in `access/`, go to groups first and carry an `expiresOn` date. A quarterly review keeps them current, and stale assignments open remediation pull requests.
 - [Challenge 05](../challenges/05-medallion-bootstrap/challenge.md): one pull request scaffolds the Bronze, Silver and Gold layers and their notebooks with the `e2e-medallion-architecture` Skill, and declares each layer's sensitivity label and endorsement.
 - [Challenge 06](../challenges/06-data-agent-governance/challenge.md): data agents are created only through a pull request, with a data source allow list, responsible AI checks on their instructions and risk gating informed by Microsoft Purview. No public API returns Data Security Posture Management (DSPM) findings, so review them in the Purview portal.
@@ -266,7 +266,7 @@ To rehearse, set the `DRY_RUN` variable to `true`. The job still waits for appro
 
 ### 6.2 What people still do
 
-- **Domains.** A Fabric or domain administrator assigns the workspace to its domain in Fabric. `provision.py` doesn't, although the service principal could ([§9](#9-limitations-and-gotchas)).
+- **Domains.** Until you finish challenge 03, a Fabric or domain administrator assigns the workspace to its subdomain in Fabric, because `provision.py` doesn't, although the service principal could ([§9](#9-limitations-and-gotchas)). Challenge 03 extends `provision.py` to assign each workspace to its subdomain. After that, don't move a workspace by hand: the drift job reports it, and the next provision run moves it back.
 - **Sensitivity labels.** Label the workspace's items ([§9](#9-limitations-and-gotchas), [Troubleshooting](troubleshooting.md#the-workspace-has-no-sensitivity-label)).
 - **Changing or removing access and tags.** Change the role, or remove the role assignment or tag, in Fabric. Change the manifest to match, or the next drift run reports the difference.
 - **Retiring a workspace.** Deleting its manifest doesn't delete the workspace, and drift then reports it as unmanaged. Delete it in Fabric.
