@@ -2,8 +2,9 @@
 
 > **Outcome:** GitHub and Fabric governance events land in one Eventhouse,
 > `eh_gov_audit`. A Governance Health report shows pull request throughput,
-> provisioning, drift, Fabric item changes and access, and Activator emails
-> the governance team when a control slips.
+> provisioning, drift, Fabric item changes and access. Activator emails the
+> governance team when a control slips, a new external data share appears or
+> a capacity becomes overloaded.
 
 ## Why this challenge exists
 
@@ -11,6 +12,11 @@ The earlier challenges put workspaces, items and access under Git. Nobody can
 see yet whether those controls hold: pull requests merged without review,
 provisioning runs that keep failing, drift left open for a week, items
 changed outside Git.
+
+The platform needs watching too. An external data share gives another
+tenant live, read-only access to your data, and your sensitivity labels and
+DLP policies don't apply in that tenant. An overloaded capacity delays or
+rejects work in every workspace it hosts.
 
 Two obvious shortcuts don't work:
 
@@ -34,6 +40,8 @@ Two obvious shortcuts don't work:
 5. Alert when a control slips with the `activator-cli` Skill.
 6. Answer audit questions from chat with the Fabric Core MCP server and the
    `eventhouse-cli` Skill.
+7. Watch the platform itself: new external data shares, capacity state,
+   usage by workspace and domain, and the Govern insights.
 
 ## Prerequisites
 
@@ -50,6 +58,12 @@ Two obvious shortcuts don't work:
   read-only admin APIs reject a service principal that has them.
 - You're Admin of `dev-plt-myteam-playground` (Task 6 needs it) and at least
   Viewer of every workspace you want to watch.
+- For Tasks 10 and 11, a Fabric administrator and a capacity admin of
+  `contosononprodf2`, who can be the same person. The Capacity Metrics app
+  also needs a Power BI license (Pro, Premium Per User or an individual
+  trial).
+- For Task 10, the tenant setting "External data sharing", in the Export and
+  sharing settings section, is on for you. Task 10's test share needs it.
 - An Azure subscription where you can create a resource group, a Function app
   and a key vault, plus Python 3.11, Azure Functions Core Tools 4.12 or later,
   Azure CLI 2.87.0 or later, and `gh` signed in with admin rights on your fork
@@ -95,6 +109,18 @@ owners:
     role: Member
 ```
 
+The manifest puts the workspace in the domain `dom-grc-risk` and its
+subdomain `sdm-grc-audit`. If you did
+[challenge 03](../03-domains-capacities-sensitivity/challenge.md), validation
+blocks this pull request until `domains/dom-grc-risk.yaml` exists and lists
+`sdm-grc-audit` under `subdomains`. Add that file first, in challenge 03's
+format, with display names such as "Governance, risk and compliance" and
+"Audit". After it merges, copy the IDs that `apply_domains.py` prints into it
+as `id` in a follow-up pull request, because the provisioner assigns the
+workspace by the subdomain's `id`. Then open this pull request. Without
+challenge 03 the workspace gets no domain, and the Chargeback app in Task 11
+shows its usage under "No domain".
+
 When the pull request merges, the `provision` workflow pauses at the
 `production` environment. Approve the run and it creates the workspace.
 
@@ -120,12 +146,14 @@ In a Copilot CLI session with the Fabric Core MCP connected:
 Create an Eventhouse named "eh_gov_audit" in workspace "dev-plt-gov-audit", then list the items in the workspace with their IDs.
 ```
 
-Note the KQL database's item ID from the `list_items` answer. Tasks 3, 4 and
-8 need it.
+Note the KQL database's item ID from the `list_items` answer. Tasks 3, 4, 8
+and 10 need it.
 
-Save the schema as `items/dev-plt-gov-audit/eh_gov_audit.kql`. It creates two
-raw tables, keeps 90 days of data and turns on streaming ingestion, then
-defines the functions that the report, the alerts and your questions use.
+Save the schema as `audit/dev-plt-gov-audit/eh_gov_audit.kql`, outside
+`items/`, which [challenge 02](../02-items-as-code/challenge.md) keeps for
+item manifests. The schema creates two raw tables, keeps 90 days of data and
+turns on streaming ingestion, then defines the functions that the report, the
+alerts and your questions use.
 `events()` keeps one row per source and delivery ID, so a redelivered webhook
 or a rerun export doesn't count twice.
 
@@ -328,7 +356,7 @@ or a rerun export doesn't count twice.
 Apply the script. In a Copilot CLI session:
 
 ```text
-/eventhouse-cli In KQL database "eh_gov_audit" of workspace "dev-plt-gov-audit", run the management script items/dev-plt-gov-audit/eh_gov_audit.kql, then list the tables and functions.
+/eventhouse-cli In KQL database "eh_gov_audit" of workspace "dev-plt-gov-audit", run the management script audit/dev-plt-gov-audit/eh_gov_audit.kql, then list the tables and functions.
 ```
 
 The script is safe to rerun: `.create-merge` and `.create-or-alter` change
@@ -352,9 +380,9 @@ Create the eventstream. In a Copilot CLI session:
 ```
 
 `GitHubRelay` takes the webhooks and `AuditExport` takes the Fabric export in
-Task 5. Open `GitHubRelay` in the eventstream, select **SAS Key
-Authentication** and copy **Connection string-primary key**. You paste it
-below.
+Task 5. Open `GitHubRelay` in the eventstream, select
+**SAS Key Authentication** and copy **Connection string-primary key**. You
+paste it below.
 
 Create the Function project:
 
@@ -545,7 +573,8 @@ name.
 
 Save the script as `scripts/audit_export.py`. On 401 or 403 it stops with
 exit code 3 and a hint, so a missing permission never looks like an empty
-tenant.
+tenant. With `--shares` it also lists external data shares, minus their
+invitation links; Task 10 turns that on.
 
 ```python
 """Send Fabric activity events and a workspace snapshot to the audit Eventstream."""
@@ -568,7 +597,8 @@ import _fabric as fab  # noqa: E402
 ACTIVITY_URL = "https://api.powerbi.com/v1.0/myorg/admin/activityevents"
 HINT = ("Check that sg-fabric-workspace-provisioner may use read-only admin APIs, "
         "that the SPN holds no Power BI permissions that need admin consent, "
-        "and that it has a role in every managed workspace.")
+        "and that it has a role in every managed workspace. With --shares, "
+        "the group must also be allowed to use external data sharing.")
 
 
 def get(url, scope, params=None):
@@ -620,6 +650,12 @@ def roles(workspace_id):
     yield from paged(f"{fab.FABRIC_BASE}/workspaces/{workspace_id}/roleAssignments", "value")
 
 
+def shares():
+    """List external data shares, without their invitation links."""
+    return [{k: v for k, v in s.items() if k != "invitationUrl"}
+            for s in paged(f"{fab.FABRIC_BASE}/admin/items/externalDataShares", "value")]
+
+
 def environments():
     """Map each manifest's workspace name to its environment."""
     envs = {}
@@ -634,7 +670,9 @@ def record(source, event, delivery, received_at, payload):
             "delivery": delivery, "repo": "", "payload": payload}
 
 
-def events(days):
+def events(days, scan_shares=False):
+    found = shares() if scan_shares else []
+    scan = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     today = dt.datetime.now(dt.timezone.utc).date()
     for n in range(days, 0, -1):
         for e in activity(today - dt.timedelta(days=n)):
@@ -654,12 +692,20 @@ def events(days):
                       "name": ws["name"], "capacityId": ws.get("capacityId", ""),
                       "domainId": ws.get("domainId", ""), "managed": env is not None,
                       "environment": env or "", "roles": members})
+    if scan_shares:
+        for s in found:
+            yield record("fabric-snapshot", "external_share",
+                         f"share/{s['id']}/{scan}", now, {"scanTime": scan, **s})
+        yield record("fabric-snapshot", "share_scan", f"shares/{scan}", now,
+                     {"scanTime": scan, "shareCount": len(found)})
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--days", type=int, default=1, help="UTC days to export, 1-27")
-    days = parser.parse_args().days
+    parser.add_argument("--shares", action="store_true", help="also list external data shares")
+    args = parser.parse_args()
+    days = args.days
     if not 1 <= days <= 27:
         parser.error("--days must be between 1 and 27")
     producer = EventHubProducerClient(
@@ -669,7 +715,7 @@ def main():
     sent = 0
     with producer:
         batch = producer.create_batch()
-        for item in events(days):
+        for item in events(days, args.shares):
             data = EventData(json.dumps(item))
             try:
                 batch.add(data)
@@ -795,7 +841,7 @@ OneLake catalog > **Govern** > **Configurations**, or in Admin portal >
 **Tenant settings**. Moving the watched workspace to another capacity turns
 diagnostics off, so turn them on again after a move.
 
-Append this external table to `items/dev-plt-gov-audit/eh_gov_audit.kql`,
+Append this external table to `audit/dev-plt-gov-audit/eh_gov_audit.kql`,
 replace the two IDs and rerun the Task 2 prompt. Both IDs are in the
 lakehouse's address in the browser:
 `…/groups/<audit-workspace-id>/lakehouses/<lh_gov_diag-id>`.
@@ -836,7 +882,7 @@ Create the model. Ask for DirectQuery by name; otherwise the Skill builds an
 Import model. In a Copilot CLI session:
 
 ```text
-/semantic-model-authoring Create a semantic model "sm_governance_health" in DirectQuery mode on KQL database "eh_gov_audit" at <kql-query-uri>, with one table per function: merged_prs(), provision_runs(), provision_failure_streaks(), drift_issues(), drift_issue_age(), item_changes(), role_assignments() and prd_user_admins(). Save it as a PBIP project in items/dev-plt-gov-audit/ and deploy it to workspace "dev-plt-gov-audit".
+/semantic-model-authoring Create a semantic model "sm_governance_health" in DirectQuery mode on KQL database "eh_gov_audit" at <kql-query-uri>, with one table per function: merged_prs(), provision_runs(), provision_failure_streaks(), drift_issues(), drift_issue_age(), item_changes(), role_assignments() and prd_user_admins(). Save it as a PBIP project in audit/dev-plt-gov-audit/ and deploy it to workspace "dev-plt-gov-audit".
 ```
 
 The deploy isn't idempotent. If you see "There are multiple datasets named",
@@ -849,13 +895,13 @@ Saving as PBIP also writes a placeholder report next to the model. Delete it;
 the next prompt builds the real one:
 
 ```bash
-rm -rf items/dev-plt-gov-audit/sm_governance_health.Report items/dev-plt-gov-audit/sm_governance_health.pbip
+rm -rf audit/dev-plt-gov-audit/sm_governance_health.Report audit/dev-plt-gov-audit/sm_governance_health.pbip
 ```
 
 Build the report on the local model. In a Copilot CLI session:
 
 ```text
-/powerbi-report-cli Create report "rpt_governance_health" on the local semantic model items/dev-plt-gov-audit/sm_governance_health.SemanticModel, saved in items/dev-plt-gov-audit/, with five pages. PR throughput: merged PRs per week and average hoursToMerge. Provisioning: runs per week by conclusion, and failureStreak by repo. Drift: open drift issues by repo and category, with openIssues, oldestOpenDays and nightsWithDrift30d. Fabric changes: item changes by principalType and workspaceName. Access: userAdmins against a target of 0, and the role_assignments() rows where environment is prd, principalType is User and role is Admin.
+/powerbi-report-cli Create report "rpt_governance_health" on the local semantic model audit/dev-plt-gov-audit/sm_governance_health.SemanticModel, saved in audit/dev-plt-gov-audit/, with five pages. PR throughput: merged PRs per week and average hoursToMerge. Provisioning: runs per week by conclusion, and failureStreak by repo. Drift: open drift issues by repo and category, with openIssues, oldestOpenDays and nightsWithDrift30d. Fabric changes: item changes by principalType and workspaceName. Access: userAdmins against a target of 0, and the role_assignments() rows where environment is prd, principalType is User and role is Admin.
 ```
 
 The Skill writes its plan to `_brief/report-spec.md` in the current folder
@@ -874,7 +920,7 @@ Publish the report and connect it to the deployed model. In a Copilot CLI
 session:
 
 ```text
-/powerbi-report-cli Publish items/dev-plt-gov-audit/rpt_governance_health.pbip to workspace "dev-plt-gov-audit" and connect it to the existing semantic model "sm_governance_health".
+/powerbi-report-cli Publish audit/dev-plt-gov-audit/rpt_governance_health.pbip to workspace "dev-plt-gov-audit" and connect it to the existing semantic model "sm_governance_health".
 ```
 
 When the Skill asks, choose to connect to the existing model and keep the
@@ -887,7 +933,7 @@ and cache out of Git, and stage only these paths, so `_brief/` stays out:
 
 ```bash
 printf '%s\n' '**/.pbi/localSettings.json' '**/.pbi/cache.abf' >> .gitignore
-git add .gitignore items/dev-plt-gov-audit/
+git add .gitignore audit/dev-plt-gov-audit/
 ```
 
 The Drift page reads the issues that challenge 01's `drift` workflow opens.
@@ -1004,11 +1050,353 @@ Then, in a Copilot CLI session:
 The snapshot is up to a day old, so a role changed since the last export
 shows up only in the live answer.
 
+### Task 10 — Audit external data shares
+
+An external data share gives users in another Fabric tenant read-only access
+to tables or files in a lakehouse, a warehouse, or a KQL, SQL or mirrored
+database. Nothing is copied: the recipient reads the data in place through a
+OneLake shortcut. Once the share is accepted, any user in the invited user's
+home tenant can read it, and you can't control who
+([Learn](https://learn.microsoft.com/fabric/governance/external-data-sharing-overview)).
+Anyone allowed to create shares can share an item they have Read and Reshare
+on. Workspace Admins and Members can reshare items, and Contributors and
+Viewers can if they have Reshare
+([Learn](https://learn.microsoft.com/fabric/fundamentals/roles-workspaces)).
+A share is Pending until it's accepted, then Active until someone revokes
+it. One not accepted within 90 days expires, which the API reports as
+`InvitationExpired`
+([Learn](https://learn.microsoft.com/fabric/governance/external-data-sharing-manage)).
+[Challenge 11](../11-network-exfiltration-guardrails/challenge.md) Task 6
+checks shares against an approved list; this task keeps their history and
+alerts on new ones.
+
+The script reads shares with the admin List External Data Shares API, which
+answers only callers that the **External data sharing** tenant setting
+covers
+([Learn](https://learn.microsoft.com/rest/api/fabric/admin/external-data-shares-provider/list-external-data-shares)).
+As a Fabric admin, open OneLake catalog > **Govern** > **Configurations** >
+**Tenant settings**, or Admin portal > **Tenant settings**. Expand
+**External data sharing** under **Export and sharing settings** and add
+`sg-fabric-workspace-provisioner` to the groups that can create shares
+([Learn](https://learn.microsoft.com/fabric/admin/service-admin-portal-export-sharing)).
+Don't confuse it with
+**Allow specific users to turn on external data sharing**, which covers
+semantic models shared through Entra B2B.
+
+The same setting lets the SPN create shares of any item it has Read and
+Reshare on, which includes the items in every workspace it provisioned as
+Admin. If you don't want that, skip `--shares` and the alert, and track
+shares through `activity()` only. Challenge 11 Task 6 adds the same group.
+
+Workspace outbound access protection "isn't currently compatible with Fabric
+external data sharing"
+([Learn](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview)).
+Private Link has a similar limit: "Cross-tenant access to OneLake data
+through shortcuts or OneLake data sharing isn't supported over Private Link"
+([Learn](https://learn.microsoft.com/fabric/security/security-private-links-overview)).
+Decide for each workspace whether it needs outbound access protection or
+external shares.
+
+Turn on the share scan in a pull request. In
+`.github/workflows/audit-export.yml`, add `--shares` to the export step:
+
+```yaml
+      - name: Export audit events
+        env:
+          DAYS: ${{ inputs.days || '1' }}
+          EVENTSTREAM_NAMESPACE: ${{ vars.EVENTSTREAM_NAMESPACE }}
+          EVENTSTREAM_HUB: ${{ vars.EVENTSTREAM_HUB }}
+        run: python scripts/audit_export.py --days "$DAYS" --shares
+```
+
+Each run then records every share as an `external_share` event, and the
+scan itself as a `share_scan` event with its time and share count, so a scan
+that finds no shares still counts. In the same pull request, append these
+functions to `audit/dev-plt-gov-audit/eh_gov_audit.kql`:
+
+```text
+.create-or-alter function with (folder = "gov") share_scans() {
+    events()
+    | where source == "fabric-snapshot" and event == "share_scan"
+    | project scanTime = todatetime(payload.scanTime),
+        shareCount = toint(payload.shareCount)
+}
+
+.create-or-alter function with (folder = "gov") share_snapshots() {
+    events()
+    | where source == "fabric-snapshot" and event == "external_share"
+    | project
+        scanTime = todatetime(payload.scanTime),
+        shareId = tostring(payload.id),
+        status = tostring(payload.status),
+        workspaceId = tostring(payload.workspaceId),
+        itemId = tostring(payload.itemId),
+        paths = payload.paths,
+        creator = coalesce(
+            tostring(payload.creatorPrincipal.userDetails.userPrincipalName),
+            tostring(payload.creatorPrincipal.displayName)),
+        recipient = coalesce(tostring(payload.recipient.userPrincipalName),
+            tostring(payload.recipient.principalId)),
+        recipientTenantId = tostring(payload.recipient.tenantId),
+        acceptedByTenantId = tostring(payload.acceptedByTenantId),
+        expirationTimeUtc = todatetime(payload.expirationTimeUtc)
+}
+
+.create-or-alter function with (folder = "gov") external_shares() {
+    let lastScan = toscalar(share_scans() | summarize max(scanTime));
+    share_snapshots()
+    | where scanTime == lastScan
+    | lookup kind=leftouter (
+        workspace_envs() | project workspaceId, workspaceName = name, environment
+    ) on workspaceId
+}
+
+.create-or-alter function with (folder = "gov") new_external_shares() {
+    share_scans()
+    | order by scanTime asc
+    | extend prevScan = prev(scanTime)
+    | where isnotnull(prevScan)
+    | join kind=inner share_snapshots() on scanTime
+    | join kind=leftanti (
+        share_snapshots() | project prevScan = scanTime, shareId
+    ) on prevScan, shareId
+    | project scanTime, shareId, status, workspaceId, itemId, creator, recipient
+}
+
+.create-or-alter function with (folder = "gov") new_share_alert() {
+    new_external_shares()
+    | summarize newShares = count(), creators = strcat_array(make_set(creator), ", ")
+        by scanTime
+    | union (print scanTime = datetime(null), newShares = 0, creators = "")
+    | top 1 by scanTime desc nulls last
+    | project scope = "tenant",
+        lastNewShareScan = iff(isnull(scanTime), long(0),
+            tolong(format_datetime(scanTime, "yyyyMMddHHmm"))),
+        newShares, creators
+}
+```
+
+`external_shares()` returns the shares from the latest scan, with each
+share's workspace name and environment. `new_external_shares()` returns the
+shares missing from the previous scan, so the first scan is the baseline and
+reports nothing. `new_share_alert()` returns one row: `lastNewShareScan` is
+the time of the latest scan that found a new share, as a number such as
+`202612010241`, or 0 until one does, next to `newShares` and `creators`.
+
+The pull request changes nothing under `workspaces/`, `rules/` or
+`scripts/`, so `provision` doesn't run. After the merge, rerun the Task 2
+prompt and start an export:
+
+```bash
+gh workflow run audit-export.yml
+```
+
+The run exports yesterday's activity again, which `events()` counts once.
+Wait for it to finish before you create the test share, or the share lands
+in the baseline.
+
+Add the alert. In a Copilot CLI session:
+
+```text
+/activator-cli In workspace "dev-plt-gov-audit" (workspace ID <audit-workspace-id>), add a KQL source to the activator "act_gov_alerts" on KQL database "eh_gov_audit" (item ID <kql-database-id>): new_share_alert(), in snapshot mode and queried every 3600 seconds. Add a rule that emails governance@contoso.com when lastNewShareScan changes, and put newShares and creators in the email.
+```
+
+The value has no threshold, so the rule fires when it changes: once for each
+scan that finds a new share. Revoked and expired shares send no email. A
+share created and revoked between two scans is in neither scan, but
+`activity()` has it. The audit store keeps 90 days of events, so about
+90 days after the last new share the value falls back to 0 and one email
+arrives with `newShares` 0. Ignore it.
+
+Test the alert. No Core MCP tool or Skill creates external data shares, so
+create the share in the Fabric UI. First, in a Copilot CLI session with the
+Fabric Core MCP connected:
+
+```text
+Create a Lakehouse named "lh_share_test" in workspace "dev-plt-myteam-playground".
+```
+
+A share needs at least one folder or table, so in the lakehouse explorer
+create a subfolder `share-test` under **Files**
+([Learn](https://learn.microsoft.com/fabric/data-engineering/navigate-lakehouse-explorer)).
+In the workspace, open the lakehouse's context menu and choose
+**External data share**. In the **New external data share** dialog, select
+`share-test` and **Save and continue**. Enter `partner@example.com` and
+select **Copy link** instead of **Send**. Don't paste the link anywhere
+([Learn](https://learn.microsoft.com/fabric/governance/external-data-sharing-create)).
+Then start an export:
+
+```bash
+gh workflow run audit-export.yml
+```
+
+When the run finishes, in a Copilot CLI session:
+
+```text
+/eventhouse-cli In KQL database "eh_gov_audit" of workspace "dev-plt-gov-audit", run new_external_shares() | where scanTime > ago(1d).
+```
+
+Expect the share as Pending, with you as the creator. The email arrives
+after the next hourly query. Then ask in the same session:
+
+- How many shares does each environment have, by status? Use
+  `external_shares()`.
+- Which tenants accepted the active shares? Group the Active rows of
+  `external_shares()` by `acceptedByTenantId`.
+- Who created, changed, accepted or revoked a share in the last 30 days?
+  Filter `activity()` on `Operation` in `CreateExternalDataShare`,
+  `CreateDataSharing`, `UpdateDataSharing`, `AcceptExternalDataShare` and
+  `RevokeExternalDataShare`, the operations Learn lists for external data
+  shares ([Learn](https://learn.microsoft.com/fabric/admin/operation-list)).
+
+The test share's own events reach `activity()` after the nightly export that
+covers the day you created it.
+
+Revoke the share: open the lakehouse's options menu, select
+**Manage permissions** and the **External data shares** tab, hover over the
+share's **Link name** and select **Revoke share**
+([Learn](https://learn.microsoft.com/fabric/governance/external-data-sharing-manage)).
+Then, in a Copilot CLI session with the Fabric Core MCP connected:
+
+```text
+Delete the Lakehouse "lh_share_test" in workspace "dev-plt-myteam-playground".
+```
+
+The Core MCP answers with `create_item` and `delete_item`.
+
+### Task 11 — Watch capacity and usage
+
+When a capacity's operations use more capacity unit (CU) seconds than its
+SKU allows, Fabric throttles it. It first delays new interactive operations,
+then rejects them, and finally rejects all requests
+([Learn](https://learn.microsoft.com/fabric/enterprise/throttling)). Start
+with the capacities you can see. In a Copilot CLI session with the Fabric
+Core MCP connected:
+
+```text
+List the capacities I can access with their SKU, region and state.
+```
+
+The Core MCP `list_capacities` tool answers.
+
+Fabric sends capacity overview events to Real-Time hub
+([Learn](https://learn.microsoft.com/fabric/real-time-hub/explore-fabric-capacity-overview-events)).
+`Microsoft.Fabric.Capacity.Summary` arrives every 30 seconds with the usage
+in that interval. `Microsoft.Fabric.Capacity.State` arrives only when the
+state changes, for example when a capacity becomes overloaded or is paused;
+scaling or renaming a capacity doesn't count. To use them you need capacity
+admin on the capacity, and Contributor or higher on a workspace in Fabric
+capacity or Trial license mode
+([Learn](https://learn.microsoft.com/fabric/real-time-hub/create-streams-fabric-capacity-overview-events)).
+The SPN is never a capacity admin, and the `activator-cli` Skill's Real-Time
+hub source covers workspace events only, so a capacity admin creates the
+alert in the Fabric UI from Real-Time hub's template.
+
+As a capacity admin of `contosononprodf2`, open Real-Time hub, select
+**Fabric events**, hover over **Capacity overview events** and select
+**Alert**. In **Set capacity alert**, select
+**Alert when a capacity changes state**, set **Capacity** to
+`contosononprodf2` and **Alert when the state changes to** to
+**Overloaded**, and select **Continue**. Send an email to
+governance@contoso.com, save the rule in workspace `dev-plt-gov-audit` in a
+new activator named `act_capacity_alerts`, then select **Create** and
+**Done**
+([Learn](https://learn.microsoft.com/fabric/real-time-hub/set-alerts-fabric-capacity-overview-events)).
+For an early warning, add a second alert with
+**Alert when capacity usage % exceeds a threshold**. It tracks
+`interactiveDelayThresholdPercentage`, the closest signal to overall usage,
+and **Threshold (% usage)** defaults to 80. Its rule uses a change condition
+grouped by `capacityId`, so it alerts once when usage crosses the threshold,
+not for as long as usage stays above it.
+
+> **Preview** (checked 2026-12-01): Workspace outbound access protection for Azure, Fabric and Business events — [Learn](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-real-time-events). GA route: keep outbound access protection off on dev-plt-gov-audit.
+
+With outbound access protection on `dev-plt-gov-audit`, its eventstreams and
+activators can't consume events from other workspaces by default, such as
+Task 4's item events from `dev-plt-myteam-playground`. Learn's capacity alert
+page carries the same note, so it may apply to `act_capacity_alerts` too. To
+allow them, add a data connection rule for the **Real-Time Events**
+connector. Events from the same workspace always flow, and a rule change
+takes up to 30 minutes. If you turn protection on after a consumer exists,
+Fabric pauses it; once you allow the connector it resumes on its own, which
+can take a couple of hours. Decide whether `dev-plt-gov-audit` needs
+outbound access protection, and if it does, add the connector rule as soon
+as you turn it on.
+
+The Microsoft Fabric Capacity Metrics app shows usage for every capacity
+you're admin of: **Health** gives the overview and **Compute** the last
+14 days. It "doesn't support alerts or notifications"; capacity events do
+([Learn](https://learn.microsoft.com/fabric/enterprise/metrics-app)). You
+need capacity admin and a Power BI license. No Core MCP tool or Skill
+installs apps, so use the Fabric UI: select **Apps** > **Get apps**, search
+for **Microsoft Fabric**, select **Microsoft Fabric Capacity Metrics**, then
+**Get it now** and **Install**. The first time you open it, select
+**Connect**, enter your **UTC_offset** and select **Next**, choose
+**OAuth2** and **Organizational**, and select **Sign in and continue**
+([Learn](https://learn.microsoft.com/fabric/enterprise/metrics-app-install)).
+To avoid throttling when the capacity is overused, Learn advises installing
+the app in a workspace with a Pro license. Check that the workspace the app
+creates is in Pro license mode.
+
+The tenant setting
+**Show user data in the Microsoft Fabric Capacity Metrics app and reports**
+is on by default and shows the names and email addresses of the people
+behind each operation
+([Learn](https://learn.microsoft.com/fabric/admin/service-admin-portal-audit-usage)).
+Decide whether capacity admins should see them.
+
+The Chargeback app splits capacity usage on **Workspace**, **Item** and
+**Domain** tabs and refreshes daily
+([Learn](https://learn.microsoft.com/fabric/enterprise/chargeback-app)). It
+needs admin of at least one capacity. Install it the same way, selecting
+**Microsoft Fabric Chargeback**, and check that its workspace is in Pro
+license mode too. The first time you open it, select **Connect your data**,
+enter **UTC Offset** and **Days Ago to Start** (`14` or `30`) and select
+**Next**, choose **OAuth2** and **Organizational**, and select
+**Sign in and continue**
+([Learn](https://learn.microsoft.com/fabric/enterprise/chargeback-app-install)).
+Operations a service principal ran, or that have no user, show as "Power BI
+Service", and people show as "Masked user" when the Show user data setting
+is off. `dev-plt-gov-audit` appears under the domain and subdomain from
+Task 1, or under "No domain" if you skipped challenge 03.
+
+Each app installs into a workspace of its own, with no manifest. Check the
+next drift report: if it lists the app workspaces as unmanaged, every
+nightly run finds drift and opens a new issue, and the Task 8 drift rule
+fires once the oldest open issue passes 7 days. A manifest can't fix that,
+because the app workspace names don't follow the naming rules. Decide:
+delete the apps and their workspaces when you finish, or change
+`scripts/drift.py` to skip their names and say why in the pull request.
+
+As a Fabric admin, open OneLake catalog > **Govern** for tenant-wide
+insights. They come from admin monitoring storage, which Fabric creates the
+first time someone opens the page and refreshes daily. **View more** opens
+the full report, and the domain selector scopes it to your Task 1 domain. To
+customize it, copy the report or build a new one on its semantic model
+([Learn](https://learn.microsoft.com/fabric/governance/onelake-catalog-govern)).
+The daily refresh fails if the admin whose first visit created the storage
+has the role through a group, or through a PIM assignment that isn't active
+at refresh time
+([Learn](https://learn.microsoft.com/fabric/admin/monitoring-workspace)).
+
+Check these tools against your network design. The Govern insights aren't
+available with Private Link
+([Learn](https://learn.microsoft.com/fabric/governance/onelake-catalog-govern)),
+and Chargeback doesn't support private links
+([Learn](https://learn.microsoft.com/fabric/enterprise/chargeback-app-install)).
+Learn disagrees about the Metrics app: its overview says it supports
+tenant-level private links
+([Learn](https://learn.microsoft.com/fabric/enterprise/metrics-app)), and
+the Private Link overview says it doesn't
+([Learn](https://learn.microsoft.com/fabric/security/security-private-links-overview)),
+so test it. If you did challenge 11, list this challenge under Affected
+challenges in its Task 7 decision record.
+
 ## Success criteria
 
 - [ ] `dev-plt-gov-audit` exists from a merged pull request, with your group
       as Admin, you as Member and the SPN as Admin.
-- [ ] `items/dev-plt-gov-audit/eh_gov_audit.kql` is in Git, and rerunning it
+- [ ] `audit/dev-plt-gov-audit/eh_gov_audit.kql` is in Git, and rerunning it
       succeeds.
 - [ ] A pull request on your fork shows up in `pr_events()`, and an unsigned
       post to the relay returns 401.
@@ -1022,11 +1410,20 @@ shows up only in the live answer.
 - [ ] The model and the report are in Git as a PBIP project, the report has
       five pages, and its Drift page shows open issues, the oldest open age
       and nights with drift.
-- [ ] `act_gov_alerts` has four rules, and the three rejected `provision`
-      runs sent an email within the hour.
+- [ ] `act_gov_alerts` has four rules, five with the Task 10 share alert,
+      and the three rejected `provision` runs sent an email within the hour.
 - [ ] You answered the Task 9 questions from chat, and the Core MCP's roles
       for `dev-plt-myteam-playground` match `role_assignments()` as of the
       last export.
+- [ ] The test share showed up in `new_external_shares()` with you as the
+      creator, and an email followed; if you skipped `--shares`, it showed
+      up in `activity()`. You revoked it.
+- [ ] `act_capacity_alerts` has a rule that emails governance@contoso.com
+      when `contosononprodf2` changes state to Overloaded.
+- [ ] The Capacity Metrics and Chargeback apps show `contosononprodf2`, each
+      from a workspace in Pro license mode, and the Govern insights open
+      scoped to your Task 1 domain.
+- [ ] The next drift report doesn't list the app workspaces as unmanaged.
 
 ## Stretch goals
 
@@ -1054,16 +1451,77 @@ shows up only in the live answer.
 - **Spot unusual activity.** Count `activity()` events per day and flag
   outliers with `series_decompose_anomalies`
   ([Learn](https://learn.microsoft.com/kusto/query/series-decompose-anomalies-function?view=microsoft-fabric)).
+- **Trace a data agent.** Find who created, changed or shared
+  `agent-finance-revenue-qa` in `prd-fin-revenue` in the last 30 days. Query
+  `activity()` where `ItemName` is the agent and `WorkSpaceName` is the
+  workspace, and list the distinct `Operation` and `ArtifactKind` values
+  first: Learn's operation list names no data agent operation (checked
+  2026-12-01)
+  ([Learn](https://learn.microsoft.com/fabric/admin/operation-list)).
+  Sharing an agent doesn't give access to its data, which is shared
+  separately
+  ([Learn](https://learn.microsoft.com/fabric/data-science/data-agent-sharing)).
+  For what people ask agents, see the `CopilotInteraction` records in
+  [challenge 06](../06-data-agent-governance/challenge.md) Task 8.
+- **Snapshot network posture.** Add each workspace's network policy to the
+  nightly snapshot as a `fabric-snapshot` event, from
+  `GET https://api.fabric.microsoft.com/v1/admin/workspaces/networking/communicationpolicies`
+  ([Learn](https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-networking-communication-policies)),
+  and add a report tile by outbound default action.
+  [Challenge 11](../11-network-exfiltration-guardrails/challenge.md) Task 6
+  reads the same API.
+- **Share the audit store with an external auditor.** Create an external
+  data share of tables in the KQL database `eh_gov_audit`. Any user in the
+  auditor's tenant can read the data, and the auditor can give access to
+  anyone, guests included. Outbound access protection must be off on
+  `dev-plt-gov-audit`, and Task 10's alert, if you set it up, fires for the
+  share
+  ([Learn](https://learn.microsoft.com/fabric/governance/external-data-sharing-overview),
+  [Learn](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview)).
+- **Feed Fabric activity to insider risk.** In Insider Risk Management,
+  select **Settings** > **Policy indicators** and turn on the Microsoft
+  Fabric indicators. They need pay-as-you-go billing in your organization
+  ([Learn](https://learn.microsoft.com/purview/insider-risk-management-settings-policy-indicators#microsoft-fabric-indicators)).
+
+> **Preview** (checked 2026-12-01): Admin monitoring workspace — [Learn](https://learn.microsoft.com/fabric/admin/monitoring-workspace). GA route: share the Task 7 report with your governance team.
+
+- **Share Govern data with people who aren't admins.** The admin monitoring
+  workspace holds the estate report that **View more** opens in Task 11.
+  Give your governance team its Viewer role, or share single reports or
+  semantic models with them. Except for sharing links, you can't remove that
+  access without reinitializing the workspace. Viewers need a Power BI Pro
+  license unless the workspace is on a capacity
+  ([Learn](https://learn.microsoft.com/fabric/admin/monitoring-workspace),
+  [Learn](https://learn.microsoft.com/fabric/governance/onelake-catalog-govern)).
+
+> **Preview** (checked 2026-12-01): Workspace monitoring — [Learn](https://learn.microsoft.com/fabric/fundamentals/workspace-monitoring-overview). GA route: the item events and activity log in Tasks 4 and 5.
+
+- **Turn on workspace monitoring for `dev-plt-myteam-playground`.** In its
+  **Workspace settings** > **Monitoring**, choose
+  **Send data to Eventhouse in this Monitoring Item**, which creates an
+  Eventhouse with a read-only KQL database, an Eventstream and an Activator,
+  then turn on data collection
+  ([Learn](https://learn.microsoft.com/fabric/fundamentals/enable-workspace-monitoring)).
+  Logs start then, are kept 30 days by default and use capacity. If you add
+  the optional Operations Agent, you can't turn it off later. You need
+  workspace Admin, a Fabric or Power BI Premium capacity, and the tenant
+  settings **Workspace admins can turn on monitoring for their workspaces**
+  and **Users can create Fabric items**. Then query its KQL database with
+  `ItemJobEventLogs | top 100 by Timestamp desc`.
 
 ## MCP tips
 
 - The Core MCP tools in this challenge are `list_workspace_roles` (Tasks 1
-  and 9), `create_item` (Tasks 2 and 6), `list_items` (Tasks 2 and 7),
-  `get_item_definition` (Task 2), and `onelake_modify_diagnostics` and
-  `onelake_get_settings` (Task 6)
+  and 9), `create_item` (Tasks 2, 6 and 10), `delete_item` (Task 10),
+  `list_items` (Tasks 2 and 7), `get_item_definition` (Task 2),
+  `onelake_modify_diagnostics` and `onelake_get_settings` (Task 6), and
+  `list_capacities` (Task 11)
   ([Learn](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server)).
 - No Core MCP tool covers admin APIs, so `audit_export.py` calls them as the
   SPN.
+- No Core MCP tool or Skill creates or revokes external data shares or
+  installs apps, so Tasks 10 and 11 use the Fabric UI. The Core MCP's
+  `create_folder` makes workspace folders, not folders in a lakehouse.
 - `get_item_definition` shows what Fabric holds. Compare it with Git to find
   changes made outside a pull request.
 - Use chat to look, and pull requests to change.
@@ -1087,7 +1545,10 @@ shows up only in the live answer.
   checks that each source returns rows. It uses a time axis when the rows
   have a timestamp; ask for snapshot mode when they hold current state. It
   builds one stream unless you ask for objects, and it prefers change
-  conditions, which fire on a crossing.
+  conditions, which fire on a crossing. For a value with no threshold, such
+  as Task 10's `lastNewShareScan`, ask for a rule that fires when the value
+  changes. Its Real-Time hub source covers workspace events only, so Task 11
+  creates the capacity alert from Real-Time hub's template.
 
 ## Repository files
 
@@ -1096,14 +1557,16 @@ shows up only in the live answer.
   approve one.
 - [`.github/workflows/drift.yml`](../../.github/workflows/drift.yml): opens
   the drift issues on the Task 7 Drift page.
+- [`scripts/drift.py`](../../scripts/drift.py): Task 11 may change it to
+  skip the app workspaces, which it would otherwise report as unmanaged.
 - [`scripts/_fabric.py`](../../scripts/_fabric.py): the token helper that
   `audit_export.py` imports in Task 5.
 - [`scripts/requirements.txt`](../../scripts/requirements.txt): Task 5 adds
   `azure-eventhub`.
 - [`.gitignore`](../../.gitignore): Task 7 adds the PBIP local files.
 - New in this challenge: `workspaces/dev-plt-gov-audit.yaml`,
-  `items/dev-plt-gov-audit/eh_gov_audit.kql`, the PBIP project in
-  `items/dev-plt-gov-audit/`, `relay/function_app.py`,
+  `audit/dev-plt-gov-audit/eh_gov_audit.kql`, the PBIP project in
+  `audit/dev-plt-gov-audit/`, `relay/function_app.py`,
   `relay/requirements.txt`, `scripts/audit_export.py` and
   `.github/workflows/audit-export.yml`.
 
@@ -1131,6 +1594,32 @@ shows up only in the live answer.
 - [Learn about auditing solutions in Microsoft Purview](https://learn.microsoft.com/purview/audit-solutions-overview)
 - [Create auditLogQuery (Microsoft Graph)](https://learn.microsoft.com/graph/api/security-auditcoreroot-post-auditlogqueries?view=graph-rest-1.0)
 - [series_decompose_anomalies()](https://learn.microsoft.com/kusto/query/series-decompose-anomalies-function?view=microsoft-fabric)
+- [External data sharing in Microsoft Fabric](https://learn.microsoft.com/fabric/governance/external-data-sharing-overview)
+- [Roles in workspaces in Microsoft Fabric](https://learn.microsoft.com/fabric/fundamentals/roles-workspaces)
+- [Manage external data shares](https://learn.microsoft.com/fabric/governance/external-data-sharing-manage)
+- [List External Data Shares (admin REST)](https://learn.microsoft.com/rest/api/fabric/admin/external-data-shares-provider/list-external-data-shares)
+- [Export and sharing tenant settings](https://learn.microsoft.com/fabric/admin/service-admin-portal-export-sharing)
+- [Workspace outbound access protection overview](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview)
+- [About private links for secure access to Fabric](https://learn.microsoft.com/fabric/security/security-private-links-overview)
+- [Navigate the Fabric Lakehouse explorer](https://learn.microsoft.com/fabric/data-engineering/navigate-lakehouse-explorer)
+- [Create an external data share](https://learn.microsoft.com/fabric/governance/external-data-sharing-create)
+- [Understand capacity throttling and smoothing](https://learn.microsoft.com/fabric/enterprise/throttling)
+- [Explore Fabric capacity overview events in Real-Time hub](https://learn.microsoft.com/fabric/real-time-hub/explore-fabric-capacity-overview-events)
+- [Capacity overview events in Fabric Real-Time hub](https://learn.microsoft.com/fabric/real-time-hub/create-streams-fabric-capacity-overview-events)
+- [Set alerts on Fabric capacity overview events in Real-Time hub](https://learn.microsoft.com/fabric/real-time-hub/set-alerts-fabric-capacity-overview-events)
+- [Workspace outbound access protection for Azure, Fabric and Business events](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-real-time-events)
+- [What is the Microsoft Fabric Capacity Metrics app?](https://learn.microsoft.com/fabric/enterprise/metrics-app)
+- [Install the Microsoft Fabric Capacity Metrics app](https://learn.microsoft.com/fabric/enterprise/metrics-app-install)
+- [Audit and usage admin settings](https://learn.microsoft.com/fabric/admin/service-admin-portal-audit-usage)
+- [What is the Chargeback app?](https://learn.microsoft.com/fabric/enterprise/chargeback-app)
+- [Install the Chargeback app](https://learn.microsoft.com/fabric/enterprise/chargeback-app-install)
+- [Govern and manage your Fabric data with the OneLake catalog](https://learn.microsoft.com/fabric/governance/onelake-catalog-govern)
+- [What is the admin monitoring workspace?](https://learn.microsoft.com/fabric/admin/monitoring-workspace)
+- [What is workspace monitoring?](https://learn.microsoft.com/fabric/fundamentals/workspace-monitoring-overview)
+- [Configure workspace monitoring](https://learn.microsoft.com/fabric/fundamentals/enable-workspace-monitoring)
+- [Configure policy indicators in Insider Risk Management](https://learn.microsoft.com/purview/insider-risk-management-settings-policy-indicators)
+- [List Networking Communication Policies (admin REST)](https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-networking-communication-policies)
+- [Fabric data agent sharing and permission management](https://learn.microsoft.com/fabric/data-science/data-agent-sharing)
 - [Create a function in Azure from the command line](https://learn.microsoft.com/azure/azure-functions/how-to-create-function-azure-cli?pivots=programming-language-python)
 - [Use Key Vault references as app settings](https://learn.microsoft.com/azure/app-service/app-service-key-vault-references)
 - [Validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
