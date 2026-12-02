@@ -282,13 +282,15 @@ Between merges, nobody runs the apply. Add a check to `scripts/drift.py` that co
 
 Admins, Members and Contributors bypass the roles. So do the consumers of an IQ Sharing Share (Preview): they get the whole item, because OneLake security rules on the source item aren't honored for them. When OneLake security is on, anyone with Write and Reshare on the item can create a Share ([Learn](https://learn.microsoft.com/fabric/onelake/iq-share/create-share)), so scope the External data sharing tenant setting, which controls who creates Shares, to a security group.
 
+> **Preview** (checked 2026-12-02): Fabric Data Warehouse MCP server, which `/sqldw-cli` uses to run T-SQL — [Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server). GA route: run the queries below in the SQL query editor on the SQL analytics endpoint, signed in to Fabric as the Viewer test user.
+
 Run this test as the Viewer test user, whom the roles apply to. Sign in as that user with `az login --tenant <tenant-id> --allow-no-subscriptions`, then in a Copilot CLI session:
 
 ```text
 /sqldw-cli
 ```
 
-The skill runs T-SQL through the `fabric-sqlendpoint-execute_query` tool, which takes the workspace ID and the ID of the SQL analytics endpoint, not the lakehouse. Get Lakehouse returns it as `properties.sqlEndpointProperties.id`. Ask the skill to run these queries and record each result:
+The skill runs T-SQL through a tool whose name ends in `execute_query` and can carry a prefix, such as `fabric-sqlendpoint-execute_query`. The tool takes the workspace ID and the ID of the SQL analytics endpoint, not the lakehouse. Get Lakehouse returns it as `properties.sqlEndpointProperties.id`. Ask the skill to run these queries and record each result:
 
 1. `SELECT TOP 5 email FROM sales.customers` fails, because `CustomersNoEmail` doesn't permit `email`.
 2. `SELECT DISTINCT region FROM sales.orders` returns only `EMEA`.
