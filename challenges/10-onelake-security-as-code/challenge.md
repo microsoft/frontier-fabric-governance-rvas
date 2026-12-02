@@ -29,6 +29,7 @@ Challenge 04 Task 4 reads role members in the quarterly access review. This chal
 - The SPN is an Admin or Member of `dev-sales-core`, because writing roles needs Reshare on the item. It keeps the Microsoft Graph permissions from challenge 04 (GroupMember.Read.All or Group.Read.All, and User.Read.All).
 - Two Entra security groups, `sg-sales-readers` and `sg-sales-emea-readers`, neither mail-enabled. OneLake security on the SQL analytics endpoint doesn't support mail-enabled groups or distribution lists.
 - A test user who is a Viewer of `dev-sales-core`, has no other access to `lh_sales`, and is a member of both groups.
+- A user, not the SPN, owns `lh_sales`, and that user is an Admin, Member or Contributor of `dev-sales-core`. The challenge 02 pipeline creates the lakehouse as the SPN, which makes the SPN its owner, and OneLake security doesn't reach the SQL analytics endpoint while a service principal owns the lakehouse or while its owner has none of those roles ([Learn](https://learn.microsoft.com/fabric/onelake/security/troubleshoot-onelake-security-for-sql-analytics-endpoints)). After setup, a member of `grp_fabric_dev_sales_admin` takes it over, as challenge 02 does before its T-SQL test: in the lakehouse's settings, on the **About** tab, select **Take over**. The take-over needs read and write permissions on the lakehouse, and the new owner also owns its SQL analytics endpoint ([Learn](https://learn.microsoft.com/fabric/fundamentals/item-ownership-take-over)). Give `grp_fabric_dev_sales_admin` the Admin role in the `owners` of `workspaces/dev-sales-core.yaml`.
 - The SQL analytics endpoint of `lh_sales` uses User's identity access mode. New endpoints start in delegated identity mode, and an Admin or Member switches each endpoint once: open the endpoint, then Security > View data access mode > Data access mode settings > User's identity access mode > Apply.
 - For Task 5, the tenant setting "Users can access data stored in OneLake with apps external to Fabric" is on, because OneLake security works with shortcuts only when it is ([Learn](https://learn.microsoft.com/fabric/onelake/security/get-started-security)). The setting is at OneLake catalog > Govern > Configurations > Tenant settings > OneLake settings; where Govern isn't available, use Settings > Admin portal > Tenant settings.
 
@@ -310,7 +311,7 @@ Three habits keep the endpoint consistent:
 
 A shortcut reads data stored somewhere else, so the target's security shapes what readers see ([Learn](https://learn.microsoft.com/fabric/onelake/onelake-shortcut-security)):
 
-- OneLake shortcuts in the same tenant use passthrough mode by default: OneLake checks the reader's own access on the target. Delegated mode can be chosen when the shortcut is created.
+- OneLake shortcuts in the same tenant use passthrough mode by default: OneLake checks the reader's own access on the target. T-SQL in delegated identity mode and Direct Lake over SQL are the exception: they read the target as the item owner. Delegated mode can be chosen when the shortcut is created.
 - In delegated mode, a reader sees only data that both they and the delegated identity can read.
 - Shortcuts to external storage, and shortcuts to another tenant, are always delegated.
 - Changing the mode means deleting and recreating the shortcut.
@@ -361,7 +362,7 @@ Add two rules to `rules/items.yaml`, each with `severity: block`:
 | Rule | Fails when |
 |---|---|
 | `shortcut-delegated-approved` | A `delegated` entry has no approval in `onelake-security/delegated-shortcuts.yaml`, or an approval matches no `delegated` entry. |
-| `shortcut-delegated-target-changed` | A `delegated` entry's `target` differs from the entry with the same `path` in the manifest on `main`. |
+| `shortcut-delegated-target-changed` | A `delegated` entry's `target` differs from the entry with the same `path` in the manifest on `main`. If the file or the entry isn't on `main` yet, the rule passes. |
 
 An approval names only a path. If it outlived its entry, a later PR could declare a delegated shortcut at that path, to any target, without the security team's review. A PR that changes an approved entry's target would skip that review too. The two rules block both. To repoint a delegated shortcut, use two PRs, as challenge 02 does for a mode change. The first removes the entry and its approval, and after it merges, a person deletes the shortcut. The second adds both back with the new target.
 
