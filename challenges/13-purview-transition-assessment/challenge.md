@@ -81,7 +81,7 @@ In a Copilot CLI session, `/mcp add` adds the server too.
 
 > **Preview** (checked 2026-11-28): Unified Catalog self-serve analytics — [Learn](https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics). GA route: the synthetic export in `data/purview-export/`.
 
-Self-serve analytics publishes Unified Catalog metadata to a Fabric lakehouse or an ADLS Gen2 account. The repo's `data/purview-export/` folder holds a synthetic export for a fictional Contoso tenant: 27 CSV files modeled on the self-serve analytics data model. Work through the challenge with it, then repeat the steps on your real export for the actual assessment.
+Self-serve analytics publishes Unified Catalog metadata to a Fabric lakehouse or an ADLS Gen2 account. The repo's `data/purview-export/` folder holds a synthetic export for a fictional Contoso tenant: 27 CSV files modeled on the self-serve analytics data model. Work through the challenge with it, then repeat the steps on your real export for the actual assessment. A real export has a different shape: Delta Parquet files in PascalCase folders under `DomainModel`, and some column names differ from the synthetic files.
 
 Check the workspace first. In a Copilot CLI session:
 
@@ -144,15 +144,16 @@ Before you rely on the real export:
 
 - "Publishing Unified Catalog metadata to a Fabric workspace isn't supported in Fabric tenants with Managed Private Endpoints enabled." In that case, publish to ADLS Gen2, give the managed identity Storage Blob Data Contributor there, and add a OneLake shortcut to it in `purview_export`.
 - "Purview only publishes governed assets data."
-- The data lands under `Files`. Point `source_folder` in the notebook at it, and set `expected_tables` to the tables your export has. Learn lists more than the synthetic set, such as Classification, Critical Data Column and Data Asset Column.
-- "Business Domain is called governance domain in Unified Catalog, but it's still called Business Domain in the physical model", so governance domains arrive in `business_domain`.
+- The data lands under `Files` as Delta Parquet files, one PascalCase folder per table under `DomainModel`, not as CSV files. Don't run the notebook on it. Under `Tables`, create a OneLake shortcut to each table folder you need, as Learn describes ([Learn](https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics)). Learn lists more tables than the synthetic set, such as Classification, Critical Data Column and Data Asset Column.
+- "Business Domain is called governance domain in Unified Catalog, but it's still called Business Domain in the physical model", so governance domains arrive in the Business Domain table (`business_domain` in the synthetic export).
 - An asset that's deleted and re-created "is treated as new and gets a new ID". Match assets across exports by name.
+- Learn documents each table's keys, not every column. Before you run `inventory.sql` and `holders.sql` on a real export, check each table's columns and change the table and column names in both scripts. Learn gives owner and approver IDs, not names; if they're Microsoft Entra object IDs, look them up with `az ad user show` or `az ad group show`.
 - Keep real exports out of Git: they hold names, owners and access requests.
 - When the assessment ends, turn the export off: in Settings > Unified Catalog > Solution integrations (preview) > Self-serve analytics, select the toggle. This also needs the Data Governance Administrator role.
 
 ### Task 2 — Inventory what you use
 
-> **Preview** (checked 2026-11-28): OneLake MCP server (hosted) — [Learn](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp). GA route: Core MCP `list_items` and `get_item`, then `/sqldw-cli`.
+> **Preview** (checked 2026-12-01): OneLake MCP server (hosted) — [Learn](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp). GA route: Core MCP `list_items` and `get_item`, then the SQL query editor on the SQL analytics endpoint.
 
 Start with what loaded. Connect the hosted OneLake MCP server to `purview_export`, then in a Copilot CLI session:
 
@@ -166,7 +167,7 @@ The server's table tools (`onelake_list_namespaces`, `onelake_get_namespace` and
 - Send a token for the audience `https://storage.azure.com/`. "Signing in to Azure CLI doesn't automatically authenticate an arbitrary HTTP MCP client." Keep tokens out of chat, config files and source control.
 - Four of the server's 15 tools change data: `onelake_create_directory`, `onelake_delete_directory`, `onelake_delete_file` and `onelake_blob_delete`. Require confirmation before your client invokes them. This task needs none of them.
 
-Without the hosted server, Core MCP `list_items` finds the lakehouse and its SQL analytics endpoint, `get_item` returns their details, and `/sqldw-cli` reads the columns from `INFORMATION_SCHEMA.COLUMNS`.
+Without the hosted server, Core MCP `list_items` finds the lakehouse and its SQL analytics endpoint, and `get_item` returns their details. Then read the columns from `INFORMATION_SCHEMA.COLUMNS` with `/sqldw-cli` or, for a GA route, in the SQL query editor.
 
 Now count. Save this query as `transition/sql/inventory.sql`:
 
@@ -250,6 +251,8 @@ FROM dbo.relationship
 WHERE SourceType = 'GlossaryTerm' AND TargetType = 'DataAsset';
 ```
 
+> **Preview** (checked 2026-12-01): Fabric Data Warehouse MCP server, which `/sqldw-cli` uses to run T-SQL — [Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server). GA route: run `inventory.sql` in the SQL query editor on the SQL analytics endpoint.
+
 In a Copilot CLI session:
 
 ```text
@@ -300,7 +303,7 @@ construct,purview_tables,count,with_owner,fabric_target,bucket,gap_ids,source
 Governance domains,business_domain,13,11,Domains and subdomains,move now,,https://learn.microsoft.com/fabric/governance/domains
 Data products,data_product;data_product_owner,20,16,A workspace in a domain,redesign,G-01;G-04,https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422
 Data assets in other sources,data_asset,9,0,Catalog partners,bridge,G-07,https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422
-Data quality rules,data_quality_rule,14,,Materialized lake view constraints,redesign,G-06,https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality
+Data quality rules,data_quality_rule,14,,Materialized lake view constraints and column-level checks,redesign,G-06,https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality
 Access requests,data_subscription_request,20,,Pull requests on access/,bridge,G-03,https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422
 Lineage,,not exported,,Lineage view,move now,G-05,https://learn.microsoft.com/fabric/governance/lineage
 ```
@@ -330,7 +333,7 @@ Add detail after a colon, as in `process bridge: request access with a pull requ
 | G-03 | Fabric has no end-to-end access request workflow. | Access requests; access policies | Workspace admin | process bridge: request access with a pull request on access/ | [Tech Community](https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422) |
 | G-04 | Certification is a manual step in the portal; the repo only checks it. | Data products; data assets in Fabric | Certifier | process bridge: certify in the portal, check in the pipeline | [Learn](https://learn.microsoft.com/fabric/governance/endorsement-overview) |
 | G-05 | Lineage isn't in the export, and Fabric lineage shows items and data sources, not columns. | Lineage | Data engineer | accept: use item-level lineage | [Learn](https://learn.microsoft.com/fabric/governance/lineage) |
-| G-06 | Fabric has no data quality rules engine. | Data quality rules; health actions | Data steward | process bridge: rebuild checks as materialized lake view constraints | [Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality) |
+| G-06 | Governance Health isn't a rules, profiling and scoring engine ([Tech Community](https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422)). Fabric documents data quality checks for materialized lake views: row-level constraints and column-level checks. | Data quality rules; health actions | Data steward | process bridge: rebuild checks as materialized lake view constraints or column-level checks | [Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality) |
 | G-07 | Fabric doesn't scan sources outside Fabric. | Data assets in other sources | Fabric admin | partner bridge: evaluate catalog partners such as Atlan, Alation, Collibra and Informatica | [Tech Community](https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422) |
 | G-08 | Integrations built on Purview APIs need rework. | Purview API integrations | Data engineer | process bridge: rebuild them on Fabric REST APIs | [Tech Community](https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422) |
 ```
@@ -567,6 +570,8 @@ GROUP BY holder
 ORDER BY holder;
 ```
 
+> **Preview** (checked 2026-12-01): Fabric Data Warehouse MCP server, which `/sqldw-cli` uses to run T-SQL — [Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server). GA route: run `holders.sql` in the SQL query editor on the SQL analytics endpoint.
+
 In a Copilot CLI session:
 
 ```text
@@ -759,6 +764,8 @@ bindings:
 
 Viewers can "Read Lakehouse and Data warehouse data and shortcuts with T-SQL through TDS endpoint (ReadData)" ([Learn](https://learn.microsoft.com/fabric/fundamentals/roles-workspaces)). Grant the role through the file rather than by sharing the item: "Sharing an item does not necessarily grant permission to query the underlying OneLake data" ([Tech Community](https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422)).
 
+If OneLake security is on for `lh_gold_revenue` and its SQL analytics endpoint uses User's identity access mode, as challenge 10 sets up for `lh_sales`, ReadData isn't enough: a Viewer reads table data only through a OneLake security role ([Learn](https://learn.microsoft.com/fabric/onelake/security/sql-analytics-endpoint-onelake-security)). In that case, add `grp_fabric_prd_fin_viewer` to a role that reads `gold.fact_revenue`, in `onelake-security/prd-fin-revenue/lh_gold_revenue.yaml` as challenge 10 does for `lh_sales`.
+
 After the merge, in a Copilot CLI session:
 
 ```text
@@ -766,6 +773,8 @@ Use list_workspace_roles to check that grp_fabric_prd_fin_viewer is a Viewer of 
 ```
 
 Group membership changes take time to reach Fabric. If a read fails soon after a change, retry later before you record a failure.
+
+> **Preview** (checked 2026-12-01): Fabric Data Warehouse MCP server, which `/sqldw-cli` uses to run T-SQL — [Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server). GA route: run the query in the SQL query editor on the SQL analytics endpoint, signed in to Fabric as the same identity.
 
 **Read tests (AC-03 to AC-05).** Run the same query as each identity: a member of `grp_fabric_prd_fin_admin`, `fin-reader-test@contoso.com` and `no-access-test@contoso.com`. Sign in as that user with `az login --tenant <tenant-id> --allow-no-subscriptions`, then in a Copilot CLI session:
 
@@ -776,6 +785,8 @@ Group membership changes take time to reach Fabric. If a read fails soon after a
 Record each identity, the time and the result in `transition/pilot/denied-read.md`. The first two get rows, and `no-access-test@contoso.com` gets an error. AC-03 also shows that the endpoint exposes the materialized lake view. If the producer's read fails, fix that first: until it works, a refused read proves nothing about access.
 
 Don't use `onelake_get_principal_access` as evidence. It "can report canRead: false even when the same caller can read the item" ([Learn](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp)).
+
+> **Preview** (checked 2026-12-01): Fabric Data Warehouse MCP server, which `/sqldw-cli` uses to run T-SQL — [Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server). GA route: run the query in the SQL query editor on the SQL analytics endpoint, signed in to Fabric as the same identity.
 
 **Use case (AC-06).** Signed in as `fin-reader-test@contoso.com`, in a Copilot CLI session:
 
@@ -789,7 +800,7 @@ It returns one row per region. The `known_region` constraint drops rows without 
 
 ## Success criteria
 
-- [ ] `purview_export` holds all 27 tables, and `transition/inventory.csv` has a row for every construct your organization uses, including those the export doesn't contain.
+- [ ] `purview_export` holds all 27 tables of the synthetic export, and `transition/inventory.csv` has a row for every construct your organization uses, including those the export doesn't contain.
 - [ ] Every inventory row has a bucket and a source, and every row outside `move now` names a gap in `transition/gaps.md` with an owner role and a decision.
 - [ ] `scripts/validate_transition.py` passes on `main` and failed the pull request with the `wait` row.
 - [ ] `transition/raci.md` has exactly one A per activity and names roles, not people.
@@ -806,13 +817,13 @@ It returns one row per region. The `known_region` constraint drops rows without 
 ## MCP tips
 
 - Core MCP covers workspaces, items and workspace roles: `list_workspaces`, `get_workspace`, `list_items`, `get_item` and `list_workspace_roles`. No MCP tool covers tags, domains, tenant settings, sensitivity labels, admin APIs, external shares, network, Git integration or Fabric policies.
-- The hosted OneLake MCP server works on one item per endpoint. Its table tools read metadata only. `onelake_get_table_config` takes `tableName`, and `schemaName` defaults to `dbo`.
+- The hosted OneLake MCP server's endpoint URL sets a default item, but every tool also takes optional `workspaceId` and `itemId` parameters to target another item, and OneLake checks your permissions on each call ([Learn](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp)). Its table tools read metadata only. `onelake_get_table_config` takes `tableName`, and `schemaName` defaults to `dbo`.
 - "OneLake evaluates the caller's permissions for each operation. Connecting an agent doesn't grant it additional data access."
 - Don't use `onelake_get_principal_access` as an authorization gate. Test access with a real read as the real identity.
 
 ## Skills tips
 
-- `/sqldw-cli` runs T-SQL through the `fabric-sqlendpoint-execute_query` tool, which takes the workspace ID and the ID of the SQL analytics endpoint, not the lakehouse. Get Lakehouse returns it as `properties.sqlEndpointProperties.id`.
+- `/sqldw-cli` runs T-SQL through the Fabric Data Warehouse MCP server, which is in Preview ([Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server)). Its tool name ends in `execute_query` and can carry a prefix, such as `fabric-sqlendpoint-execute_query`. The tool takes the workspace ID and, for a lakehouse, the ID of the SQL analytics endpoint, not the lakehouse: Get Lakehouse returns it as `properties.sqlEndpointProperties.id`. Without the tool, the Skill falls back to a TDS client. The GA route is the SQL query editor ([Learn](https://learn.microsoft.com/fabric/data-warehouse/sql-query-editor)).
 - `/spark-cli` runs notebooks and Spark SQL in a workspace.
 - `/onelake-catalog-cli` audits catalog metadata. Use its read-only audit modes, as in challenge 09, and ask for the same columns in `before.md` and `after.md` so the two compare line by line.
 
