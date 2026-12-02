@@ -824,7 +824,7 @@ tag such as `v0.3.23`. `npm view @github/copilot version` shows the latest
 CLI version.
 
 Create a fine-grained personal access token with your personal account, not
-an organization, as its **Resource owner**, and give it the
+an organization, as its **Resource owner**, and give it only the
 **Copilot Requests** account permission. Store it as the repository secret
 `COPILOT_PAT`; the CLI reads it from `COPILOT_GITHUB_TOKEN`. Copilot CLI then
 authenticates as you: AI credits come from your Copilot seat, and your
