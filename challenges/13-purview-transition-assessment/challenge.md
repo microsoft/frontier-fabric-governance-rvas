@@ -24,10 +24,10 @@ This challenge turns that guidance into files reviewed in Git: an inventory, a g
 ## Prerequisites
 
 - [Challenge 00](../00-setup/challenge.md), [01](../01-workspace-as-code/challenge.md), [03](../03-domains-capacities-sensitivity/challenge.md), [04](../04-access-rbac-lifecycle/challenge.md), [05](../05-medallion-bootstrap/challenge.md) and [09](../09-onelake-catalog-metadata/challenge.md) completed.
-- The pilot uses `prd-fin-revenue`, which [challenge 08](../08-deployment-pipelines/challenge.md) creates. Task 6 runs challenge 05's gold notebook there, and that notebook reads `lh_silver_revenue`, so the workspace needs the silver lakehouse with data as well as the gold layer. If you don't have that, pilot in `dev-fin-revenue` and use its `dev` groups and files.
+- The pilot uses `prd-fin-revenue`, which [challenge 03](../03-domains-capacities-sensitivity/challenge.md) declares and [challenge 08](../08-deployment-pipelines/challenge.md) fills through its deployment pipeline. Task 6 runs challenge 05's gold notebook there, and that notebook reads `lh_silver_revenue`, so the workspace needs the silver lakehouse with data as well as the gold layer. If you don't have that, pilot in `dev-fin-revenue` and use its `dev` groups and files.
 - [Challenge 10](../10-onelake-security-as-code/challenge.md) is optional. Its denied-read test is the model for Task 6.
 - A sandbox workspace for the export, `sbx-plt-purview-assess`, with a lakehouse named `purview_export` that has schemas enabled.
-- Someone who can certify items in Fabric (the certifier).
+- Someone who can certify items in Fabric (the certifier). The certifier needs write permission on `sm_gold_revenue` ([Learn](https://learn.microsoft.com/fabric/fundamentals/endorsement-promote-certify)) and must belong to a security group named in the tenant's certification setting: "This field accepts security groups only. You can't enter named users." ([Learn](https://learn.microsoft.com/fabric/admin/endorsement-certification-enable)).
 - Two test users: `no-access-test@contoso.com`, with no access to `prd-fin-revenue`, and `fin-reader-test@contoso.com`.
 - For a real export (optional): the Data Governance Administrator role in Purview.
 
@@ -81,7 +81,7 @@ In a Copilot CLI session, `/mcp add` adds the server too.
 
 > **Preview** (checked 2026-11-28): Unified Catalog self-serve analytics — [Learn](https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics). GA route: the synthetic export in `data/purview-export/`.
 
-Self-serve analytics publishes Unified Catalog metadata to a Fabric lakehouse or an ADLS Gen2 account. The repo's `data/purview-export/` folder holds a synthetic export for a fictional Contoso tenant: 27 CSV files modeled on the self-serve analytics data model. Work through the challenge with it, then repeat the steps on your real export for the actual assessment. A real export has a different shape: Delta Parquet files in PascalCase folders under `DomainModel`, and some column names differ from the synthetic files.
+Self-serve analytics publishes Unified Catalog metadata to a Fabric lakehouse or an ADLS Gen2 account. The repo's `data/purview-export/` folder holds a synthetic export for a fictional Contoso tenant: 27 CSV files modeled on the self-serve analytics data model. Work through the challenge with it, then repeat the assessment on your real export. A real export has a different shape: Delta Parquet files in PascalCase folders under `DomainModel`, and some column names differ from the synthetic files.
 
 Check the workspace first. In a Copilot CLI session:
 
@@ -109,7 +109,7 @@ Task 6 pilots one slice of this export: the Revenue subdomain of Corporate Finan
 
 **Real export (optional).** A Data Governance Administrator turns on self-serve analytics:
 
-1. In `purview_export`, select Properties on the folder Purview should write to, and copy its URL.
+1. In `purview_export`, select Properties on `Files` and copy its URL. Add the name of the folder Purview should write to at the end of the URL.
 2. In the Purview portal, select Settings, then select Unified Catalog, then select Solution integrations (preview). Configure self-serve analytics with the folder URL.
 3. Grant the Purview managed identity Contributor access to the workspace. In this repo, that's a binding in `access/sbx-plt-purview-assess.yaml`, merged through the challenge 04 flow:
 
@@ -142,13 +142,14 @@ bindings:
 
 Before you rely on the real export:
 
-- "Publishing Unified Catalog metadata to a Fabric workspace isn't supported in Fabric tenants with Managed Private Endpoints enabled." In that case, publish to ADLS Gen2, give the managed identity Storage Blob Data Contributor there, and add a OneLake shortcut to it in `purview_export`.
+- "Publishing Unified Catalog metadata to a Fabric workspace isn't supported in Fabric tenants with Managed Private Endpoints enabled." Learn's workaround is a Fabric tenant without Managed Private Endpoints. Publishing to ADLS Gen2, with Storage Blob Data Contributor for the managed identity, and adding a OneLake shortcut in `purview_export` might also work, but Learn doesn't describe it for this case, so test it first.
 - "Purview only publishes governed assets data."
 - The data lands under `Files` as Delta Parquet files, one PascalCase folder per table under `DomainModel`, not as CSV files. Don't run the notebook on it. Under `Tables`, create a OneLake shortcut to each table folder you need, as Learn describes ([Learn](https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics)). Learn lists more tables than the synthetic set, such as Classification, Critical Data Column and Data Asset Column.
 - "Business Domain is called governance domain in Unified Catalog, but it's still called Business Domain in the physical model", so governance domains arrive in the Business Domain table (`business_domain` in the synthetic export).
 - An asset that's deleted and re-created "is treated as new and gets a new ID". Match assets across exports by name.
 - Learn documents each table's keys, not every column. Before you run `inventory.sql` and `holders.sql` on a real export, check each table's columns and change the table and column names in both scripts. Learn gives owner and approver IDs, not names; if they're Microsoft Entra object IDs, look them up with `az ad user show` or `az ad group show`.
 - Keep real exports out of Git: they hold names, owners and access requests.
+- Purview's access control doesn't carry over: "Purview publishes all data, allowing anyone with access to this data to view the entire catalog." Limit who has access to `sbx-plt-purview-assess` and `purview_export`.
 - When the assessment ends, turn the export off: in Settings > Unified Catalog > Solution integrations (preview) > Self-serve analytics, select the toggle. This also needs the Data Governance Administrator role.
 
 ### Task 2 — Inventory what you use
@@ -287,14 +288,14 @@ What it tells you:
 
 ### Task 3 — Place each construct in a bucket
 
-The guidance sorts each construct into one of four buckets: move now to a documented Fabric capability, coexist temporarily, bridge with an operating process or partner, or redesign because there's no one-to-one replacement ([Tech Community](https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422)).
+The guidance sorts each construct into one of four buckets: move now to a documented Fabric capability, coexist temporarily, bridge with an operating process or partner, or redesign because a one-to-one replacement is neither available nor desirable ([Tech Community](https://techcommunity.microsoft.com/blog/analyticsonazure/from-purview-data-governance-to-the-fabric-onelake-catalog/4573422)).
 
 | Bucket | Use it when | Examples in the synthetic export |
 |---|---|---|
 | `move now` | A documented Fabric capability delivers the outcome today. | Governance domains become Fabric domains. |
 | `coexist` | Purview keeps running alongside Fabric for a set time. | Health actions, until the quality checks are rebuilt (G-06). |
 | `bridge` | An operating process or a partner covers what Fabric doesn't. | Access requests (G-03) and assets in other sources (G-07). |
-| `redesign` | No one-to-one replacement exists, so you rebuild the outcome. | Data quality rules (G-06) and data products (G-01). |
+| `redesign` | No one-to-one replacement exists or is wanted, so you rebuild the outcome. | Data quality rules (G-06) and data products (G-01). |
 
 Start `transition/inventory.csv` with these rows:
 
@@ -675,7 +676,9 @@ Commit `transition/pilot/pilot.md` with the criteria before you change anything,
 
 Save the answer as `transition/pilot/before.md`.
 
-**Domain (AC-01).** No MCP tool covers domains. In the Fabric admin portal, open Domains, then `dom-fin-corp`, and check that subdomain `sdm-fin-rev` lists `prd-fin-revenue`. If it doesn't, fix `domain` and `subDomain` in the workspace manifest and merge. Domains don't control access: "Domain assignment doesn't affect item visibility or accessibility for tenant users" ([Learn](https://learn.microsoft.com/fabric/governance/domains)).
+`/onelake-catalog-cli` reports endorsement and sensitivity labels only in its `admin-audit` mode, which needs the Fabric admin role. Without that role, ask Core MCP `get_item` for each item's sensitivity label, or read it in the portal if the response doesn't include one. Check endorsement in the portal, and add both to `before.md` and `after.md` by hand.
+
+**Domain (AC-01).** No Core MCP tool lists domains or subdomains. In the Fabric admin portal, open Domains, then `dom-fin-corp`, and check that subdomain `sdm-fin-rev` lists `prd-fin-revenue`. If it doesn't, fix `domain` and `subDomain` in the workspace manifest and merge. Domains don't control access: "Domain assignment doesn't affect item visibility or accessibility for tenant users" ([Learn](https://learn.microsoft.com/fabric/governance/domains)).
 
 **Critical asset (AC-02).** Add the lakehouse to `catalog/prd-fin-revenue.yaml` from challenge 09:
 
@@ -706,13 +709,13 @@ The quality rule becomes a constraint on the gold view. In `items/dev-fin-revenu
 )
 ```
 
-Each refresh then drops the rows with an empty `net_amount`, and the lineage view shows how many it dropped ([Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality)). Merge the change and promote it to `prd-fin-revenue` as in challenge 08. To change a view's constraints, you run its `CREATE OR REPLACE` statement ([Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/create-materialized-lake-view)), so run the notebook once in `prd-fin-revenue`. In a Copilot CLI session:
+Each refresh then drops the rows with an empty `net_amount`, and the lineage view shows how many it dropped ([Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality)). `SUM` skips empty values, so an invoice with an empty amount doesn't make its gold row empty; the total just leaves it out. The constraint catches only groups in which every invoice amount is empty. To catch each empty invoice amount, check `net_amount` before aggregation, in challenge 02's `nb_silver_clean_revenue`, which writes `lh_silver_revenue.revenue.invoices` one row per invoice. Merge the change and promote it to `prd-fin-revenue` as in challenge 08. To change a view's constraints, you run its `CREATE OR REPLACE` statement ([Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/create-materialized-lake-view)), so run the notebook once in `prd-fin-revenue`. In a Copilot CLI session:
 
 ```text
-/spark-cli In the prd-fin-revenue workspace, run the notebook nb_gold_mlv_revenue once, then count the rows in lh_gold_revenue.gold.fact_revenue where net_amount is null.
+/spark-cli In the prd-fin-revenue workspace, run the notebook nb_gold_mlv_revenue once, then count the rows in lh_gold_revenue.gold.fact_revenue where net_amount is null, and the rows in lh_silver_revenue.revenue.invoices where net_amount is null.
 ```
 
-The count is 0. For a rule that must stop the refresh instead, use `ON MISMATCH FAIL`: "If you define both DROP and FAIL actions in an MLV, the FAIL action takes precedence" ([Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality)).
+The gold count is 0. The silver count is the number of invoices whose amount the totals leave out; record it in `pilot.md`. For a rule that must stop the refresh instead, use `ON MISMATCH FAIL`: "If you define both DROP and FAIL actions in an MLV, the FAIL action takes precedence" ([Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality)).
 
 **Consumer (AC-04).** Create a Viewer group and add the test user. From a terminal:
 
@@ -772,7 +775,7 @@ After the merge, in a Copilot CLI session:
 Use list_workspace_roles to check that grp_fabric_prd_fin_viewer is a Viewer of the prd-fin-revenue workspace.
 ```
 
-Group membership changes take time to reach Fabric. If a read fails soon after a change, retry later before you record a failure.
+Workspace access changes take effect the next time the user signs in to Fabric ([Learn](https://learn.microsoft.com/fabric/fundamentals/give-access-workspaces)). If OneLake security is on, a change to the members of a group in a OneLake security role takes about an hour, and engines with their own cache can take another hour ([Learn](https://learn.microsoft.com/fabric/onelake/security/data-access-control-model)). Sign in again as the test identity before each read test. If a read fails soon after a change, retry later before you record a failure; with OneLake security on, allow up to two hours.
 
 > **Preview** (checked 2026-12-01): Fabric Data Warehouse MCP server, which `/sqldw-cli` uses to run T-SQL — [Learn](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server). GA route: run the query in the SQL query editor on the SQL analytics endpoint, signed in to Fabric as the same identity.
 
@@ -811,12 +814,12 @@ It returns one row per region. The `known_region` constraint drops rows without 
 > **Preview** (checked 2026-11-28): Unified Catalog REST API — [Learn](https://learn.microsoft.com/rest/api/purview/unified-catalog-api-overview). GA route: none; stretch task.
 
 - **Check the totals.** API version 2026-03-20-preview adds Count APIs for critical data elements, data products, OKRs and terms. Compare their totals with your inventory to confirm the export is complete.
-- **Map IDs.** Disaster recovery restores Unified Catalog into a Classic Purview account in a secondary region, through Support; nothing restores into Fabric. "Because the secondary account generates new identifiers, you must maintain a mapping between primary and secondary GUIDs" ([Learn](https://learn.microsoft.com/purview/unified-catalog-disaster-recovery)). Keep `transition/id-map.csv` with each pilot object's Purview ID, name and Fabric item ID, matched by name.
+- **Map IDs.** Disaster recovery for Unified Catalog is manual: Support enables a Classic Purview account in a paired region, and you copy governance data to it with the BCDR APIs. Nothing restores into Fabric. "Because the secondary account generates new identifiers, you must maintain a mapping between primary and secondary GUIDs" ([Learn](https://learn.microsoft.com/purview/unified-catalog-disaster-recovery)). Keep `transition/id-map.csv` with each pilot object's Purview ID, name and Fabric item ID, matched by name.
 - **Plan the waves.** Write `transition/waves.md` with every remaining domain in a wave, each with an owner role and an end date before 2027-11-12.
 
 ## MCP tips
 
-- Core MCP covers workspaces, items and workspace roles: `list_workspaces`, `get_workspace`, `list_items`, `get_item` and `list_workspace_roles`. No MCP tool covers tags, domains, tenant settings, sensitivity labels, admin APIs, external shares, network, Git integration or Fabric policies.
+- Core MCP covers workspaces, workspace roles, items, folders, capacities, OneLake shortcuts, OneLake data access roles and workspace OneLake settings ([Learn](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server)). Its `search_catalog` tool calls Catalog Search, which is in Preview ([Learn](https://learn.microsoft.com/rest/api/fabric/core/catalog/search)). `get_item` and `get_workspace` correspond to Get Item and Get Workspace, whose responses include an item's tags and sensitivity label and a workspace's domain ID. No Core MCP tool applies tags or sensitivity labels or lists domains, and no MCP tool covers tenant settings, Fabric admin APIs, external shares, network, Git integration or Fabric policies.
 - The hosted OneLake MCP server's endpoint URL sets a default item, but every tool also takes optional `workspaceId` and `itemId` parameters to target another item, and OneLake checks your permissions on each call ([Learn](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp)). Its table tools read metadata only. `onelake_get_table_config` takes `tableName`, and `schemaName` defaults to `dbo`.
 - "OneLake evaluates the caller's permissions for each operation. Connecting an agent doesn't grant it additional data access."
 - Don't use `onelake_get_principal_access` as an authorization gate. Test access with a real read as the real identity.
@@ -867,9 +870,14 @@ It adds:
 - [Lineage](https://learn.microsoft.com/fabric/governance/lineage)
 - [Information protection in Fabric](https://learn.microsoft.com/fabric/governance/information-protection)
 - [Roles in workspaces](https://learn.microsoft.com/fabric/fundamentals/roles-workspaces)
-- [OneLake data access control model](https://learn.microsoft.com/fabric/onelake/security/data-access-control-model)
+- [OneLake security for SQL analytics endpoints](https://learn.microsoft.com/fabric/onelake/security/sql-analytics-endpoint-onelake-security)
+- [Give users access to workspaces](https://learn.microsoft.com/fabric/fundamentals/give-access-workspaces)
+- [How OneLake security controls data access](https://learn.microsoft.com/fabric/onelake/security/data-access-control-model)
 - [OneLake MCP server (hosted)](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp)
 - [Core MCP server tools](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server)
+- [Get Item](https://learn.microsoft.com/rest/api/fabric/core/items/get-item)
+- [Get Workspace](https://learn.microsoft.com/rest/api/fabric/core/workspaces/get-workspace)
+- [Catalog Search (Preview)](https://learn.microsoft.com/rest/api/fabric/core/catalog/search)
 - [Update Item](https://learn.microsoft.com/rest/api/fabric/core/items/update-item)
 - [Materialized lake views](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/overview-materialized-lake-view)
 - [Spark SQL reference for materialized lake views](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/create-materialized-lake-view)
