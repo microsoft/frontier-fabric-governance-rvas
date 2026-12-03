@@ -33,7 +33,7 @@ like any other change.
 4. Point the semantic model in each stage at its own lakehouse with a
    parameter rule that a stage admin owns.
 5. Roll back by reverting the merge, and state what a revert can't undo.
-6. Check each stage from chat with the Fabric Core MCP, and run Git and
+6. Check each stage from chat with the Fabric MCP servers, and run Git and
    pipeline operations with the `git-integration-operations-cli` and
    `deployment-pipelines-authoring-cli` Skills.
 7. Tell what Git and a deploy carry from what each stage keeps, set the
@@ -67,7 +67,7 @@ like any other change.
 - The same administrator enables these settings for the people who connect,
   update and branch out from dev
   ([Learn](https://learn.microsoft.com/fabric/admin/git-integration-admin-settings)):
-  - Users can create Fabric items
+  - Users can create Fabric items ([Learn](https://learn.microsoft.com/fabric/cicd/git-integration/git-get-started#fabric-prerequisites))
   - Users can synchronize workspace items with their Git repositories
   - Users can sync workspace items with GitHub repositories
   - Users can export workspace items with applied sensitivity labels to Git repositories
@@ -120,12 +120,13 @@ like any other change.
   with your Fabric administrator first.
 - For Task 9, three ADLS Gen2 storage accounts, one per stage, such as
   `stcontosofindev`, `stcontosofinstg` and `stcontosofinprd`, each with a
-  `reference` container holding FX rate files under `fx-rates/`. Create a
+  `reference` container holding budget files under `budget/`. Create a
   Fabric cloud connection to each in Settings > Manage connections and
   gateways, and note their IDs. Give the SPN the User role on all three:
   binding a shortcut to a connection needs permission on it, and the SPN
   deploys the shortcut to every stage.
-- The Fabric Core MCP server and Skills for Fabric, installed as shown below.
+- The Fabric Core MCP server, the local Fabric MCP server and Skills for
+  Fabric, installed as shown below.
 
 To install the Core MCP server and the Skills, run from a terminal:
 
@@ -136,6 +137,14 @@ copilot plugin install fabric-skills@fabric-collection
 ```
 
 In a Copilot CLI session, `/mcp add` adds the server too.
+
+Task 6 also uses the job and OneLake tools of the local Fabric MCP server,
+which `--mode all` exposes by name. If you didn't add it in challenge 02 or 05,
+add it from a terminal. It needs Node.js 22 or later and `npx` on your `PATH`:
+
+```bash
+copilot mcp add fabric-local -- npx -y @microsoft/fabric-mcp@latest server start --mode all
+```
 
 ## Tasks
 
@@ -156,7 +165,7 @@ commits.
 2. Create a fine-grained personal access token for this repository with read
    and write access to Contents. Fabric uses it to commit and update.
 
-   > **Preview** (checked 2026-11-27): Semantic models in Git integration — [Learn](https://learn.microsoft.com/fabric/cicd/git-integration/intro-to-git-integration#supported-items). GA route: export `sm_gold_revenue` with Get Item Definition, commit it, and publish it and its reports to each stage with fabric-cicd.
+   > **Preview** (checked 2026-12-02): Semantic models in Git integration — [Learn](https://learn.microsoft.com/fabric/cicd/git-integration/intro-to-git-integration#supported-items). GA route: export `sm_gold_revenue` with Get Item Definition and commit it, then publish it and its reports to each stage with fabric-cicd.
 
 3. In `dev-fin-revenue`, open Workspace settings > Git integration, select
    GitHub and add the token. Choose this repository, branch `init/fin-revenue`
@@ -200,7 +209,7 @@ commits.
    XMLA Endpoint workload setting to Read Write
    ([Learn](https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools#enable-xmla-read-write)).
 
-   > **Preview** (checked 2026-11-27): TMDL view on the web — [Learn](https://learn.microsoft.com/power-bi/transform-model/desktop-tmdl-view#tmdl-view-in-power-bi-service-preview). GA route: live edit in Power BI Desktop, as in this step.
+   > **Preview** (checked 2026-12-02): TMDL view on the web — [Learn](https://learn.microsoft.com/power-bi/transform-model/desktop-tmdl-view#tmdl-view-in-power-bi-service-preview). GA route: live edit in Power BI Desktop, as in this step.
 
    Without Windows, make the same change in TMDL view on the web: open the
    model from the workspace and select TMDL View (Preview). It needs semantic
@@ -248,10 +257,10 @@ description: "Promotes the finance revenue medallion from dev to stg to prd."
 gitFolder: fabric/finance-revenue
 admins:
   - principalType: Group
-    identifier: 88888888-8888-8888-8888-888888888888
+    identifier: <object-id-of-grp_fabric_stg_fin_admin>
     groupName: grp_fabric_stg_fin_admin
   - principalType: Group
-    identifier: 77777777-7777-7777-7777-777777777777
+    identifier: <object-id-of-grp_fabric_prd_fin_admin>
     groupName: grp_fabric_prd_fin_admin
 stages:
   - name: dev
@@ -277,7 +286,8 @@ items:
 
 `promote.py` adds both groups as pipeline admins, and each is Admin of its
 stage's workspace through its manifest. `githubEnvironment` names the GitHub
-environment that gates the stage.
+environment that gates the stage. Replace the placeholders with the groups'
+Entra object IDs, as in the stage manifests.
 
 Add `schemas/pipeline.schema.json` (JSON Schema draft 2020-12). It requires the
 fields above, rejects any others and enforces:
@@ -290,11 +300,19 @@ fields above, rejects any others and enforces:
 - an item `type` of `Lakehouse`, `Notebook`, `SemanticModel` or `Report`
 
 The `*` rule in `.github/CODEOWNERS` already sends `pipelines/` to the
-maintainers. If a security team approves production changes, add it too:
+maintainers. To let the `fabric-security` team from challenge 03's Task 7
+approve pipeline changes too, add this line, with the owner you set in
+challenge 00's Task 7 in place of `@your-org/fabric-governance-maintainers`:
 
 ```text
 /pipelines/  @your-org/fabric-governance-maintainers @your-org/fabric-security
 ```
+
+With **Require review from Code Owners** from challenge 00's Task 9, an
+approval from either owner is enough
+([GitHub Docs](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-and-branch-protection)).
+If the security team must approve every pipeline change, name it alone, as
+challenge 03's Task 7 does for `/workspaces/prd-*.yaml`.
 
 ### Task 3 — Validate the pipeline before merge
 
@@ -915,7 +933,7 @@ as challenge 02 says.
    sets in order: `{"valueSetsOrder": ["stg", "prd"]}`. Git doesn't hold the
    active value set.
 3. In the sandbox's `lh_gold_revenue`, create the ADLS Gen2 shortcut
-   `Files/fx_rates` to `/reference/fx-rates` on dev's account, with dev's
+   `Files/budget` to `/reference/budget` on dev's account, with dev's
    connection. Right-click it, select Manage shortcut > Edit target, and
    assign `reference_location` to the location and `reference_connection_id`
    to the connection. Only this pane assigns variables to a shortcut; the
@@ -985,7 +1003,7 @@ as challenge 02 says.
 5. Merge, update dev from Git as in Task 6, and add `promote/stg`. The deploy
    creates the library in stg with the default value set active, so stg's
    shortcut still reads dev's account. Set stg's value set right after this
-   first deploy, before anything reads `fx_rates`. Learn pages disagree on
+   first deploy, before anything reads `budget`. Learn pages disagree on
    whether a deployment plan sets the active value set, so don't count on
    one. Read the active value set back after each first deploy.
 
@@ -1004,7 +1022,7 @@ as challenge 02 says.
    az rest --method get --resource https://api.fabric.microsoft.com --url "https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/variableLibraries/$VL_ID" --query properties.activeValueSetName --output tsv
    ```
 
-   Check stg's `Files/fx_rates`. If it still lists dev's files, remove
+   Check stg's `Files/budget`. If it still lists dev's files, remove
    `promote/stg` and add it again. Then add `promote/prd`, and a member of
    `grp_fabric_prd_fin_admin` sets `prd` right after, the same way. Later
    deploys from `promote.py` don't change the active value set, so each stage
@@ -1026,7 +1044,7 @@ as challenge 02 says.
    value sets but not the active one; read that with the Skill or the GET in
    step 5.
 
-   > **Preview** (checked 2026-11-27): OneLake security data access roles in Git and deployment pipelines — [Learn](https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines). GA route: define the roles in each stage from code, as in challenge 10.
+   > **Preview** (checked 2026-12-02): OneLake security data access roles in Git and deployment pipelines — [Learn](https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines). GA route: define the roles in each stage from code, as in challenge 10.
 
 7. If `lh_gold_revenue` has OneLake security roles, Git and deploys carry
    their definitions in `data-access-roles.json` only after the lakehouse is
@@ -1116,7 +1134,7 @@ each workspace before you turn it on.
 - [ ] The SPN isn't a Fabric administrator or a capacity admin, and the
       pipeline's other admins are security groups.
 - [ ] In stg and prd, `vl_gold_revenue` has that stage's value set active,
-      and `Files/fx_rates` lists that stage's files.
+      and `Files/budget` lists that stage's files.
 - [ ] stg and prd aren't connected to Git, and their roles match their
       manifests' owners and the SPN.
 
@@ -1154,12 +1172,12 @@ each workspace before you turn it on.
 - **fabric-cicd for one stage.** Create an empty `sbx-fin-revenue-cicd` on
   `contosononprodf2`. Publish `fabric/finance-revenue/` to it with
   fabric-cicd v1.4.0, `environment="stg"`, and the `enable_shortcut_publish`
-  feature flag on for `fx_rates`. In `parameter.yml`, add two `find_replace`
+  feature flag on for `budget`. In `parameter.yml`, add two `find_replace`
   entries for `OneLakeSourceUrl`: dev's workspace ID becomes `$workspace.$id`
   and dev's lakehouse ID becomes `$items.Lakehouse.lh_gold_revenue.$id`.
   Compare with stg, then delete the sandbox.
 
-> **Preview** (checked 2026-11-27): Deployment plans — [Learn](https://learn.microsoft.com/fabric/cicd/deployment-plan/deployment-plan-overview). GA route: deploy with `promote.py`, then set each stage's value set as in Task 9.
+> **Preview** (checked 2026-12-02): Deployment plans — [Learn](https://learn.microsoft.com/fabric/cicd/deployment-plan/deployment-plan-overview). GA route: deploy with `promote.py`, then set each stage's value set as in Task 9.
 
 - **Deployment plan.** Create a plan that deploys `vl_gold_revenue` before
   `lh_gold_revenue`, names `stg` as the library's active value set, and runs
@@ -1172,7 +1190,7 @@ each workspace before you turn it on.
   Make the notebook fail once, and record what the failed run left in stg:
   nothing rolls back.
 
-> **Preview** (checked 2026-11-27): Protection policies — [Learn](https://learn.microsoft.com/fabric/governance/protection-policies-create#create-a-protection-policy-for-fabric). GA route: none; stretch task.
+> **Preview** (checked 2026-12-02): Protection policies — [Learn](https://learn.microsoft.com/fabric/governance/protection-policies-create#create-a-protection-policy-for-fabric). GA route: none; stretch task.
 
 - **Protection policies.** In each protection policy that covers items in
   `dev-fin-revenue`, `stg-fin-revenue` or `prd-fin-revenue`, turn on Allow
@@ -1189,6 +1207,8 @@ each workspace before you turn it on.
   The scripts and Skills call REST for those, and the scripts would call REST
   anyway, because they run unattended as the SPN.
 - `list_items`, `get_item` and `list_workspace_roles` check a stage from chat.
+- In `fabric-local`, `jobs_list-item-job-instances` shows a notebook's runs in
+  a stage, and `onelake_list-tables` shows what they wrote.
 - `get_item_definition` exports an item's definition, the first step of the GA
   route for `sm_gold_revenue`. Don't call `update_item_definition` on stg or
   prd: only the pipeline changes them.
@@ -1196,10 +1216,9 @@ each workspace before you turn it on.
   sets, but not the active value set, which is workspace state. Read that
   with `/variable-library-cli` or Get Variable Library.
 - The remote Core MCP server has no operation tools. To check a long-running
-  operation from chat, add the local Fabric MCP server with `/mcp add`, running
-  `npx -y @microsoft/fabric-mcp@latest server start --mode all`. It has
-  `core_get-operation-state` and `core_get-operation-result`, and needs
-  Node.js 22 or later, with `npx` on your `PATH`.
+  operation from chat, use the local server, `fabric-local`, from the
+  prerequisites. It has `core_get-operation-state` and
+  `core_get-operation-result`.
 
 ## Skills tips
 
@@ -1233,8 +1252,13 @@ each workspace before you turn it on.
 - [`.github/CODEOWNERS`](../../.github/CODEOWNERS): Task 2.
 - New in this challenge: `pipelines/finance-revenue.yaml`,
   `schemas/pipeline.schema.json`, `scripts/promote.py`,
-  `.github/workflows/promote.yml` and `fabric/finance-revenue/`, which holds
-  `vl_gold_revenue.VariableLibrary/` after Task 9.
+  `.github/workflows/promote.yml`, `items/dev-fin-revenue/vl_gold_revenue.yaml`
+  and `fabric/finance-revenue/`. That folder holds a `<display name>.<type>`
+  folder for each dev item, including `vl_gold_revenue.VariableLibrary/` after
+  Task 9.
+- Changed in Task 1: `scripts/provision_items.py`. Changed in Task 9:
+  `schemas/item.schema.json`, `rules/items.yaml` and
+  `items/dev-fin-revenue/lh_gold_revenue.yaml`.
 
 ## References
 
@@ -1259,10 +1283,19 @@ each workspace before you turn it on.
 - [Protection policies](https://learn.microsoft.com/fabric/governance/protection-policies-overview)
 - [Create protection policies](https://learn.microsoft.com/fabric/governance/protection-policies-create)
 - [Lakehouse Git integration and deployment pipelines](https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines)
+- [Notebook source control and deployment](https://learn.microsoft.com/fabric/data-engineering/notebook-source-control-deployment)
+- [Lakehouse schemas](https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas)
+- [Materialized lake views](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/overview-materialized-lake-view)
+- [Schedule a materialized lake view refresh](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/schedule-lineage-run)
+- [Job scheduler](https://learn.microsoft.com/fabric/fundamentals/job-scheduler)
+- [Take ownership of Fabric items](https://learn.microsoft.com/fabric/fundamentals/item-ownership-take-over)
+- [Troubleshoot OneLake security for SQL analytics endpoints](https://learn.microsoft.com/fabric/onelake/security/troubleshoot-onelake-security-for-sql-analytics-endpoints)
+- [Dependency binding in cross-workspace deployment](https://learn.microsoft.com/fabric/cicd/cross-workspace-dependency-binding)
 - [Variable libraries](https://learn.microsoft.com/fabric/cicd/variable-library/variable-library-overview)
 - [Variable library CI/CD](https://learn.microsoft.com/fabric/cicd/variable-library/variable-library-cicd)
 - [Variable library permissions](https://learn.microsoft.com/fabric/cicd/variable-library/variable-library-permissions)
 - [Variable types](https://learn.microsoft.com/fabric/cicd/variable-library/variable-types)
+- [Item reference variable type](https://learn.microsoft.com/fabric/cicd/variable-library/item-reference-variable-type)
 - [Assign variables to shortcuts](https://learn.microsoft.com/fabric/onelake/assign-variables-to-shortcuts)
 - [OneLake shortcuts](https://learn.microsoft.com/fabric/onelake/onelake-shortcuts)
 - [Assign a workspace to a deployment pipeline](https://learn.microsoft.com/fabric/cicd/deployment-pipelines/assign-pipeline)
