@@ -9,7 +9,7 @@
 ## Why this challenge exists
 
 Copying items between workspaces by hand leaves no review, no audit trail and
-no way back. This challenge gives the finance revenue gold layer one route to
+no way back. This challenge gives the finance revenue medallion one route to
 production. Only `dev-fin-revenue` connects to Git, and it changes only through
 PRs to `main`. Feature work happens in a branched workspace,
 `sbx-fin-revenue-feature`, which is never promoted. `stg-fin-revenue` and
@@ -244,7 +244,7 @@ administer the pipeline and the items a promotion deploys:
 
 ```yaml
 name: finance-revenue
-description: "Promotes the finance revenue gold layer from dev to stg to prd."
+description: "Promotes the finance revenue medallion from dev to stg to prd."
 gitFolder: fabric/finance-revenue
 admins:
   - principalType: Group
@@ -266,7 +266,9 @@ stages:
     githubEnvironment: production
 items:
   - type: Lakehouse
-    pattern: "^lh_gold_revenue$"
+    pattern: "^lh_(bronze|silver|gold)_revenue$"
+  - type: Notebook
+    pattern: "^nb_(bronze_ingest|silver_clean|gold_mlv)_revenue$"
   - type: SemanticModel
     pattern: "^sm_gold_revenue$"
   - type: Report
@@ -285,7 +287,7 @@ fields above, rejects any others and enforces:
 - admins with `principalType: Group` and a GUID `identifier`
 - a `promotionLabel` that matches `^promote/(stg|prd)$` and a
   `githubEnvironment` of `staging` or `production`
-- an item `type` of `Lakehouse`, `SemanticModel` or `Report`
+- an item `type` of `Lakehouse`, `Notebook`, `SemanticModel` or `Report`
 
 The `*` rule in `.github/CODEOWNERS` already sends `pipelines/` to the
 maintainers. If a security team approves production changes, add it too:
@@ -620,7 +622,7 @@ Pipeline Operations, which Task 8 step 3 lists.
    If the update fails with `WorkspaceHeadMismatch`, dev changed after the
    status call. Ask the Skill to read the status again and retry.
 
-   > **Preview** (checked 2026-11-27): Semantic models in deployment pipelines — [Learn](https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines#supported-items). GA route: promote the lakehouse with the pipeline, and publish `sm_gold_revenue` and its reports to each stage from Git with fabric-cicd.
+   > **Preview** (checked 2026-12-02): Semantic models in deployment pipelines — [Learn](https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines#supported-items). GA route: promote the lakehouses and notebooks with the pipeline, and publish `sm_gold_revenue` and its reports to each stage from Git with fabric-cicd.
 
 3. Add the stg label to the merged PR:
 
@@ -629,8 +631,10 @@ Pipeline Operations, which Task 8 step 3 lists.
    gh pr edit "$PR" --add-label promote/stg
    ```
 
-   The first deploy creates the three items in stg. Until a rule is set, the
-   new model still points at dev's lakehouse.
+   The first deploy creates the three lakehouses with their SQL analytics
+   endpoints, the three notebooks, `sm_gold_revenue` and `rpt_gold_revenue` in
+   stg. The lakehouses start empty. Until a rule is set, the new model still
+   points at dev's lakehouse.
 
    This run also assigns the workspaces to their stages. The first deploy
    after a workspace is assigned can fail with
@@ -647,17 +651,79 @@ Pipeline Operations, which Task 8 step 3 lists.
    https://onelake.dfs.fabric.microsoft.com/<stg-workspace-id>/<stg-lakehouse-id>
    ```
 
-5. Remove `promote/stg` and add it again, so the rule applies. Load data into
-   stg's `lh_gold_revenue`, refresh the model, and check in lineage view that
-   it reads stg's lakehouse.
+5. Remove `promote/stg` and add it again, so the rule applies. The first deploy
+   copied dev's labels to the new items: the bronze and silver lakehouses and
+   the three notebooks arrive as General, below stg's Confidential floor. Other
+   items can arrive below it too. Before any data lands, a member of
+   `grp_fabric_stg_fin_admin` checks every item's label against the floor in
+   stg's manifest, and any lower label is raised to Confidential with route 2
+   or 3 from Task 5 of
+   [challenge 03](../03-domains-capacities-sensitivity/challenge.md). A later
+   deploy copies a label only when the source's label has protection and the
+   target's doesn't
+   ([Learn](https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process#item-properties-copied-during-deployment)).
+   So the raised label stays, unless dev's label has protection and the raised
+   one doesn't.
+
+   A deploy copies definitions, not data, so the same member then fills stg by
+   running its notebooks in order with the local server, as in Tasks 3 and 4 of
+   [challenge 05](../05-medallion-bootstrap/challenge.md). In a Copilot CLI
+   session:
+
+   ```text
+   Run nb_bronze_ingest_revenue in stg-fin-revenue with jobs_run-on-demand-item-job and job type RunNotebook, then check it with jobs_get-item-job-instance until it finishes.
+   ```
+
+   When it succeeds, run `nb_silver_clean_revenue` the same way, then
+   `nb_gold_mlv_revenue`, which creates gold's materialized lake views and
+   fills them. Each call starts a new run, so check
+   `jobs_list-item-job-instances` before you submit one again. Then check the
+   tables:
+
+   ```text
+   Use onelake_list-tables to list the tables in lh_gold_revenue in stg-fin-revenue.
+   ```
+
+   The first deploy also copied the schedules: the bronze and silver notebooks'
+   runs and gold's view refresh on `lh_gold_revenue`. A schedule's owner is the
+   identity that created or last modified it, and taking over an item doesn't
+   transfer its schedules' ownership or update their authentication context
+   ([Learn](https://learn.microsoft.com/fabric/fundamentals/job-scheduler#schedule-ownership-and-item-takeover)).
+   So the same member updates each schedule and checks that it's on, then sets
+   failure notifications on the two notebooks and `lh_gold_revenue` to
+   `grp_fabric_stg_fin_admin`, as in Task 4 of
+   [challenge 05](../05-medallion-bootstrap/challenge.md). For a real ingest,
+   the owner of bronze's schedule also needs permission to read its Key Vault
+   secret, as Task 3 of [challenge 05](../05-medallion-bootstrap/challenge.md)
+   says.
+
+   To check who owns gold's schedule, list the `RefreshMaterializedLakeViews`
+   schedules of `lh_gold_revenue` with `jobs_list-item-schedules`. The tool
+   needs a job type, and Learn names none for notebook schedules, so record who
+   updated each notebook schedule.
+
+   Then refresh the model and check in lineage view that it reads stg's
+   lakehouse.
 6. Add `promote/prd`. The run waits for a production reviewer, then deploys
    from stg to prd if stg's newest deploy is this PR's. If another PR reached
    stg since, promote that PR instead: its content includes this one. A member
    of `grp_fabric_prd_fin_admin` takes over the model in prd, sets the same
    rule with prd's IDs, then removes `promote/prd` and adds it again.
 
+   That member then does the rest of step 5 in prd, from the labels to the
+   lineage check, with `grp_fabric_prd_fin_admin` for failure notifications.
+
 The first stage can't have rules, and a deploy copies item definitions, not
 data.
+
+A deployed lakehouse starts empty, and later deploys never overwrite its tables
+or files
+([Learn](https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines)).
+The notebooks need no rule: they have no default lakehouse and name each table
+as `lakehouse.schema.table`, and Spark resolves the missing workspace part with
+its defaults
+([Lakehouse schemas](https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas)).
+Step 5's `onelake_list-tables` check confirms it.
 
 ### Task 7 — Roll back
 
@@ -726,9 +792,10 @@ List what the revert can't undo in the revert PR:
    List the role assignments on prd-fin-revenue.
    ```
 
-   stg and prd hold the three items and the lakehouse's SQL analytics
-   endpoint, and nothing else. prd's roles are its manifest's owners and the
-   SPN.
+   stg and prd hold the three lakehouses with their SQL analytics endpoints,
+   the three notebooks, `sm_gold_revenue` and `rpt_gold_revenue`, and nothing
+   else until Task 9 adds `vl_gold_revenue`. prd's roles are its manifest's
+   owners and the SPN.
 2. Check the pipeline with the Skill. In a Copilot CLI session:
 
    ```text
@@ -750,8 +817,8 @@ settings stay with each stage:
 
 | What | Git | Deploy | Set it up in each stage |
 |---|---|---|---|
-| Item definitions: lakehouse metadata, model and report definitions, a variable library's variables and value sets | Yes | Yes, overwriting the paired item in the target | Nothing: change them through PRs |
-| Data in tables and files | No, and never overwritten | No, and never overwritten | Load it, as in Task 6 |
+| Item definitions: lakehouse metadata, notebook code, model and report definitions, a variable library's variables and value sets | Yes | Yes, overwriting the paired item in the target | Nothing: change them through PRs |
+| Data in tables and files | No, and never overwritten | No, and never overwritten | Run the stage's notebooks, as in Task 6 step 5 |
 | Lakehouse shortcuts | Yes, in `shortcuts.metadata.json` | Yes, replacing every shortcut in the target lakehouse. Targets in the same workspace are remapped but must exist there; external targets stay the same unless variables set them | Variables in `vl_gold_revenue` (steps 2 to 5) |
 | Active value set | No: it's workspace state | No: a new library starts on the default value set | A stage admin sets it once (step 5) |
 | Workspace roles and settings, and item permissions | No | No: the target keeps its own | Roles from the manifests and `provision.py` in [challenge 01](../01-workspace-as-code/challenge.md); a stage admin for the rest |
@@ -834,7 +901,9 @@ members either: a stage admin assigns them in each stage.
    ```yaml
    items:
      - type: Lakehouse
-       pattern: "^lh_gold_revenue$"
+       pattern: "^lh_(bronze|silver|gold)_revenue$"
+     - type: Notebook
+       pattern: "^nb_(bronze_ingest|silver_clean|gold_mlv)_revenue$"
      - type: VariableLibrary
        pattern: "^vl_gold_revenue$"
      - type: SemanticModel
@@ -958,6 +1027,10 @@ each workspace before you turn it on.
 - [ ] `promote/prd` waits for a production reviewer, and stops without
       deploying when stg has had a newer deploy than the PR's.
 - [ ] In each stage, `sm_gold_revenue` reads that stage's `lh_gold_revenue`.
+- [ ] stg's and prd's lakehouses hold tables from that stage's own notebook
+      runs, and a member of the stage's Admin group owns each schedule.
+- [ ] Every item the pipeline deploys to stg and prd carries Confidential or a
+      higher label.
 - [ ] After a revert PR is promoted, stg and prd hold the earlier definitions,
       and the revert PR lists what didn't roll back.
 - [ ] The SPN isn't a Fabric administrator or a capacity admin, and the
