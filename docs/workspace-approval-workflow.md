@@ -170,9 +170,9 @@ DRY_RUN=true .venv/bin/python scripts/provision.py
 
 ## 5. Validation
 
-`validate` runs on each pull request that changes `workspaces/`, `rules/`, `schemas/`, `scripts/` or its own workflow file. It runs `python scripts/validate.py --changed-only`, which checks the manifests the pull request adds or changes. If the pull request changes `rules/`, `schemas/` or `scripts/`, or the comparison with the base branch fails, it checks every manifest.
+`validate` runs on each pull request that changes `workspaces/`, `rules/`, `schemas/`, `scripts/` or its own workflow file. It runs `python scripts/validate.py --changed-only`, which checks the manifests the pull request adds or changes. If the pull request changes `rules/`, `schemas/` or `scripts/`, or the comparison with the base branch fails, it checks every manifest. After challenge 03, a change to `domains/` or `capacities/` starts `validate` too, a change to `domains/` makes it check every manifest, and when `LIVE_CHECKS` is `true` the job also runs `python scripts/apply_domains.py --dry-run`. After challenge 08, a change to `pipelines/` or `fabric/` starts it too.
 
-A pull request that adds or changes no manifest and changes nothing in those folders, such as one that only deletes a manifest or edits the workflow, gets "No workspace manifests changed in this PR" ([Troubleshooting](troubleshooting.md#validate-reports-no-workspace-manifests-changed-in-this-pr)).
+A pull request that adds or changes no manifest and changes nothing in those folders, such as one that only deletes a manifest or edits the workflow, gets "No workspace manifests changed in this PR" ([Troubleshooting](troubleshooting.md#validate-reports-no-workspace-manifests-changed-in-this-pr)). After challenge 03, the report lists the domain and capacity files on every run, so that message no longer appears.
 
 With `LIVE_CHECKS` set to `true`, a failed sign-in doesn't fail the job: the live rules report "live check skipped" warnings instead ([Troubleshooting](troubleshooting.md#live-check-skipped)). A 401 or 403 from a live check stops validation with exit code 2, and the report says no manifest has a result.
 
@@ -218,7 +218,7 @@ The check then fails:
 
 ## 6. Provisioning
 
-`provision` runs when a push to `main` changes `workspaces/`, `rules/`, `scripts/` or its own workflow file, and when someone runs it from the **Actions** tab. A change to `schemas/` alone doesn't start it. `provision.py` doesn't read `schemas/`, so a schema change alone has nothing to apply. Every run waits for approval of the `production` environment, then signs in and runs `provision.py`, which applies every manifest in `workspaces/`, not only the changed ones.
+`provision` runs when a push to `main` changes `workspaces/`, `rules/`, `scripts/` or its own workflow file, and when someone runs it from the **Actions** tab. A change to `schemas/` alone doesn't start it. `provision.py` doesn't read `schemas/`, so a schema change alone has nothing to apply. Every run waits for approval of the `production` environment, then signs in and runs `provision.py`, which applies every manifest in `workspaces/`, not only the changed ones. After challenge 03, a push that changes `domains/` or `capacities/` starts `provision` too, and each run applies the domain manifests with `python scripts/apply_domains.py` before it runs `provision.py`.
 
 For each manifest, `provision.py`:
 

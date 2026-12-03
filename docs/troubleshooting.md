@@ -132,7 +132,7 @@ If the manifest changes an owner's role, the script tries to add that owner agai
 
 ### A tag isn't applied
 
-`warn: tag '…' isn't a tenant tag or a tag of this workspace's domain; skipping it` means no tag with that name is in scope. `provision.py` looks for a tenant tag first, then a tag of the workspace's domain. It doesn't assign domains, so a domain tag applies only once the workspace is in that domain. After challenge 03 puts each workspace in its subdomain, the lookup still skips the parent domain's tags, although Fabric offers them in the subdomain's workspaces ([Define tags](https://learn.microsoft.com/fabric/governance/tags-define)). Use tenant tags, or extend the lookup to the parent domain.
+`warn: tag '…' isn't a tenant tag or a tag of this workspace's domain; skipping it` means no tag with that name is in scope. `provision.py` looks for a tenant tag first, then a tag of the workspace's domain. It doesn't assign domains, so a domain tag applies only once the workspace is in that domain. For a workspace in a subdomain, it also skips the parent domain's tags, although Fabric offers them in the subdomain's workspaces ([Define tags](https://learn.microsoft.com/fabric/governance/tags-define)). After challenge 03's Task 4, `resolve_tag_ids()` also accepts the parent domain's tags: it reads the subdomain's `parentDomainId` with the admin [Get Domain](https://learn.microsoft.com/rest/api/fabric/admin/domains/get-domain) API. The warning then says the tag "isn't a tenant tag or a tag of this workspace's domain or its parent domain".
 
 A Fabric administrator creates tenant tags, and a Fabric or domain administrator creates domain tags ([Define tags](https://learn.microsoft.com/fabric/governance/tags-define)). A workspace takes up to 10 tags ([Apply tags](https://learn.microsoft.com/fabric/governance/tags-apply)). With `LIVE_CHECKS=true`, `validate.py` warns about unknown tags before the merge. `provision.py` never removes tags, and `drift.py` reports missing and extra tags.
 
@@ -148,11 +148,11 @@ All three workflows run on a self-hosted runner with the label `fabric-gov`. Che
 
 ### `validate` doesn't run, or its required check stays pending
 
-`validate` runs only when a pull request changes `workspaces/`, `rules/`, `schemas/`, `scripts/` or `.github/workflows/validate.yml`. GitHub keeps a skipped required check pending ([Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)), so a pull request that changes only other files needs someone allowed to bypass the rule to merge it. See [Configure the repository](setup.md#configure-the-repository).
+`validate` runs only when a pull request changes `workspaces/`, `rules/`, `schemas/`, `scripts/` or `.github/workflows/validate.yml`. After challenge 03, a change to `domains/` or `capacities/` starts it too, and with `LIVE_CHECKS=true` it also runs `apply_domains.py --dry-run`. After challenge 08, a change to `pipelines/` or `fabric/` starts it too. GitHub keeps a skipped required check pending ([Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)), so a pull request that changes only other files needs someone allowed to bypass the rule to merge it. See [Configure the repository](setup.md#configure-the-repository).
 
 ### `validate` reports "No workspace manifests changed in this PR"
 
-The workflow checks the manifests a pull request adds or changes. If the pull request changes `rules/`, `schemas/` or `scripts/` (`FULL_RUN_PREFIXES` in `scripts/validate.py`), or `git diff` against the base branch fails, it checks every manifest. You get this message when the pull request adds or changes no manifest and changes nothing in those folders, for example when it only deletes a manifest or edits the workflow. To check every manifest anyway, run this with the virtual environment from [`ModuleNotFoundError`](#modulenotfounderror):
+The workflow checks the manifests a pull request adds or changes. If the pull request changes `rules/`, `schemas/` or `scripts/` (`FULL_RUN_PREFIXES` in `scripts/validate.py`), or `git diff` against the base branch fails, it checks every manifest. You get this message when the pull request adds or changes no manifest and changes nothing in those folders, for example when it only deletes a manifest or edits the workflow. After challenge 03, `FULL_RUN_PREFIXES` includes `domains/`, and the report lists the domain and capacity files on every run, so this message no longer appears. To check every manifest anyway, run this with the virtual environment from [`ModuleNotFoundError`](#modulenotfounderror):
 
 ```bash
 .venv/bin/python scripts/validate.py
@@ -160,7 +160,7 @@ The workflow checks the manifests a pull request adds or changes. If the pull re
 
 ### `provision` or `drift` never runs
 
-Under **Actions**, select the workflow, and if it's disabled, choose **Enable workflow**. `provision` runs when a push to `main` changes `workspaces/`, `rules/`, `scripts/` or its workflow file, or when you run it from **Actions**. Scheduled runs use the workflow file on the default branch, and in a public repository GitHub disables them after 60 days without repository activity ([Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)).
+Under **Actions**, select the workflow, and if it's disabled, choose **Enable workflow**. `provision` runs when a push to `main` changes `workspaces/`, `rules/`, `scripts/` or its workflow file, or when you run it from **Actions**. After challenge 03, a push that changes `domains/` or `capacities/` starts it too, and it runs `apply_domains.py` before `provision.py`. Scheduled runs use the workflow file on the default branch, and in a public repository GitHub disables them after 60 days without repository activity ([Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)).
 
 ### A new drift issue every day
 
