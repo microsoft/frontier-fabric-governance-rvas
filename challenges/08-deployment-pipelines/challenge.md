@@ -43,7 +43,9 @@ like any other change.
 ## Prerequisites
 
 - Challenges [00](../00-setup/challenge.md),
-  [01](../01-workspace-as-code/challenge.md) and
+  [01](../01-workspace-as-code/challenge.md),
+  [02](../02-items-as-code/challenge.md),
+  [03](../03-domains-capacities-sensitivity/challenge.md) and
   [05](../05-medallion-bootstrap/challenge.md) complete. The SPN's group,
   `sg-fabric-workspace-provisioner`, is enabled in the four tenant settings
   from challenge 00:
@@ -96,39 +98,22 @@ like any other change.
 - Challenge 00's GitHub Enterprise Cloud organization supports branch limits
   and required reviewers on environments in private repositories
   ([Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags)).
-- A manifest for each stage from challenge 01.
-  `workspaces/prd-fin-revenue.yaml`:
-
-  ```yaml
-  name: prd-fin-revenue
-  environment: prd
-  team: fin
-  domain: dom-fin-corp
-  subDomain: sdm-fin-rev
-  description: "Production gold layer for finance revenue reporting, promoted from stg."
-  capacity: contosoprodf4
-  region: northeurope
-  sensitivityLabel: Confidential
-  costCenter: CC-2042
-  owners:
-    - principalType: Group
-      identifier: 77777777-7777-7777-7777-777777777777
-      role: Admin
-      groupName: grp_fabric_prd_fin_admin
-    - principalType: Group
-      identifier: 99999999-9999-9999-9999-999999999999
-      role: Member
-      groupName: grp_fabric_prd_fin_member
-  ```
-
-  `dev-fin-revenue.yaml` and `stg-fin-revenue.yaml` have the same fields, with
-  `environment: dev` or `stg`, `capacity: contosononprodf2`, and their own
-  description and owner groups. stg's Admin owner is
-  `grp_fabric_stg_fin_admin` (`88888888-8888-8888-8888-888888888888`).
-- `dev-fin-revenue` holds the gold layer: `lh_gold_revenue`, `sm_gold_revenue`
-  and `rpt_gold_revenue`. `sm_gold_revenue` is a Direct Lake on OneLake model
-  over the lakehouse, and `rpt_gold_revenue` is a report on the model. Create
-  any of them that challenge 05 didn't.
+- A manifest in `workspaces/` for each stage, in challenge 01's format:
+  `dev-fin-revenue.yaml` from [challenge 02](../02-items-as-code/challenge.md),
+  `stg-fin-revenue.yaml` from
+  [challenge 05](../05-medallion-bootstrap/challenge.md) and
+  `prd-fin-revenue.yaml` from Task 3 of
+  [challenge 03](../03-domains-capacities-sensitivity/challenge.md). If prd's
+  isn't merged yet, merge Task 3's manifest with `capacity: contosoprodf4`, as
+  challenge 03's Task 9 says.
+- `dev-fin-revenue` holds the medallion from challenges 02 and 05:
+  `lh_bronze_revenue`, `lh_silver_revenue`, `lh_gold_revenue`,
+  `nb_bronze_ingest_revenue`, `nb_silver_clean_revenue`, `nb_gold_mlv_revenue`,
+  `sm_gold_revenue` and `rpt_gold_revenue`. `sm_gold_revenue` is a Direct Lake
+  on OneLake model over `lh_gold_revenue`, and `rpt_gold_revenue` is a report
+  on the model. If you skipped challenge 05's **Add a report** stretch goal, do
+  it now, so the report has a manifest. The warehouse, `wh_gold_revenue`, stays
+  outside the medallion, and the pipeline doesn't deploy it.
 - If the tenant setting Block republish and disable package refresh is on,
   only a model's owner can update it. That can block the SPN's deploys after a
   stage admin takes over `sm_gold_revenue` in Task 6, so check the setting
@@ -178,7 +163,7 @@ commits.
    and Git folder `fabric/finance-revenue`, then select Connect and sync. The
    folder is empty, so the initial sync copies dev's items into it. Each item
    gets a `<display name>.<type>` folder with a `.platform` file that records
-   its type and display name.
+   its type, display name and description.
 4. Let each stage point the model at its own lakehouse. Deployment pipelines
    have no data source rules for Direct Lake on OneLake models, so use a
    parameter
@@ -231,6 +216,21 @@ commits.
    Then a workspace Admin uses Switch branch in dev's Source control pane to
    move dev to `main`. From now on, dev changes only when someone updates it
    from `main`.
+
+   Git now owns dev's items: their definitions and their `.platform` files,
+   which hold each item's display name and description
+   ([Learn](https://learn.microsoft.com/fabric/cicd/git-integration/source-code-format#platform-file)).
+
+   Change `scripts/provision_items.py` from challenge 02 so that, in any
+   workspace that a file in `pipelines/` names as its `dev` stage (Task 2 adds
+   the first), it only sets tags on items that already exist: it doesn't create
+   items or update their descriptions or definitions there, and it skips its
+   shortcut pass. Elsewhere it still creates items and sets their descriptions.
+
+   Add or change a dev item, or its description, in its folder under
+   `fabric/finance-revenue/` and in its files under `items/dev-fin-revenue/`,
+   with the same description in both. Until both are on `main` and dev is
+   updated from it, `drift.py` from challenge 02 reports the difference.
 6. For feature work, a developer selects Branch out in dev's Source control
    pane and creates a new workspace, `sbx-fin-revenue-feature`, on a new
    branch, `feature/fin-revenue-margin`. They commit there and open a PR to
@@ -624,6 +624,14 @@ Pipeline Operations, which Task 8 step 3 lists.
 
    > **Preview** (checked 2026-12-02): Semantic models in deployment pipelines — [Learn](https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines#supported-items). GA route: promote the lakehouses and notebooks with the pipeline, and publish `sm_gold_revenue` and its reports to each stage from Git with fabric-cicd.
 
+   PBIR is the default report format, and Git integration exports reports as
+   PBIR, but the deployment limitations list PBIR reports as unsupported
+   ([PBIR format](https://learn.microsoft.com/power-bi/developer/projects/projects-report),
+   [Deployment limitations](https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process#general-considerations-and-limitations)).
+   If the deploy fails on `rpt_gold_revenue`, take the GA route above and
+   remove the `SemanticModel` and `Report` entries from the pipeline file, so
+   only fabric-cicd deploys them.
+
 3. Add the stg label to the merged PR:
 
    ```bash
@@ -767,7 +775,9 @@ List what the revert can't undo in the revert PR:
   Before you promote the revert, copy out any data you need from the old
   copies, then delete them in stg and prd. Set the item's sensitivity label
   again in dev, because a deploy copies the label to a new item. After the
-  deploys, reload the item's data. If the item is `sm_gold_revenue`, each
+  deploys, redo Task 6 step 5 for the item in each stage: raise its label to
+  the stage's floor, run the stage's notebooks and update the schedules. If
+  the item is `sm_gold_revenue`, each
   stage admin takes it over again and re-creates its deployment rule,
   because deleting an item deletes its rules
   ([Learn](https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules#considerations-and-limitations)).
@@ -823,12 +833,27 @@ settings stay with each stage:
 | Active value set | No: it's workspace state | No: a new library starts on the default value set | A stage admin sets it once (step 5) |
 | Workspace roles and settings, and item permissions | No | No: the target keeps its own | Roles from the manifests and `provision.py` in [challenge 01](../01-workspace-as-code/challenge.md); a stage admin for the rest |
 | OneLake security roles | Preview: definitions in `data-access-roles.json`, without members | Same as Git | Step 7 |
-| Sensitivity labels | No: Git doesn't store them | Only to a new item or an empty stage, or when the source's label has protection and the target's doesn't | A stage admin checks the label after each deploy |
+| Sensitivity labels | No: Git doesn't store them | Only to a new item or an empty stage, or when the source's label has protection and the target's doesn't | After each deploy, a stage admin checks each label against the stage's floor, and any lower label is raised, as in Task 6 step 5 |
 | Model refresh schedule, data source credentials, query caching and endorsement | No | No | A stage admin; certification needs an approved certifier |
 | The model's lakehouse | dev's `OneLakeSourceUrl` | Replaced by a parameter rule | The rule from Task 6 |
+| Schedules: the bronze and silver notebooks' runs and gold's view refresh | Yes, in a `.schedules` file in the item's definition | Yes, with the item | A stage admin updates each schedule to own it and sets failure notifications (Task 6 step 5) |
 
 If the model has row-level security roles, a deploy doesn't copy their
 members either: a stage admin assigns them in each stage.
+
+The `Tables/dbo/fx_rates` shortcut that
+[challenge 02](../02-items-as-code/challenge.md) adds to `lh_silver_revenue`
+targets `lh_fin_ref` in `dev-fin-core`. A deploy never auto-binds a reference
+to an item in another workspace
+([Learn](https://learn.microsoft.com/fabric/cicd/cross-workspace-dependency-binding#dependency-binding-compatibility)),
+so stg's and prd's copies still read `dev-fin-core`'s reference data, and their
+readers need read access to `lh_fin_ref`. The medallion's notebooks don't read
+it. In production, give each stage its own reference lakehouse and point the
+shortcut at it with an item reference variable that each stage's value set
+overrides
+([Item reference variable type](https://learn.microsoft.com/fabric/cicd/variable-library/item-reference-variable-type#supported-items)),
+or update its target after each deploy, in the portal or with the OneLake APIs,
+as challenge 02 says.
 
 1. Branch out from dev again, as in Task 1, to a new workspace,
    `sbx-fin-revenue-feature`, on a new branch, `feature/fin-revenue-config`.
@@ -913,6 +938,47 @@ members either: a stage admin assigns them in each stage.
    ```
 
    Add `VariableLibrary` to the item types in `schemas/pipeline.schema.json`.
+
+   In the same branch, describe the library in
+   `items/dev-fin-revenue/vl_gold_revenue.yaml`:
+
+   ```yaml
+   workspace: dev-fin-revenue
+   type: VariableLibrary
+   name: vl_gold_revenue
+   description: "Per-stage ADLS Gen2 location and connection for the budget shortcut in lh_gold_revenue."
+   owner: grp_fabric_dev_fin_admin
+   sensitivityLabel: Confidential
+   tags: []
+   ```
+
+   Set the same description in `metadata.description` of
+   `fabric/finance-revenue/vl_gold_revenue.VariableLibrary/.platform`, as
+   Task 1 says. Add `VariableLibrary` to `type` in `schemas/item.schema.json`,
+   with no type block, and add `VariableLibrary: '^vl_[a-z0-9_]{3,40}$'` to
+   `namePatterns` in `rules/items.yaml`.
+
+   Committing the lakehouse also wrote `Files/budget` to its
+   `shortcuts.metadata.json`, so Git owns the shortcut. As challenge 02 says,
+   change a shortcut in the manifest and in that file in the same PR, so the
+   shortcut rules still review it. Add it under `lakehouse` in
+   `items/dev-fin-revenue/lh_gold_revenue.yaml`:
+
+   ```yaml
+   lakehouse:
+     schemaEnabled: true
+     shortcuts:
+       - path: Files/budget
+         target: https://stcontosofindev.dfs.core.windows.net/reference/budget
+         mode: delegated
+         justification: "Finance analysts read the budget files through the connection's identity, because shortcuts to ADLS are always delegated."
+   ```
+
+   The entry records dev's target, and each stage's value set points that
+   stage's shortcut at its own account. If you've done challenge 10, also add
+   the shortcut to `onelake-security/delegated-shortcuts.yaml` for the security
+   team to approve, or challenge 10's `shortcut-delegated-approved` rule fails.
+
    Push and open a PR to `main`. `pipeline-item-pattern` passes because the
    PR also adds `vl_gold_revenue.VariableLibrary/`. Delete the sandbox once
    the PR merges.
@@ -943,6 +1009,12 @@ members either: a stage admin assigns them in each stage.
    `grp_fabric_prd_fin_admin` sets `prd` right after, the same way. Later
    deploys from `promote.py` don't change the active value set, so each stage
    keeps its own.
+
+   Git doesn't carry labels, so label dev's library Confidential by hand, as in
+   Task 5 of [challenge 03](../03-domains-capacities-sensitivity/challenge.md),
+   to match its manifest. The libraries in stg and prd arrive with dev's label,
+   or with none, so a stage admin checks each against the floor, as in Task 6
+   step 5.
 6. Check both stages with the Core MCP. In a Copilot CLI session:
 
    ```text
@@ -967,6 +1039,14 @@ members either: a stage admin assigns them in each stage.
    match exactly. Keep role names identical across stages, or define the roles
    from code, as in
    [challenge 10](../10-onelake-security-as-code/challenge.md).
+
+   If the SPN owns a stage's lakehouse, OneLake security doesn't sync to its
+   SQL analytics endpoint
+   ([Learn](https://learn.microsoft.com/fabric/onelake/security/troubleshoot-onelake-security-for-sql-analytics-endpoints)).
+   Before you test the roles there, a member of that stage's Admin group takes
+   the lakehouse over, as challenge 10 does: in the lakehouse's settings, on
+   the **About** tab, select **Take over**. Taking over an item doesn't change
+   who owns its schedules, so check them, as in Task 6 step 5.
 
 ### Task 10 — Choose one deploy route per stage
 
