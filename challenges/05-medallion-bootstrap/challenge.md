@@ -109,8 +109,8 @@ schedule:
 
 - `stages` maps each environment to its workspace. The items live in the
   first stage, `dev-fin-revenue`, and
-  [challenge 08](../08-deployment-pipelines/challenge.md) promotes the gold
-  layer through `stg-fin-revenue` to `prd-fin-revenue`.
+  [challenge 08](../08-deployment-pipelines/challenge.md) promotes the
+  medallion through `stg-fin-revenue` to `prd-fin-revenue`.
 - `sourceSystem` says where bronze comes from and which Key Vault secret
   holds the connection. This lab's ingest notebook writes sample rows instead.
 - `tiers` names each layer's lakehouse and the notebooks that fill it. Task 4
@@ -522,9 +522,9 @@ who created or last updated each notebook schedule, and plan for these rules:
 A deployment includes an item's schedules, so gold's refresh schedule goes
 with `lh_gold_revenue` to each stage. A lakehouse deployment doesn't carry
 tables or Spark views, and the views read `lh_silver_revenue` in their own
-workspace. After challenge 08 deploys gold, check each stage's schedules and
-owners the same way, and disable the refresh schedule in any stage where the
-views don't exist.
+workspace. After challenge 08 deploys the medallion, check each stage's
+schedules and owners the same way, and disable the refresh schedule in any
+stage where the views don't exist.
 
 ### Task 5 — Create the semantic model from files
 
@@ -977,7 +977,7 @@ Task 3, so that `fact_revenue` gets the new column.
   `schemas/item.schema.json`, with a `report` block whose `source` names its
   definition folder, add `Report: '^rpt_[a-z0-9_]{3,40}$'` to `namePatterns`
   in `rules/items.yaml` and have the provisioner create it as Task 5 does for
-  the semantic model. Challenge 08 creates it if you don't.
+  the semantic model. Challenge 08 needs it, so do it before then.
 
 > **Preview** (checked 2026-11-27): Event-triggered materialized lake view refresh — [Learn](https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/schedule-lineage-run). GA route: a time-based schedule.
 

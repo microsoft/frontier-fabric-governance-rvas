@@ -387,8 +387,8 @@ route 1 applied a higher label than the manifest's, leave it: item drift flags
 only a lower one.
 
 Once [challenge 08](../08-deployment-pipelines/challenge.md) connects
-`dev-fin-revenue` to Git, Git owns the notebook's content: remove the
-definition update, and keep descriptions and tags.
+`dev-fin-revenue` to Git, Git owns the notebook's content and each item's
+description: stop updating them there, and keep tags.
 
 In `.github/workflows/provision.yml`, add `'items/**'` to `paths`, and add this
 step after "Provision workspaces":
@@ -749,12 +749,12 @@ owns them, as it owns the notebook's content: remove the shortcut pass, and
 change a shortcut in the manifest and in that file in the same PR, so the
 rules still review it.
 
-Learn says deployment pipelines remap a OneLake shortcut whose target is in
-the same workspace. It doesn't say so for a target in another workspace, such
-as `fx_rates`'s, and each deployment overwrites the target lakehouse's
-shortcuts. If a deployment pipeline deploys this lakehouse, check `fx_rates`'s
-target in each stage. If it still points at `dev-fin-core`, update it after
-each deployment, in the portal or with the OneLake APIs.
+Deployment pipelines remap a OneLake shortcut whose target is in the same
+workspace, but never auto-bind a reference to an item in another workspace
+([Learn](https://learn.microsoft.com/fabric/cicd/cross-workspace-dependency-binding#dependency-binding-compatibility)),
+so each later stage's `fx_rates` still points at `dev-fin-core`. If a pipeline
+deploys this lakehouse, update it after each deployment, in the portal or with
+the OneLake APIs, because each one overwrites the target lakehouse's shortcuts.
 
 ## Success criteria
 
