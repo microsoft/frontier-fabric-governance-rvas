@@ -52,7 +52,7 @@ Add the entry to `.github/CODEOWNERS`:
 
 ### Task 2 — Item metadata manifests
 
-Save this as `catalog/prd-fin-revenue.yaml`. In `dev-fin-revenue`, name it `catalog/dev-fin-revenue.yaml`, set `workspace: dev-fin-revenue`, and copy each item's description, tags and endorsement from its file in `items/dev-fin-revenue/` instead of using the values below:
+Save this as `catalog/prd-fin-revenue.yaml`. Its description is the one challenge 05 gives `sm_gold_revenue` in `items/dev-fin-revenue/`; if you've changed it there, use yours. In `dev-fin-revenue`, name the file `catalog/dev-fin-revenue.yaml`, set `workspace: dev-fin-revenue`, and copy each item's description, tags and endorsement from its file in `items/dev-fin-revenue/` instead of using the values below:
 
 ```yaml
 workspace: prd-fin-revenue
@@ -60,7 +60,7 @@ items:
   - name: sm_gold_revenue
     type: SemanticModel
     owner: "@your-org/fin-data"
-    description: "Revenue by product and region, refreshed daily from the Gold lakehouse."
+    description: "Certified Direct Lake model over the gold revenue views in lh_gold_revenue, for finance revenue reports."
     tags: [Gold, Revenue]
     endorsement: Certified
 ```
@@ -71,7 +71,7 @@ If you work in dev, rename `catalog/dev-fin-revenue.yaml` to `catalog/prd-fin-re
 /catalog/*-fin-revenue.yaml @your-org/fin-data
 ```
 
-The validator checks every workspace that has a manifest in `catalog/`, in any environment. Where the workspace also has a folder under `items/`, each item needs a file there with the same description, tags and endorsement. Every item also needs:
+The validator checks every workspace that has a manifest in `catalog/`, in any environment. Where the workspace also has a folder under `items/`, each item needs a file there with the same description, tags and endorsement. In a workspace that a file in `pipelines/` names as its `stg` or `prd` stage, an item with a file in the `dev` stage's folder under `items/` needs that file's description: a deploy carries a lakehouse's description from dev ([Learn](https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines)), so a different one in `catalog/` would be overwritten at every promotion and reported as drift. Learn documents this only for lakehouses, so the rule covers every item. Every item also needs:
 
 - an `owner` that also owns the manifest in CODEOWNERS;
 - a `description` of 1 to 256 characters;
