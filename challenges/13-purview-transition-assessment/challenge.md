@@ -23,11 +23,11 @@ This challenge turns that guidance into files reviewed in Git: an inventory, a g
 
 ## Prerequisites
 
-- [Challenge 00](../00-setup/challenge.md), [01](../01-workspace-as-code/challenge.md), [03](../03-domains-capacities-sensitivity/challenge.md), [04](../04-access-rbac-lifecycle/challenge.md), [05](../05-medallion-bootstrap/challenge.md) and [09](../09-onelake-catalog-metadata/challenge.md) completed.
-- The pilot uses `prd-fin-revenue`, which [challenge 03](../03-domains-capacities-sensitivity/challenge.md) declares and [challenge 08](../08-deployment-pipelines/challenge.md) fills through its deployment pipeline. Task 6 runs challenge 05's gold notebook there, and that notebook reads `lh_silver_revenue`, so the workspace needs the silver lakehouse with data as well as the gold layer. If you don't have that, pilot in `dev-fin-revenue` and use its `dev` groups and files.
+- [Challenge 00](../00-setup/challenge.md), [01](../01-workspace-as-code/challenge.md), [02](../02-items-as-code/challenge.md), [03](../03-domains-capacities-sensitivity/challenge.md), [04](../04-access-rbac-lifecycle/challenge.md), [05](../05-medallion-bootstrap/challenge.md) and [09](../09-onelake-catalog-metadata/challenge.md) completed.
+- The pilot uses `prd-fin-revenue`, which [challenge 03](../03-domains-capacities-sensitivity/challenge.md) declares and [challenge 08](../08-deployment-pipelines/challenge.md) fills through its deployment pipeline. Task 6 runs challenge 05's gold notebook there, and that notebook reads `lh_silver_revenue`, so the workspace needs the silver lakehouse with data as well as the gold layer. If you don't have that, pilot in `dev-fin-revenue` and use its `dev` groups and files. Task 6 says what changes for its catalog manifest.
 - [Challenge 10](../10-onelake-security-as-code/challenge.md) is optional. Its denied-read test is the model for Task 6.
 - A sandbox workspace for the export, `sbx-plt-purview-assess`, with a lakehouse named `purview_export` that has schemas enabled.
-- Someone who can certify items in Fabric (the certifier). The certifier needs write permission on `sm_gold_revenue` ([Learn](https://learn.microsoft.com/fabric/fundamentals/endorsement-promote-certify)) and must belong to a security group named in the tenant's certification setting: "This field accepts security groups only. You can't enter named users." ([Learn](https://learn.microsoft.com/fabric/admin/endorsement-certification-enable)).
+- Someone who can certify items in Fabric (the certifier). The certifier needs write permission on `sm_gold_revenue` and `lh_gold_revenue` ([Learn](https://learn.microsoft.com/fabric/fundamentals/endorsement-promote-certify)) and must belong to a security group named in the tenant's certification setting: "This field accepts security groups only. You can't enter named users." ([Learn](https://learn.microsoft.com/fabric/admin/endorsement-certification-enable)).
 - Two test users: `no-access-test@contoso.com`, with no access to `prd-fin-revenue`, and `fin-reader-test@contoso.com`.
 - For a real export (optional): the Data Governance Administrator role in Purview.
 
@@ -280,7 +280,7 @@ On the synthetic export, the result is as follows. Row order can differ.
 What it tells you:
 
 - Two governance domains have no owner, and 5 of the 13 are subdomains. In Fabric, "Subdomains don't have their own domain admins. A subdomain's domain admins are the domain admins of its parent domain" ([Learn](https://learn.microsoft.com/fabric/governance/domains)). Owners recorded on Purview subdomains need a new place, such as the parent domain's admins.
-- Three data product descriptions are longer than 256 characters, the Fabric limit for item descriptions ([Learn](https://learn.microsoft.com/rest/api/fabric/core/items/update-item)), and two Fabric assets have no description. Challenge 09's validator requires an item description of 1 to 256 characters in `prd` workspaces, so shorten or write these before you move them.
+- Three data product descriptions are longer than 256 characters, the Fabric limit for item descriptions ([Learn](https://learn.microsoft.com/rest/api/fabric/core/items/update-item)), and two Fabric assets have no description. Challenge 09's validator requires a description of 1 to 256 characters for every item in a `catalog/` manifest, so shorten or write these before you move them.
 - None of the 9 assets in other sources has an owner, and 6 of them have quality rules.
 - Glossary terms link to assets 33 times, using 24 of the 25 terms. Fabric tags apply to items and workspaces, not columns, and "An item or workspace can have a maximum of 10 tags applied to it at a time" ([Learn](https://learn.microsoft.com/fabric/governance/tags-overview)).
 - Seven of the 11 access policies grant access for more than 90 days, the limit challenge 04 sets for user bindings.
@@ -648,7 +648,7 @@ The pilot moves the Revenue slice of the export:
 |---|---|---|
 | Governance domain | Corporate Finance > Revenue | `dom-fin-corp` > `sdm-fin-rev` |
 | Data product | Revenue reporting | The `prd-fin-revenue` workspace (G-01) |
-| Data assets | `fact_revenue`, `sm_gold_revenue` | `lh_gold_revenue` and `sm_gold_revenue` in `catalog/prd-fin-revenue.yaml` |
+| Data assets | `fact_revenue`, `sm_gold_revenue` | `lh_gold_revenue` and `sm_gold_revenue` in `catalog/prd-fin-revenue.yaml` (`catalog/dev-fin-revenue.yaml` in dev) |
 | Glossary terms and critical data element | Revenue, Recognized revenue, Deferred revenue; Revenue amount | Item descriptions and the `Revenue` tag (G-02) |
 | Data quality rule | Revenue amount is not empty | The `net_amount_present` constraint (G-06) |
 | Access policy set | The policy set on Revenue reporting | A Viewer binding for `grp_fabric_prd_fin_viewer` (G-03) |
@@ -661,7 +661,7 @@ Commit `transition/pilot/pilot.md` with the criteria before you change anything,
 | ID | Element | Criterion | Result |
 |---|---|---|---|
 | AC-01 | Domain | `prd-fin-revenue` is in subdomain `sdm-fin-rev` under `dom-fin-corp`. | |
-| AC-02 | Critical asset | `lh_gold_revenue` and `sm_gold_revenue` have catalog entries with descriptions of 256 characters or fewer and the `Revenue` tag. `sm_gold_revenue` is Certified. `gold.fact_revenue` has the `net_amount_present` constraint and no row with an empty `net_amount`. | |
+| AC-02 | Critical asset | `lh_gold_revenue` and `sm_gold_revenue` have catalog entries with descriptions of 256 characters or fewer and the `Revenue` tag, and both are Certified. `gold.fact_revenue` has the `net_amount_present` constraint and no row with an empty `net_amount`. | |
 | AC-03 | Producer | A member of `grp_fabric_prd_fin_admin` reads rows from `gold.fact_revenue` through the SQL analytics endpoint. | |
 | AC-04 | Consumer | `fin-reader-test@contoso.com` reads rows from `gold.fact_revenue` through `grp_fabric_prd_fin_viewer`. | |
 | AC-05 | Denied identity | `no-access-test@contoso.com` is refused. | |
@@ -680,7 +680,7 @@ Save the answer as `transition/pilot/before.md`.
 
 **Domain (AC-01).** No Core MCP tool lists domains or subdomains. In the Fabric admin portal, open Domains, then `dom-fin-corp`, and check that subdomain `sdm-fin-rev` lists `prd-fin-revenue`. If it doesn't, fix `domain` and `subDomain` in the workspace manifest and merge. Domains don't control access: "Domain assignment doesn't affect item visibility or accessibility for tenant users" ([Learn](https://learn.microsoft.com/fabric/governance/domains)).
 
-**Critical asset (AC-02).** Add the lakehouse to `catalog/prd-fin-revenue.yaml` from challenge 09:
+**Critical asset (AC-02).** Add the lakehouse to `catalog/prd-fin-revenue.yaml` from challenge 09. Promotion carries descriptions from dev, so challenge 09's validator requires the ones in `items/dev-fin-revenue/`. The block uses challenge 05's; if you've changed them there, use yours. In dev, name the file `catalog/dev-fin-revenue.yaml` and set `workspace: dev-fin-revenue`. Each dev entry must have the description, tags and endorsement in its item's file, so add `Revenue` to `tags` in `items/dev-fin-revenue/lh_gold_revenue.yaml` and `sm_gold_revenue.yaml` as well:
 
 ```yaml
 workspace: prd-fin-revenue
@@ -688,17 +688,18 @@ items:
   - name: sm_gold_revenue
     type: SemanticModel
     owner: "@your-org/fin-data"
-    description: "Revenue by product and region, refreshed daily from the Gold lakehouse."
+    description: "Certified Direct Lake model over the gold revenue views in lh_gold_revenue, for finance revenue reports."
     tags: [Gold, Revenue]
     endorsement: Certified
   - name: lh_gold_revenue
     type: Lakehouse
     owner: "@your-org/fin-data"
-    description: "Gold revenue tables. fact_revenue holds revenue facts by day, product and region."
+    description: "Gold materialized lake views for revenue reporting: daily net revenue by product, region and currency, with a date dimension."
     tags: [Gold, Revenue]
+    endorsement: Certified
 ```
 
-Merge it, and challenge 09's workflow applies the description and tags. Endorsement stays manual: the certifier certifies `sm_gold_revenue` in the portal, and the pipeline checks it.
+Merge it. In prd, challenge 09's workflow applies the descriptions and tags. In dev, `apply_catalog.py` skips the workspace, and challenge 02's `provision_items.py` applies the new tag from `items/`. Endorsement stays manual: in prd the certifier certifies both items in the portal, because a deploy doesn't carry endorsement ([challenge 08](../08-deployment-pipelines/challenge.md), Task 9), and challenge 05 certified them in dev. The pipeline checks endorsement, and lists the lakehouse as unchecked if the scan returns no `endorsementDetails` for it.
 
 The quality rule becomes a constraint on the gold view. In `items/dev-fin-revenue/nb_gold_mlv_revenue.py` from challenge 05, add `net_amount_present` after `known_region` in the constraint list of `gold.fact_revenue`:
 
@@ -843,7 +844,7 @@ This challenge reuses the synthetic export in `data/purview-export/` and the loa
 
 - `domains/dom-plt-data.yaml` (`sdm-plt-shared` subdomain)
 - `access/prd-fin-revenue.yaml` (Viewer binding)
-- `catalog/prd-fin-revenue.yaml` (`lh_gold_revenue` entry)
+- `catalog/prd-fin-revenue.yaml` (`lh_gold_revenue` entry); in dev, `catalog/dev-fin-revenue.yaml` and the `tags` of the two gold files in `items/dev-fin-revenue/`
 - `.github/workflows/validate.yml` (transition step)
 
 It adds:
