@@ -20,10 +20,10 @@ Endorsement has no write API, and only a person can certify an item. The challen
 
 ## Prerequisites
 
-- Challenges [00](../00-setup/challenge.md), [01](../01-workspace-as-code/challenge.md) and [03](../03-domains-capacities-sensitivity/challenge.md) complete.
+- Challenges [00](../00-setup/challenge.md), [01](../01-workspace-as-code/challenge.md), [02](../02-items-as-code/challenge.md), [03](../03-domains-capacities-sensitivity/challenge.md) and [05](../05-medallion-bootstrap/challenge.md) complete.
 - The SPN's group, `sg-fabric-workspace-provisioner`, is enabled in "Service principals can access admin APIs used for updates" (to create tags) and "Service principals can access read-only admin APIs" (for the scanner). The SPN isn't a Fabric administrator.
 - A Fabric administrator has decided who can certify items, in the Certification tenant setting or by delegating certification to domain admins, and you can certify. The setting is at OneLake catalog > Govern > Configurations > Tenant settings > Export and sharing settings; where Govern isn't available, use Settings > Admin portal > Tenant settings.
-- The production workspace `prd-fin-revenue` (`environment: prd`, domain `dom-fin-corp`) with at least three items, one of them a semantic model you can certify.
+- `prd-fin-revenue`, which [challenge 03](../03-domains-capacities-sensitivity/challenge.md) declares and [challenge 08](../08-deployment-pipelines/challenge.md) fills through its deployment pipeline. If challenge 08 hasn't filled it, use `dev-fin-revenue`, where challenge 05 built three lakehouses, their notebooks and the Direct Lake model `sm_gold_revenue`, and certified the model and the gold lakehouse. Both workspaces sit in `dom-fin-corp` > `sdm-fin-rev`. Tasks 2 and 3 say what changes in dev.
 
 ## Tasks
 
@@ -52,7 +52,7 @@ Add the entry to `.github/CODEOWNERS`:
 
 ### Task 2 — Item metadata manifests
 
-Save this as `catalog/prd-fin-revenue.yaml`:
+Save this as `catalog/prd-fin-revenue.yaml`. In `dev-fin-revenue`, name it `catalog/dev-fin-revenue.yaml`, set `workspace: dev-fin-revenue`, and copy each item's description, tags and endorsement from its file in `items/dev-fin-revenue/` instead of using the values below:
 
 ```yaml
 workspace: prd-fin-revenue
@@ -65,13 +65,13 @@ items:
     endorsement: Certified
 ```
 
-The owner is a GitHub team. Give it the manifest in CODEOWNERS, so the team approves every change to its items' metadata:
+If you work in dev, rename `catalog/dev-fin-revenue.yaml` to `catalog/prd-fin-revenue.yaml` once challenge 08 fills `prd-fin-revenue`, and set `workspace: prd-fin-revenue`. Task 3's script then writes the descriptions and tags in prd, while `items/` and Git keep managing dev. A deploy doesn't carry endorsement ([challenge 08](../08-deployment-pipelines/challenge.md), Task 9), so a certifier certifies the prd items too. The owner is a GitHub team. Give it the manifest in CODEOWNERS, with a pattern that matches either file name, so the team approves every change to its items' metadata:
 
 ```text
-/catalog/prd-fin-revenue.yaml @your-org/fin-data
+/catalog/*-fin-revenue.yaml @your-org/fin-data
 ```
 
-For workspaces whose manifest in `workspaces/` has `environment: prd`, the validator requires that every item has:
+The validator checks every workspace that has a manifest in `catalog/`, in any environment. Where the workspace also has a folder under `items/`, each item needs a file there with the same description, tags and endorsement. Every item also needs:
 
 - an `owner` that also owns the manifest in CODEOWNERS;
 - a `description` of 1 to 256 characters;
@@ -84,18 +84,18 @@ For workspaces whose manifest in `workspaces/` has `environment: prd`, the valid
 No MCP tool covers tags, so this task calls the REST APIs. Write `scripts/apply_catalog.py` and reuse `scripts/_fabric.py` for tokens and retries:
 
 1. List the tag definitions with List Tags (`GET /v1/tags`) and create missing ones with the admin Bulk Create Tags API. A domain tag takes a `Domain` scope with the domain's ID from challenge 03.
-2. Read each item with Get Item, which returns `description` and `tags`. Treat a missing `tags` field as no tags.
-3. Set changed descriptions with Update Item. Change tags with Apply Tags and Unapply Tags, which take tag IDs, so map names to IDs from step 1.
+2. Read each item with Get Item, which returns `description` and `tags`. Treat a missing `tags` field as no tags. Skip the items of a workspace that has a folder under `items/`, such as `dev-fin-revenue`: challenge 02's `provision_items.py` already sets their descriptions and tags, so each field keeps one writer.
+3. Set changed descriptions with Update Item. Change tags with Apply Tags and Unapply Tags, which take tag IDs, so map names to IDs from step 1. `provision_items.py` makes the same calls, so reuse its code.
 
 Write only what changed. Apply Tags and Unapply Tags need Contributor or higher on the workspace. The tag APIs allow 25 requests a minute, so back off on HTTP 429; `_fabric.py` already honors `Retry-After`. Stop on 401 or 403 with a clear error, and never read either as "not found". Update Item accepts a service principal only for some item types; note any type that rejects it in your repo's troubleshooting doc ([`docs/troubleshooting.md`](../../docs/troubleshooting.md)).
 
-Run the script on merge to `main` from a new step in `provision.yml`, which already has the OIDC login, and add `catalog/**` to that workflow's `paths`.
+Run the script on merge to `main` from a new step in `provision.yml`, which already has the OIDC login, and add `catalog/**` to that workflow's `paths`. Put the step after "Provision workspaces" and before challenge 02's "Provision items", so a new tag exists before `provision_items.py` applies it.
 
 ### Task 4 — Audit endorsement
 
 A person who can certify sets endorsement in the portal, and the pipeline checks it. No API writes endorsement, so never script it.
 
-Extend `scripts/drift.py` to run a metadata scan with the scanner APIs (Power BI admin API; no Fabric API yet):
+In `scripts/drift.py`, reuse the metadata scan that challenge 03, Task 6, runs for labels, as challenge 05 does, rather than adding a second one. It calls the scanner APIs (Power BI admin API; no Fabric API yet):
 
 ```text
 POST https://api.powerbi.com/v1.0/myorg/admin/workspaces/getInfo
@@ -103,7 +103,7 @@ GET https://api.powerbi.com/v1.0/myorg/admin/workspaces/scanStatus/{scanId}
 GET https://api.powerbi.com/v1.0/myorg/admin/workspaces/scanResult/{scanId}
 ```
 
-Compare each item's `endorsementDetails` with the manifest. Flag an item when the manifest says `Certified` and the item isn't, or when the item is endorsed and the manifest doesn't say so. Compare descriptions and tags from Get Item too. Add the findings to `drift-report.md` under `## Endorsement` and `## Catalog metadata`, and count them as drift.
+Compare each item's `endorsementDetails` with the `endorsement` in its manifest, in `catalog/` or `items/`. Flag an item when the manifest says `Certified` and the item isn't, or when the item is endorsed and the manifest doesn't say so. Write these findings to `drift-report.md` under `## Endorsement`, and move challenge 05's endorsement check there from `## Items`, so each item is reported once. Under `## Catalog metadata`, compare descriptions and tags from Get Item for the items that `apply_catalog.py` writes; challenge 02's check already compares the others with `items/`, under `## Items`. Count all these findings as drift.
 
 When it finds drift, `drift.py` exits 2, and the shipped `drift.yml` opens a new issue, "Fabric workspace drift detected", labeled `drift` and `governance`, with the report as its body. Each run opens a new issue until the drift is gone, and the workflow never closes them, so close them yourself after a clean rerun. On 401 or 403 `drift.py` exits 3, which fails the job instead; keep those codes for the new checks.
 
@@ -113,7 +113,7 @@ When it finds drift, `drift.py` exits 2, and the shipped `drift.yml` opens a new
 
 Ask the Core MCP:
 
-> Search the OneLake catalog for revenue items in prd-fin-revenue and show each item's description.
+> Search the OneLake catalog for revenue items in prd-fin-revenue or dev-fin-revenue and show each item's description.
 
 `search_catalog` matches display names, workspace names and descriptions, and returns only what the caller can read. It filters only by item type and workspace, and its results carry no tags, labels or endorsement. Learn says new and updated entries can take a couple of minutes to appear ([catalog search overview](https://learn.microsoft.com/rest/api/fabric/articles/onelakecatalog/overview)), but the `onelake-catalog-cli` skill warns that the index can lag up to 24 hours, so don't gate a PR on a search hit.
 
