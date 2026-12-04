@@ -14,9 +14,9 @@ The paths are in [section 5 of the challenges overview](challenges-overview.md#5
 
 ## Platform engineer
 
-Path A proves control before workloads scale. Add challenge 11 after 01, so the network rules exist before data lands, and 09 after 03, so the catalog metadata is in place before 04 grants access. Purview Data Governance is retiring; support ends 12 November 2027. Challenge 13, the Purview transition assessment, needs 04 and 05 as well as 09. Path A leaves items and the medallion until the control plane is hardened, so take 02 and 05 after 07, then 13. Challenge 13 pilots in `prd-fin-revenue`, which gets its content from challenge 08's deployment pipeline, and runs challenge 05's gold notebook there; without 08, it pilots in `dev-fin-revenue`.
+Path A proves control before workloads scale. Add challenge 11 after 01, so the network rules exist before data lands. Purview Data Governance is retiring; support ends 12 November 2027. Challenge 13, the Purview transition assessment, needs 04 and 05 as well as 09. Path A leaves items and the medallion until the control plane is hardened, so take 02 and 05 after 07, then 09 and 13. Challenge 09 catalogs the items 05 builds. Challenges 09 and 13 use `prd-fin-revenue` once challenge 08's deployment pipeline fills it, and 13 runs challenge 05's gold notebook there; without 08, both use `dev-fin-revenue`.
 
-**Order:** 00 → 01 → 11 → 03 → 09 → 04 → 07 → 02 → 05 → 13 → Capstone
+**Order:** 00 → 01 → 11 → 03 → 04 → 07 → 02 → 05 → 09 → 13 → Capstone
 
 **Learn training:**
 
@@ -63,11 +63,11 @@ Place each one after its prerequisites. The last column shows where this plan pu
 
 | Challenge | Prerequisites | Placed in |
 |---|---|---|
-| [09 — OneLake catalog metadata](../challenges/09-onelake-catalog-metadata/challenge.md) | 00, 01, 03 | Platform engineer, after 03 |
+| [09 — OneLake catalog metadata](../challenges/09-onelake-catalog-metadata/challenge.md) | 00, 01, 02, 03, 05 | Platform engineer, after 05 |
 | [10 — OneLake security as code](../challenges/10-onelake-security-as-code/challenge.md) | 00, 01, 02, 04 | Fabric admin, after 04; data engineer, second wave |
 | [11 — Network exfiltration guardrails](../challenges/11-network-exfiltration-guardrails/challenge.md) | 00, 01 | Platform engineer, after 01 |
 | [12 — Tenant settings and policies as code](../challenges/12-tenant-settings-policies-as-code/challenge.md) | 00, 01, 03 | Fabric admin, after 03 |
-| [13 — Purview transition assessment](../challenges/13-purview-transition-assessment/challenge.md) | 00, 01, 03, 04, 05, 09; 08 to pilot in production | Platform engineer, after 05 |
+| [13 — Purview transition assessment](../challenges/13-purview-transition-assessment/challenge.md) | 00, 01, 02, 03, 04, 05, 09; 08 to pilot in production | Platform engineer, after 09 |
 
 ## Certifications
 
