@@ -37,7 +37,7 @@ const escapeHtml = (s = '') =>
    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const slugify = (s = '') =>
-  s.toLowerCase().replace(/&[a-z]+;/g, ' ').replace(/<[^>]+>/g, '')
+  s.toLowerCase().replace(/&#\d+;/g, '').replace(/&[a-z]+;/g, ' ').replace(/<[^>]+>/g, '')
    .replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-');
 
 // Strip inline Markdown to plain text (for descriptions / meta tags).
