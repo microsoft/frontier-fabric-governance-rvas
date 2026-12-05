@@ -441,7 +441,7 @@ const docsHero = `
       <h2>Guides and reference.</h2>
       <p>
         Find setup instructions, governance rules, and agent runbooks here.
-        For hands-on labs, browse the <a href="index.html">ten challenges</a>
+        For hands-on labs, browse the <a href="index.html">challenges</a>
         or <a href="builder.html">build a custom delivery</a>.
       </p>
     </div>
