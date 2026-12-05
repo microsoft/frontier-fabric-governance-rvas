@@ -528,7 +528,7 @@ stage where the views don't exist.
 
 ### Task 5 — Create the semantic model from files
 
-In a Copilot CLI session:
+`semantic-model-authoring` comes with `fabric-skills`. In a Copilot CLI session:
 
 ```text
 /semantic-model-authoring
@@ -1012,8 +1012,8 @@ Task 3, so that `fact_revenue` gets the new column.
   the notebooks.
 - `spark-cli` writes view definitions in its authoring mode; ask it for files
   only. Its `mlv` mode helps you schedule, refresh, monitor and diagnose them.
-- Use `semantic-model-authoring` for files only, let the provisioner create
-  the model, and delete the report scaffold.
+- `semantic-model-authoring` comes with `fabric-skills`. Use it for files only,
+  let the provisioner create the model, and delete the report scaffold.
 - `onelake-catalog-cli`'s audit modes only read. Its dataowner-audit mode
   doesn't report endorsement or labels. Its admin-audit mode does, but it
   needs a Fabric administrator.
