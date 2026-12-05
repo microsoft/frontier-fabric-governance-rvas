@@ -1,11 +1,11 @@
 name: validate
 
-# ── Blueprint reference workflow — inactive in the canonical public repo ─────────────
+# ── Blueprint reference workflow — dormant in the canonical public repo ──────────────
 # Pull-request gate that validates workspace manifests on a customer-provided
-# [self-hosted, fabric-gov] runner. The canonical public repo has no such runner, so it
-# stays inactive (no runs). To use in a real delivery: fork/clone, register the runner +
-# set the required repo variables (Azure OIDC client/tenant, Fabric capacity) — it then
-# runs automatically on pull requests touching the paths below.
+# [self-hosted, fabric-gov] runner. The canonical public repo has no such runner, so this
+# workflow is DISABLED in repo settings (Actions tab) to avoid runs that queue forever.
+# It needs only the runner: register it in your copy, then Actions → validate → "Enable".
+# Live checks also need repo variables LIVE_CHECKS=true, AZURE_CLIENT_ID and AZURE_TENANT_ID.
 # ─────────────────────────────────────────────────────────────────────────────────────
 
 on:
@@ -25,6 +25,7 @@ permissions:
 jobs:
   validate:
     runs-on: [self-hosted, fabric-gov]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +39,7 @@ jobs:
           echo "$GITHUB_WORKSPACE/.venv/bin" >> $GITHUB_PATH
 
       - name: Azure login (OIDC, optional live checks)
+        if: vars.LIVE_CHECKS == 'true'
         uses: azure/login@7ddb5af1ef8758cf1353cf3b42f940aee27ba21c # v3.0.2
         continue-on-error: true
         with:
