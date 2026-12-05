@@ -3,8 +3,8 @@ name: frontier-fabric-governance-rvas
 metadata:
   template: frontier-fabric-governance-rvas@1.0.0
 # IaC: Terraform. (Bicep equivalent kept under infra/bicep/ for reference.)
-# Requires: `azd config set alpha.terraform on` once per machine, plus the
-# Terraform CLI on PATH. See infra/terraform/README.md for migration steps.
+# Requires the Terraform CLI on PATH. azd's Terraform support is in beta and
+# needs no feature flag. See infra/terraform/README.md for migration steps.
 infra:
   provider: terraform
   path: infra/terraform
