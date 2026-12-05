@@ -66,7 +66,7 @@ Two obvious shortcuts don't work:
   sharing settings section, is on for you. Task 10's test share needs it.
 - An Azure subscription where you can create a resource group, a Function app
   and a key vault, plus Python 3.11, Azure Functions Core Tools 4.12 or later,
-  Azure CLI 2.87.0 or later, and `gh` signed in with admin rights on your fork
+  Azure CLI 2.87.0 or later, and `gh` signed in with admin rights on your copy
   (to create the webhook and repository variables).
 
 To install the Core MCP server and the Skills, run from a terminal:
@@ -495,7 +495,7 @@ az functionapp config appsettings set --name "$APP" --resource-group "$RG" --set
 cd relay && func azure functionapp publish "$APP" && cd ..
 ```
 
-Create the webhook on your fork, list it and post an unsigned request
+Create the webhook on your copy, list it and post an unsigned request
 ([GitHub Docs](https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks)):
 
 ```bash
@@ -508,7 +508,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "https://$HOST/api/github" -d '
 GitHub pings a new webhook, so `last_response` shows code 204 once the ping
 arrives. The unsigned post prints 401.
 
-Open a pull request on your fork, then check that its events arrived. In a
+Open a pull request in your copy, then check that its events arrived. In a
 Copilot CLI session:
 
 ```text
@@ -761,7 +761,7 @@ name: audit-export
 # ── Blueprint reference workflow — dormant in the canonical public repo ──────────────
 # Sends Fabric activity events and a daily workspace snapshot to the audit Eventstream
 # from a customer-provided [self-hosted, fabric-gov] runner via Azure OIDC (no
-# long-lived secrets). Enable it in a fork that has the runner and repo variables.
+# long-lived secrets). Enable it once your copy has the runner and repo variables.
 # ─────────────────────────────────────────────────────────────────────────────────────
 
 on:
@@ -1406,7 +1406,7 @@ challenges in its Task 7 decision record.
       as Admin, you as Member and the SPN as Admin.
 - [ ] `audit/dev-plt-gov-audit/eh_gov_audit.kql` is in Git, and rerunning it
       succeeds.
-- [ ] A pull request on your fork shows up in `pr_events()`, and an unsigned
+- [ ] A pull request in your copy shows up in `pr_events()`, and an unsigned
       post to the relay returns 401.
 - [ ] The notebook you created and deleted in Task 4 shows up in
       `item_changes()` as a create and a delete.
