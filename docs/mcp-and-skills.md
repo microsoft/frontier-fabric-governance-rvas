@@ -269,9 +269,9 @@ In a Copilot CLI session:
 /skills list
 ```
 
-`powerbi-authoring` adds `semantic-model-authoring`, `powerbi-report-cli` and a local Power BI modeling server. Update with `copilot plugin update --all`. The older plugin names `skills-for-fabric`, `fabric-authoring`, `fabric-consumption` and `fabric-operations` resolve to `fabric-skills`.
+`powerbi-authoring` adds `powerbi-report-cli` and a local Power BI modeling server. Both plugins include `semantic-model-authoring`. Update with `copilot plugin update --all`. The older plugin names `skills-for-fabric`, `fabric-authoring`, `fabric-consumption` and `fabric-operations` resolve to `fabric-skills`.
 
-`fabric-skills` also registers three MCP servers: `FabricIQ` (Fabric IQ MCP), `powerbi-modeling-mcp` (the remote Power BI Authoring MCP) and `fabric-sqlendpoint` (the Data Warehouse MCP). It doesn't register the Core MCP Server, so add `fabric` as shown above.
+`fabric-skills` also registers three MCP servers: `FabricIQ` (Fabric IQ MCP), `powerbi-modeling-mcp` (the remote Power BI Authoring MCP) and `fabric-sqlendpoint` (the Data Warehouse MCP). It doesn't register the Core MCP Server, so add `fabric` as shown above. `powerbi-authoring` registers its local server as `powerbi-modeling-mcp` too. With both plugins installed, Copilot CLI uses the definition from the plugin that loaded last and shows a warning naming the other ([plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#loading-order-and-precedence)).
 
 To install single Skills with [APM](https://github.com/microsoft/apm) instead, install them globally and sign in to Azure:
 
@@ -280,7 +280,7 @@ apm install microsoft/skills-for-fabric --skill spark-cli --target copilot -g
 az login
 ```
 
-With `-g`, APM puts the Skill in `~/.agents/skills/` and adds the package's three MCP servers to `~/.copilot/mcp-config.json`: `FabricIQ`, `fabric-sqlendpoint` and `powerbi-modeling-mcp`. Copilot CLI reads both in any folder. `--skill` doesn't limit the servers; add `--only=apm` to skip them. APM sets up `powerbi-modeling-mcp` as a local `npx` server, not the remote one the plugin uses. Without `-g`, APM installs into the current folder and writes the servers to `.mcp.json` there. Copilot CLI loads that file only after you trust the folder.
+With `-g`, APM puts the Skill in `~/.agents/skills/` and adds the package's three MCP servers to `~/.copilot/mcp-config.json`: `FabricIQ`, `fabric-sqlendpoint` and `powerbi-modeling-mcp`. Copilot CLI reads both in any folder. `--skill` doesn't limit the servers; add `--only=apm` to skip them. APM sets up `powerbi-modeling-mcp` as a local `npx` server, not the remote one `fabric-skills` registers. Without `-g`, APM installs into the current folder and writes the servers to `.mcp.json` there. Copilot CLI loads that file only after you trust the folder.
 
 Invoke a Skill with `/SKILL-NAME`, followed by your request.
 `gh copilot` stopped working on 2025-10-25, and there's no `copilot skill install` or `skill run`.
