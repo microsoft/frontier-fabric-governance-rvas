@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Challenge 00 — Tenant, identity, and tooling setup · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: a Fabric tenant ready for RVAS (Real Value Acceleration Solutions), a service-principal identity wired to GitHub via OIDC, and a dev box with the Fabric MCP serve…">
+  <meta name="description" content="Outcome: Your tenant is ready for workspace-as-code. A private copy of this repository signs in to Fabric as a least-privilege service principal through OpenID Connect (OI…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,9 +43,9 @@
   <header class="container hero hero-compact" data-stage="foundation">
     <div class="eyebrow"><span class="eyebrow-line"></span>Challenge 00 · Foundation</div>
     <h1 class="doc-h1">Challenge 00 — Tenant, identity, and tooling setup</h1>
-    <p class="doc-tagline">Set up the tenant, identity, and tools, then test the agent&#39;s Fabric connection.</p>
+    <p class="doc-tagline">Connect a private copy of this repo to Fabric through OIDC, then set up the Fabric MCP servers and Skills.</p>
     <div class="doc-meta">
-      <span class="dm">⏱ <b>90–120 min</b></span>
+      <span class="dm">⏱ <b>120–150 min</b></span>
       <span class="dm">depends <b>—</b></span>
     </div>
     <div class="doc-tags"><span class="tag">OIDC</span><span class="tag">Fabric MCP</span><span class="tag">Skills</span></div>
@@ -53,174 +53,745 @@
       <a class="btn btn-primary" href="builder.html#sel=00">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/00-setup/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><span></span><a href="challenge-01-workspace-as-code.html">01 · Workspace as Code →</a></div>
+    <div class="doc-nav"><span></span><a href="challenge-01-workspace-as-code.html">01 · Workspace as code →</a></div>
   </header>
   <main>
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Outcome:</strong> a Fabric tenant ready for RVAS (Real Value Acceleration Solutions), a service-principal identity wired to
-GitHub via OIDC, and a dev box with the Fabric MCP servers and at least one Skill
-for Fabric installed and verified.</p>
+<p><strong>Outcome:</strong> Your tenant is ready for workspace-as-code. A private copy of
+this repository signs in to Fabric as a least-privilege service principal
+through OpenID Connect (OIDC), with no stored secret, and Copilot CLI has the
+Fabric MCP servers and Skills working. The copy also holds a baseline of your
+tenant settings.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Set up the identity model used by every other challenge: a single service principal
-authenticated via OIDC from GitHub Actions, and a participant authenticated via Entra
-ID from VS Code.</p>
+<p>Every later challenge changes Fabric through one chain:</p>
+<pre><code class="language-text">pull request
+  → GitHub Actions workflow on your self-hosted runner
+  → OIDC token from GitHub, exchanged for a Microsoft Entra token
+  → service principal gh-fabric-workspace-provisioner
+  → Fabric REST API
+</code></pre>
+<p>The service principal (SPN) gets only what the workflows need. It&#39;s never a
+Fabric administrator or a capacity administrator. Instead, its security group is
+enabled in four tenant settings and has Contributor permissions on the capacity.
+There&#39;s no client secret to leak: each workflow run gets a short-lived token
+through OIDC.</p>
+<p>Copilot CLI is your console for the rest of the challenges. Its MCP tools and
+Skills act as you, with your Fabric permissions, not as the SPN. Use chat to
+look, and pull requests to change.</p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Explain the identity chain from a GitHub PR to a Fabric API call.</li>
-<li>Toggle the Fabric tenant settings that allow service principals to act on the tenant.</li>
-<li>Install and authenticate the <strong>Fabric Core MCP Server</strong> (remote) and the
-<strong>Fabric MCP Server (local)</strong>.</li>
-<li>Install at least one <strong>Skill for Fabric</strong> and call it from your agent.</li>
-<li>Confirm your environment is healthy with a documented smoke test.</li>
+<li>Make a private copy of this repository and run its validator.</li>
+<li>Connect Copilot CLI to the Fabric Core MCP server and the local Fabric MCP
+server, and install the Fabric Skills.</li>
+<li>Create an SPN that signs in from GitHub Actions through OIDC, with no secret
+and no admin role.</li>
+<li>Enable the four service principal tenant settings for one security group,
+starting from <strong>Govern</strong> in the OneLake catalog.</li>
+<li>Give that group Contributor permissions on a capacity.</li>
+<li>Configure the repository: variables, code owners, the <code>production</code>
+environment, a self-hosted runner and a ruleset that protects <code>main</code>.</li>
+<li>Match each API call the scripts make to the tenant setting, role or
+permission it needs.</li>
+<li>Save a baseline of your tenant settings with the admin API.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>A Microsoft Fabric tenant where you (or a partner) have <strong>Fabric Administrator</strong>
-rights.</li>
-<li>A Microsoft Entra ID tenant where you can create app registrations and security
-groups (or a tenant admin to do the bootstrap for you).</li>
-<li>A GitHub organization with permission to create repos, environments,
-CODEOWNERS-protected branches, and federated credentials.</li>
-<li>At least one <strong>Fabric capacity</strong> (F2 or higher). F4+ recommended if you intend to
-do Challenge 05 (medallion) or 07 (audit observability).</li>
-<li>Local tools: <strong>VS Code</strong> (latest) + <strong>GitHub Copilot</strong> extension, <strong>or</strong>
-<strong>GitHub Copilot CLI</strong>; <strong>Python 3.12+</strong>; <strong>Git</strong>; <strong>Azure CLI</strong> (<code>az</code>).</li>
+<li>A Fabric tenant where you&#39;re a Fabric administrator, and a capacity where
+you&#39;re a capacity administrator. You use both roles for this setup only.</li>
+<li>The capacity is an F SKU, F2 or larger, not a trial.</li>
+<li>In Microsoft Entra ID, you can create app registrations and security groups,
+and a Privileged Role Administrator or Global Administrator can grant admin
+consent for Microsoft Graph application permissions.</li>
+<li>A GitHub organization on GitHub Enterprise Cloud where you can create private
+repositories. Required reviewers on environments in private repositories need
+Enterprise Cloud.</li>
+<li>A Copilot plan, with Copilot CLI allowed by your organization or enterprise
+policy.</li>
+<li>A workstation with Node.js 22 or later, Python 3.12 or later, Git, the Azure
+CLI (<code>az</code>) and the GitHub CLI (<code>gh</code>).</li>
+<li>A machine for a self-hosted GitHub Actions runner, with Python 3.12 or later
+(including <code>venv</code>) and the Azure CLI. Your workstation works for a lab.</li>
 </ul>
 <h2 id="tasks">Tasks</h2>
-<h3 id="task-1-create-the-spn-security-group-and-federated-credentials">Task 1 — Create the SPN, security group, and federated credentials</h3>
-<p>Follow <a href="doc-setup.html"><code>docs/setup.md</code></a> end-to-end. The result should match the
-&quot;Identity already provisioned for this tenant&quot; table in that doc:</p>
+<h3 id="task-1-make-a-private-copy">Task 1 — Make a private copy</h3>
+<p>This repository is a blueprint. Work in a private copy in your organization,
+and keep Actions off until Task 7 has configured it. In a terminal:</p>
+<pre><code class="language-bash">git clone https://github.com/microsoft/frontier-fabric-governance-rvas fabric-governance
+cd fabric-governance
+git remote rename origin upstream
+gh repo create your-org/fabric-governance --private
+gh api --method PUT repos/your-org/fabric-governance/actions/permissions -F enabled=false
+git remote add origin https://github.com/your-org/fabric-governance
+gh repo set-default your-org/fabric-governance
+git push -u origin main
+</code></pre>
+<p>Replace <code>your-org</code> with your organization, here and in later commands.
+<code>gh repo set-default</code> makes later <code>gh</code> commands in this folder target your
+copy. Without it, <code>gh</code> picks the <code>upstream</code> remote, this repository.</p>
+<p>Create a Python environment and run the validator:</p>
+<pre><code class="language-bash">python3 -m venv .venv
+.venv/bin/pip install --quiet -r scripts/requirements.txt
+.venv/bin/python scripts/validate.py
+</code></pre>
+<p>It checks every manifest in <code>workspaces/</code>, so far only the sample
+<code>workspaces/dev-plt-sample-hello.yaml</code>, and prints a report with
+<code>**Overall:** ✅ PASS</code>.</p>
+<h3 id="task-2-connect-copilot-cli-to-fabric">Task 2 — Connect Copilot CLI to Fabric</h3>
+<p>Install Copilot CLI and start it:</p>
+<pre><code class="language-bash">npm install -g @github/copilot
+copilot
+</code></pre>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/login
+</code></pre>
+<p>For other install options, such as WinGet, Homebrew and an install script, see
+<a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli" target="_blank" rel="noopener">Installing GitHub Copilot CLI</a>.</p>
+<p>Add the Fabric Core MCP server. It&#39;s generally available, Microsoft hosts it,
+and it acts as you. Then add the local Fabric MCP server
+(<code>@microsoft/fabric-mcp</code>, v1.8.0). Its docs tools need no sign-in, and its live
+tools use your <code>az login</code> session.</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+copilot mcp add fabric-local -- npx -y @microsoft/fabric-mcp@latest server start --mode all
+copilot mcp list
+</code></pre>
+<p><code>copilot mcp list</code> shows both servers. You can also add servers with <code>/mcp add</code>
+in a session, or by editing <code>~/.copilot/mcp-config.json</code>. In VS Code, the
+extension <code>fabric.vscode-fabric-mcp-server</code> runs the local server.</p>
+<p>Sign in to the Core server. In a Copilot CLI session:</p>
+<pre><code class="language-text">/mcp auth fabric
+</code></pre>
+<h3 id="task-3-install-the-fabric-skills">Task 3 — Install the Fabric Skills</h3>
+<pre><code class="language-bash">copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<p>For the Power BI authoring Skills, also run
+<code>copilot plugin install powerbi-authoring@fabric-collection</code>.</p>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/skills list
+</code></pre>
+<p>The list includes <code>onelake-catalog-cli</code>, the first governance Skill you&#39;ll use.
+You run a Skill as <code>/SKILL-NAME</code> followed by your request. To update the
+Skills, run <code>copilot plugin update --all</code>.</p>
+<p><code>gh copilot</code> stopped working on 2025-10-25, and the commands
+<code>copilot skill install</code> and <code>copilot skill run</code> don&#39;t exist.</p>
+<h3 id="task-4-create-the-service-principal">Task 4 — Create the service principal</h3>
+<p>No MCP tool covers Microsoft Entra ID, so use the Azure CLI. Create the app, its
+service principal and its security group:</p>
+<pre><code class="language-bash">az login --allow-no-subscriptions
+APP_ID=$(az ad app create --display-name gh-fabric-workspace-provisioner --query appId -o tsv)
+SP_ID=$(az ad sp create --id &quot;$APP_ID&quot; --query id -o tsv)
+az ad group create --display-name sg-fabric-workspace-provisioner --mail-nickname sg-fabric-workspace-provisioner
+az ad group member add --group sg-fabric-workspace-provisioner --member-id &quot;$SP_ID&quot;
+</code></pre>
+<p>Add a federated credential for each way a workflow signs in. GitHub issues an
+OIDC token, and Microsoft Entra ID exchanges it for an access token, so the
+repository stores no secret. Each credential names the subject that GitHub puts
+in a workflow&#39;s token, and the subject starts with a prefix that identifies
+your repository. In the <code>fabric-governance</code> folder from Task 1, where
+<code>gh repo set-default</code> points <code>gh</code> at your copy, set the prefix:</p>
+<pre><code class="language-bash">SUBJECT_PREFIX=$(gh api repos/{owner}/{repo} --jq &#39;&quot;repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)&quot;&#39;)
+echo &quot;$SUBJECT_PREFIX&quot;
+</code></pre>
+<p>Check that it names your copy. If it names <code>microsoft</code> and
+<code>frontier-fabric-governance-rvas</code>, this repository, run
+<code>gh repo set-default your-org/fabric-governance</code> and set the prefix again.</p>
+<p>If you reuse a repository created before 2026-07-15 that hasn&#39;t been renamed,
+transferred or opted in to immutable subjects since, set the prefix with this
+line instead:</p>
+<pre><code class="language-bash">SUBJECT_PREFIX=$(gh api repos/{owner}/{repo} --jq &#39;&quot;repo:\(.full_name)&quot;&#39;)
+</code></pre>
+<p>Then add the three credentials:</p>
+<pre><code class="language-bash">az ad app federated-credential create --id &quot;$APP_ID&quot; --parameters &quot;{\&quot;name\&quot;:\&quot;github-pull-request\&quot;,\&quot;issuer\&quot;:\&quot;https://token.actions.githubusercontent.com\&quot;,\&quot;subject\&quot;:\&quot;${SUBJECT_PREFIX}:pull_request\&quot;,\&quot;audiences\&quot;:[\&quot;api://AzureADTokenExchange\&quot;]}&quot;
+az ad app federated-credential create --id &quot;$APP_ID&quot; --parameters &quot;{\&quot;name\&quot;:\&quot;github-main\&quot;,\&quot;issuer\&quot;:\&quot;https://token.actions.githubusercontent.com\&quot;,\&quot;subject\&quot;:\&quot;${SUBJECT_PREFIX}:ref:refs/heads/main\&quot;,\&quot;audiences\&quot;:[\&quot;api://AzureADTokenExchange\&quot;]}&quot;
+az ad app federated-credential create --id &quot;$APP_ID&quot; --parameters &quot;{\&quot;name\&quot;:\&quot;github-production\&quot;,\&quot;issuer\&quot;:\&quot;https://token.actions.githubusercontent.com\&quot;,\&quot;subject\&quot;:\&quot;${SUBJECT_PREFIX}:environment:production\&quot;,\&quot;audiences\&quot;:[\&quot;api://AzureADTokenExchange\&quot;]}&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>Runs for</th>
+<th>Credential subject</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>validate</td>
+<td>pull requests</td>
+<td><code>&lt;prefix&gt;:pull_request</code></td>
+</tr>
+<tr>
+<td>drift</td>
+<td><code>main</code>, daily or on demand</td>
+<td><code>&lt;prefix&gt;:ref:refs/heads/main</code></td>
+</tr>
+<tr>
+<td>provision</td>
+<td>merges to <code>main</code>, after approval in <code>production</code></td>
+<td><code>&lt;prefix&gt;:environment:production</code></td>
+</tr>
+</tbody></table>
+<p><code>&lt;prefix&gt;</code> is the prefix you set: <code>repo:&lt;owner&gt;@&lt;owner-id&gt;/&lt;repo&gt;@&lt;repo-id&gt;</code>
+for a repository that uses immutable subjects, and <code>repo:&lt;owner&gt;/&lt;repo&gt;</code>
+otherwise
+(<a href="https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims" target="_blank" rel="noopener">OpenID Connect reference</a>).
+If your organization customizes the OIDC subject claim, use its format instead.</p>
+<p>If a workflow&#39;s Azure login fails with <code>AADSTS700213</code> or <code>AADSTS70021</code>, the
+error shows the subject GitHub sent. See
+<a href="doc-troubleshooting.html#sign-in-and-permissions">Troubleshooting</a>.</p>
+<p>GitHub runs <code>validate</code> and its scripts as they are in each pull request, so
+anyone who can push a branch to your copy can change them and sign in as the SPN
+before anyone reviews the change. Keep your copy private and limit who can push
+to it. <a href="doc-identity-model.html#pull-request-runs">Pull request runs</a>
+describes two ways to remove that risk.</p>
+<p>The scripts check groups and resolve users through Microsoft Graph. In the
+Microsoft Entra admin center, open <strong>App registrations</strong> &gt;
+<code>gh-fabric-workspace-provisioner</code> &gt; <strong>API permissions</strong> &gt; <strong>Add a permission</strong> &gt;
+<strong>Microsoft Graph</strong> &gt; <strong>Application permissions</strong>. Add <code>GroupMember.Read.All</code>
+(or <code>Group.Read.All</code>) and <code>User.Read.All</code>, then select <strong>Grant admin consent</strong>.
+A Privileged Role Administrator or Global Administrator grants it.</p>
+<p>The SPN gets nothing else. It:</p>
 <ul>
-<li>App registration: <code>gh-fabric-workspace-provisioner</code></li>
-<li>Security group: <code>sg-fabric-workspace-provisioner</code></li>
-<li>Federated credentials for <code>pull_request</code>, <code>refs/heads/main</code>, <code>environment:production</code></li>
+<li>isn&#39;t a Fabric administrator or a capacity administrator;</li>
+<li>has no Power BI Service permissions that need admin consent, such as
+<code>Tenant.ReadWrite.All</code>, because admin APIs reject service principals that
+have them;</li>
+<li>has no client secret or certificate;</li>
+<li>isn&#39;t included in a sensitivity label policy.</li>
 </ul>
-<p>If you are using a shared sandbox tenant prepared by event organizers, capture the
-GUIDs that were provisioned for you and record them in <code>docs/setup.md</code> (or your
-team&#39;s notes).</p>
-<h3 id="task-2-enable-tenant-settings">Task 2 — Enable tenant settings</h3>
-<p>In <strong>Fabric Admin Portal → Tenant settings</strong>, scope the following to
+<h3 id="task-5-turn-on-the-service-principal-tenant-settings">Task 5 — Turn on the service principal tenant settings</h3>
+<p>No MCP tool covers tenant settings, so use the Fabric portal. Open the OneLake
+catalog, select <strong>Govern</strong>, then <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>. If
+<strong>Govern</strong> isn&#39;t there, for example because tenant-level Private Link is on,
+use <strong>Settings</strong> (⚙) &gt; <strong>Admin portal</strong> &gt; <strong>Tenant settings</strong>.</p>
+<p>Enable each setting below for <strong>Specific security groups</strong>, with only
 <code>sg-fabric-workspace-provisioner</code>:</p>
-<ol>
-<li>Service principals can use Fabric APIs</li>
-<li>Service principals can access read-only admin APIs</li>
-<li>Service principals can access admin APIs used for updates</li>
-<li>Create workspaces (restrict to the security group)</li>
-</ol>
-<p>Wait <strong>up to 15 minutes</strong> for propagation.</p>
-<h3 id="task-3-make-the-spn-a-fabric-administrator-and-capacity-admin">Task 3 — Make the SPN a Fabric Administrator and Capacity Admin</h3>
-<ul>
-<li>Microsoft 365 Admin Center → Roles → assign <strong>Fabric Administrator</strong> to the SPN.</li>
-<li>Azure Portal → your Fabric capacity → <strong>Admins</strong> → add the SPN&#39;s object ID.</li>
-</ul>
-<h3 id="task-4-configure-the-github-repo">Task 4 — Configure the GitHub repo</h3>
-<p>In your fork of this repo:</p>
-<ol>
-<li><strong>Variables</strong>: <code>AZURE_TENANT_ID</code>, <code>AZURE_CLIENT_ID</code>, <code>FABRIC_CAPACITY_ID</code>,
-<code>DEFAULT_OWNER_UPN</code>, <code>LIVE_CHECKS=true</code>.</li>
-<li><strong>Environment</strong>: create <code>production</code> with at least one required reviewer.</li>
-<li><strong>Branch protection</strong> on <code>main</code>: require PR review, require the <code>validate</code>
-status check, require CODEOWNERS review, restrict pushes to GitHub Actions.</li>
-</ol>
-<h3 id="task-5-install-the-fabric-core-mcp-server-remote">Task 5 — Install the Fabric Core MCP Server (remote)</h3>
-<p>In VS Code:</p>
-<ol>
-<li>Command palette → <strong>MCP: Add Server</strong> → <strong>HTTP</strong>.</li>
-<li>URL: <code>https://api.fabric.microsoft.com/v1/mcp/core</code></li>
-<li>Name: <code>fabric</code></li>
-<li>Authenticate in the browser.</li>
-</ol>
-<p>In Copilot CLI:</p>
-<pre><code class="language-bash">gh copilot mcp add fabric \
-  --url https://api.fabric.microsoft.com/v1/mcp/core \
-  --transport http
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Section</th>
+<th>Why the SPN needs it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Service principals can create workspaces, connections, and deployment pipelines</td>
+<td>Developer settings</td>
+<td>provision.py creates workspaces. It&#39;s off by default in new tenants.</td>
+</tr>
+<tr>
+<td>Service principals can call Fabric public APIs</td>
+<td>Developer settings</td>
+<td>The scripts&#39; other core API calls, such as adding workspace roles. Task 10 lists them.</td>
+</tr>
+<tr>
+<td>Service principals can access read-only admin APIs</td>
+<td>Admin API settings</td>
+<td>drift.py lists every workspace and its access.</td>
+</tr>
+<tr>
+<td>Service principals can access admin APIs used for updates</td>
+<td>Admin API settings</td>
+<td>Challenge 03 assigns workspaces to domains.</td>
+</tr>
+</tbody></table>
+<p>The first two replaced the single setting <strong>Service principals can use Fabric
+APIs</strong>. If <strong>Create workspaces</strong>, under Workspace settings, is limited to
+specific security groups, add <code>sg-fabric-workspace-provisioner</code> there too.
+Changes take up to 15 minutes to apply.</p>
+<p>The updates setting lets the SPN call every admin API that changes the tenant,
+including Update Tenant Setting. Keep only this SPN in the group, and limit who
+can change the repository&#39;s workflows and approve the <code>production</code> environment.</p>
+<h3 id="task-6-give-the-group-capacity-contributor-permissions">Task 6 — Give the group capacity Contributor permissions</h3>
+<p>Open your capacity in <strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Capacities</strong>, or in
+<strong>Admin portal</strong> &gt; <strong>Capacity settings</strong> &gt; <strong>Fabric capacity</strong>. Under
+<strong>Contributor permissions</strong>, select <strong>Specific users or security groups</strong> and
+add <code>sg-fabric-workspace-provisioner</code>. If the group isn&#39;t accepted, add the SPN
+<code>gh-fabric-workspace-provisioner</code> itself.</p>
+<p>Don&#39;t make either one a capacity administrator. Contributor permissions let the
+SPN create workspaces on the capacity, and assign a workspace to it when the SPN
+is that workspace&#39;s Admin.</p>
+<p>Find the capacity ID. In a Copilot CLI session with the Fabric Core MCP
+connected:</p>
+<pre><code class="language-text">List my Fabric capacities and show each one&#39;s ID, SKU, region and state.
 </code></pre>
-<h3 id="task-6-install-the-fabric-mcp-server-local">Task 6 — Install the Fabric MCP Server (local)</h3>
-<ol>
-<li>Install the <strong>Microsoft Fabric</strong> VS Code extension.</li>
-<li>Command palette → <strong>Fabric: Enable MCP server</strong>.</li>
-<li>Confirm the agent sees the new tools by asking
-<em>&quot;What <code>docs_*</code> tools do you have available?&quot;</em></li>
-</ol>
-<h3 id="task-7-install-at-least-one-skill-for-fabric">Task 7 — Install at least one Skill for Fabric</h3>
-<p>Pick one and install it:</p>
-<pre><code class="language-bash">copilot skill install spark-authoring-cli
-# or
-copilot skill install eventhouse-authoring-cli
+<p>Copilot calls <code>list_capacities</code>. Save the ID as a repository variable, with
+your capacity&#39;s ID in place of the placeholder value:</p>
+<pre><code class="language-bash">CAPACITY_ID=33333333-3333-3333-3333-333333333333
+gh variable set FABRIC_CAPACITY_ID --body &quot;$CAPACITY_ID&quot;
 </code></pre>
-<p>Confirm it appears in your agent&#39;s skill list.</p>
-<h3 id="task-8-run-the-smoke-test">Task 8 — Run the smoke test</h3>
-<p>Ask the agent, one by one:</p>
+<p><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/rules/policy.yaml" target="_blank" rel="noopener"><code>rules/policy.yaml</code></a> approves two capacities with
+placeholder IDs: <code>contosononprodf2</code> for <code>sbx</code>, <code>dev</code> and <code>stg</code>, and
+<code>contosoprodf4</code> for <code>prd</code>. While the IDs are placeholders, provision.py uses
+<code>FABRIC_CAPACITY_ID</code>, so both resolve to your lab capacity. Leave the file as it
+is.</p>
+<h3 id="task-7-configure-the-repository">Task 7 — Configure the repository</h3>
+<p>No MCP tool covers GitHub settings, so use <code>gh</code> and the repository settings.</p>
+<p>Set the variables the workflows read:</p>
+<pre><code class="language-bash">APP_ID=$(az ad app list --display-name gh-fabric-workspace-provisioner --query &quot;[0].appId&quot; -o tsv)
+gh variable set AZURE_CLIENT_ID --body &quot;$APP_ID&quot;
+gh variable set AZURE_TENANT_ID --body &quot;$(az account show --query tenantId -o tsv)&quot;
+</code></pre>
+<p>Leave <code>LIVE_CHECKS</code> and <code>DRY_RUN</code> unset, so both are <code>false</code>. Challenge 01 turns
+on live checks.</p>
+<p>Code owners approve every change. In
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/.github/CODEOWNERS" target="_blank" rel="noopener"><code>.github/CODEOWNERS</code></a>, replace
+<code>@your-org/fabric-governance-maintainers</code> with your team or your GitHub handle,
+then push the file:</p>
+<pre><code class="language-bash">git add .github/CODEOWNERS
+git commit -m &quot;Set code owners&quot;
+git push
+</code></pre>
+<p>Create the labels the drift workflow puts on its issues:</p>
+<pre><code class="language-bash">gh label create drift
+gh label create governance
+</code></pre>
+<p>Create the approval gate for provisioning. In <strong>Settings</strong> &gt; <strong>Environments</strong>,
+create <code>production</code> and add yourself or your team under <strong>Required reviewers</strong>.
+Under <strong>Deployment branches and tags</strong>, choose <strong>Selected branches and tags</strong>
+and add <code>main</code>.</p>
+<p>Turn Actions back on, and turn off the workflow that publishes this
+repository&#39;s website, which your copy doesn&#39;t need:</p>
+<pre><code class="language-bash">gh api --method PUT repos/your-org/fabric-governance/actions/permissions -F enabled=true
+gh workflow disable pages.yml
+</code></pre>
+<p>The validate, provision and drift workflows run on a self-hosted runner with
+the label <code>fabric-gov</code>. In <strong>Settings</strong> &gt; <strong>Actions</strong> &gt; <strong>Runners</strong> &gt; <strong>New
+self-hosted runner</strong>, follow the commands for the runner machine&#39;s operating
+system. When the configuration script asks for labels, enter <code>fabric-gov</code>.</p>
+<p>The drift and provision jobs sign the Azure CLI in as the SPN, and so does
+validate once live checks are on. The <code>azure/login</code> action clears every sign-in
+from the Azure CLI profile when the job ends. A runner that runs as your own
+user shares your profile, so each of those jobs would sign you out too. Give
+the runner its own profile. In the runner folder, run:</p>
+<pre><code class="language-bash">echo &quot;AZURE_CONFIG_DIR=$HOME/.azure-fabric-gov-runner&quot; &gt;&gt; .env
+</code></pre>
+<p>The runner reads <code>.env</code> when it starts, so restart it if it&#39;s already running.</p>
+<h3 id="task-8-smoke-test-the-chain">Task 8 — Smoke test the chain</h3>
+<p>In a Copilot CLI session with both Fabric MCP servers connected, send each
+prompt and check which tool answers it:</p>
 <table>
 <thead>
 <tr>
 <th>Prompt</th>
-<th>Expected behavior</th>
+<th>Server</th>
+<th>Tool</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>List all my Fabric workspaces.</code></td>
-<td>The agent calls <code>list_workspaces</code> and returns a JSON array (possibly empty).</td>
+<td>List the Fabric workspaces I can access.</td>
+<td><code>fabric</code></td>
+<td><code>list_workspaces</code></td>
 </tr>
 <tr>
-<td><code>Which Fabric workload types have API specs available?</code></td>
-<td>The agent calls <code>docs_workloads</code> and lists ≥ 6 workload types.</td>
+<td>List my Fabric capacities.</td>
+<td><code>fabric</code></td>
+<td><code>list_capacities</code></td>
 </tr>
 <tr>
-<td><code>Show me the OpenAPI spec for &quot;Lakehouse&quot;.</code></td>
-<td>The agent calls <code>docs_workload-api-spec</code> and returns the spec.</td>
+<td>What Fabric item types are available?</td>
+<td><code>fabric-local</code></td>
+<td><code>docs_list-item-types</code></td>
 </tr>
 <tr>
-<td><code>What capacities can I see in my tenant?</code></td>
-<td>The agent calls <code>list_capacities</code> and returns at least one capacity.</td>
+<td>Show the API specification for the Lakehouse item type.</td>
+<td><code>fabric-local</code></td>
+<td><code>docs_item-api-spec</code></td>
 </tr>
 </tbody></table>
-<p>Capture the agent&#39;s responses in your team notes.</p>
+<p>Then run the governance Skill. In a Copilot CLI session:</p>
+<pre><code class="language-text">/onelake-catalog-cli In dataowner-audit mode, which workspaces I administer have no domain assigned?
+</code></pre>
+<p>The dataowner-audit mode calls the Core API as you, so it covers the workspaces
+you administer. Challenge 03 assigns domains to the workspaces this repository
+manages.</p>
+<p>Now test the <code>validate</code> workflow on your runner with a pull request that changes
+a manifest:</p>
+<pre><code class="language-bash">git switch -c smoke-test
+printf &#39;\n&#39; &gt;&gt; workspaces/dev-plt-sample-hello.yaml
+git commit -am &quot;Smoke test the validate workflow&quot;
+git push -u origin smoke-test
+gh pr create --draft --fill
+sleep 15
+gh pr checks smoke-test --watch
+</code></pre>
+<p><code>gh pr checks</code> stops with &quot;no checks reported&quot; if the run hasn&#39;t started yet;
+run it again. The <code>validate</code> check passes and posts a comment with
+<code>**Overall:** ✅ PASS</code>. The run skips its
+<strong>Azure login (OIDC, optional live checks)</strong> step, because <code>LIVE_CHECKS</code> is
+unset; challenge 01 turns live checks on. Then close the pull request:</p>
+<pre><code class="language-bash">git switch main
+gh pr close smoke-test --delete-branch
+</code></pre>
+<p>Run the drift check on demand. It signs in through OIDC with the <code>github-main</code>
+credential, so it tests the chain from GitHub to Fabric:</p>
+<pre><code class="language-bash">gh workflow run drift.yml
+</code></pre>
+<p>The run succeeds and opens an issue, <strong>Fabric workspace drift detected</strong>,
+labeled <code>drift</code> and <code>governance</code>. drift.py exited with code 2 because it found
+differences: the report lists the sample under Missing, because nothing has
+provisioned it yet, and your tenant&#39;s other workspaces under Unmanaged. Close
+the issue:</p>
+<pre><code class="language-bash">ISSUE=$(gh issue list --label drift --json number --jq &#39;.[0].number&#39;)
+gh issue close &quot;$ISSUE&quot;
+</code></pre>
+<p>If the <strong>Azure login (OIDC)</strong> step fails, compare the subject in its error with
+the <code>github-main</code> credential from Task 4. If the run fails with exit code 3, a
+call returned 401 or 403. The log names the API and the setting to check;
+settings can take 15 minutes to apply.</p>
+<h3 id="task-9-protect-main">Task 9 — Protect main</h3>
+<p>Now that <code>validate</code> has run once, require it. In <strong>Settings</strong> &gt; <strong>Rules</strong> &gt;
+<strong>Rulesets</strong>, select <strong>New ruleset</strong> &gt; <strong>New branch ruleset</strong>:</p>
+<ol>
+<li>Name it <code>protect-main</code>, set <strong>Enforcement status</strong> to <strong>Active</strong>, and add
+the default branch under <strong>Target branches</strong>.</li>
+<li>Turn on <strong>Require a pull request before merging</strong>, with 1 required approval
+and <strong>Require review from Code Owners</strong>.</li>
+<li>Turn on <strong>Require status checks to pass</strong> and add <code>validate</code>.</li>
+<li>Turn on <strong>Block force pushes</strong>.</li>
+<li>In a solo lab you can&#39;t approve your own pull requests. Add <strong>Repository
+admin</strong> to the bypass list with <strong>For pull requests only</strong>, so you can merge
+your pull requests but can&#39;t push to <code>main</code> directly.</li>
+</ol>
+<p><code>validate</code> runs only when a pull request changes <code>workspaces/</code>, <code>rules/</code>,
+<code>schemas/</code>, <code>scripts/</code> or the workflow file. A pull request that changes other
+files never reports the check, so merging it also needs the bypass.</p>
+<h3 id="task-10-check-permissions-and-save-a-tenant-settings-baseline">Task 10 — Check permissions and save a tenant settings baseline</h3>
+<p>Each call the scripts make needs a tenant setting, a role or a permission.
+When a call returns 401 or 403, find it here:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Made by</th>
+<th>Tenant setting</th>
+<th>Role or permission</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Create Workspace</td>
+<td>provision.py</td>
+<td>Service principals can create workspaces, connections, and deployment pipelines</td>
+<td>Contributor permissions on the capacity</td>
+</tr>
+<tr>
+<td>Update Workspace</td>
+<td>provision.py</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>Admin of the workspace</td>
+</tr>
+<tr>
+<td>Assign to Capacity</td>
+<td>provision.py</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>Admin of the workspace and Contributor permissions on the capacity</td>
+</tr>
+<tr>
+<td>Add Workspace Role Assignment</td>
+<td>provision.py</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>Member or higher; only an Admin adds an Admin</td>
+</tr>
+<tr>
+<td>List Workspace Role Assignments</td>
+<td>provision.py</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>Member or higher</td>
+</tr>
+<tr>
+<td>Get Workspace</td>
+<td>provision.py</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>Viewer or higher</td>
+</tr>
+<tr>
+<td>List Workspaces</td>
+<td>provision.py, drift.py</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>None; it lists only the workspaces the caller has a role on</td>
+</tr>
+<tr>
+<td>List Capacities</td>
+<td>provision.py, if it has no capacity ID</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>None; it lists only the capacities the caller administers or has Contributor permissions on</td>
+</tr>
+<tr>
+<td>List Tags</td>
+<td>provision.py, validate.py live checks</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Apply Workspace Tags (Preview)</td>
+<td>provision.py</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>Admin of the workspace</td>
+</tr>
+<tr>
+<td>Admin List Workspaces, List Workspace Access Details (Preview)</td>
+<td>drift.py</td>
+<td>Service principals can access read-only admin APIs</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Get group (Microsoft Graph)</td>
+<td>validate.py live checks</td>
+<td>None</td>
+<td><code>GroupMember.Read.All</code> or <code>Group.Read.All</code></td>
+</tr>
+<tr>
+<td>Get user (Microsoft Graph)</td>
+<td>provision.py</td>
+<td>None</td>
+<td><code>User.Read.All</code></td>
+</tr>
+<tr>
+<td>List Tenant Settings</td>
+<td>export_tenant_settings.py, run as you</td>
+<td>None</td>
+<td>Fabric administrator</td>
+</tr>
+</tbody></table>
+<p>Tasks 4 to 6 gave the SPN its settings and permissions, and it&#39;s Admin of each
+workspace it creates. Admin List Workspaces and List Workspace Access Details
+each allow 200 requests an hour, and drift.py calls Access Details once for
+each managed workspace. List Tags and List Tenant Settings allow 25 requests a
+minute. When a call returns 429, <code>_fabric.py</code> waits and retries. Challenge 03
+adds admin calls for domains and the metadata scanner, which need the two
+admin API settings from Task 5.</p>
+<p>A Fabric administrator can change any tenant setting in the portal, with no
+pull request or review. Save a baseline now, while the settings are as you set
+them in Task 5, so challenge 12 can compare later exports with it. No MCP tool
+reads tenant settings, so a script calls the admin REST API. Work on a branch:</p>
+<pre><code class="language-bash">git switch -c tenant-baseline
+</code></pre>
+<p>Save this as <code>scripts/export_tenant_settings.py</code>. It reuses the sign-in,
+retries and paging in <code>_fabric.py</code>:</p>
+<pre><code class="language-python">#!/usr/bin/env python3
+&quot;&quot;&quot;Save the tenant settings to tenant/export/&lt;YYYY-MM-DD&gt;.json.
+
+Run it as a Fabric administrator. The file holds one JSON object with the
+settings under &quot;tenantSettings&quot;. Exit codes: 0 saved; 3 a call returned 401 or 403.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+import _fabric as fab
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+EXPORT_DIR = REPO_ROOT / &quot;tenant&quot; / &quot;export&quot;
+EXIT_AUTH = 3
+HINT = (&quot;Run this as a Fabric administrator, or as a service principal in the tenant &quot;
+        &quot;setting &#39;Service principals can access read-only admin APIs&#39;.&quot;)
+
+
+def main() -&gt; int:
+    try:
+        settings = fab._paged(f&quot;{fab.FABRIC_BASE}/admin/tenantsettings&quot;, hint=HINT)
+    except fab.AuthError as e:
+        print(f&quot;error: {e}&quot;, file=sys.stderr)
+        return EXIT_AUTH
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    out = EXPORT_DIR / f&quot;{date.today().isoformat()}.json&quot;
+    out.write_text(json.dumps({&quot;tenantSettings&quot;: settings}, indent=2) + &quot;\n&quot;, encoding=&quot;utf-8&quot;)
+    print(f&quot;Saved {len(settings)} tenant settings to {out.relative_to(REPO_ROOT)}&quot;)
+    return 0
+
+
+if __name__ == &quot;__main__&quot;:
+    sys.exit(main())
+</code></pre>
+<p>Run it as yourself. <code>_fabric.py</code> uses your Azure CLI sign-in from Task 4; if
+it has expired, run <code>az login --allow-no-subscriptions</code> again:</p>
+<pre><code class="language-bash">.venv/bin/python scripts/export_tenant_settings.py
+</code></pre>
+<p>It prints how many settings it saved and the file&#39;s path, such as
+<code>tenant/export/2026-11-27.json</code>. Exit code 3 means the call returned 401 or
+403: check that you signed in with a Fabric administrator account.</p>
+<p>Check the four settings from Task 5 in the file:</p>
+<pre><code class="language-bash">.venv/bin/python - &lt;&lt;&#39;EOF&#39;
+import glob, json
+path = sorted(glob.glob(&quot;tenant/export/*.json&quot;))[-1]
+for s in json.load(open(path))[&quot;tenantSettings&quot;]:
+    title = s.get(&quot;title&quot;) or &quot;&quot;
+    if &quot;service principal&quot; in title.lower():
+        groups = &quot;, &quot;.join(g[&quot;name&quot;] for g in s.get(&quot;enabledSecurityGroups&quot;) or [])
+        print(f&quot;{title} | {s[&#39;enabled&#39;]} | {groups}&quot;)
+EOF
+</code></pre>
+<p>Each of the four shows <code>True</code> and <code>sg-fabric-workspace-provisioner</code>, with no
+other group. Other settings about service principals may print too. The file
+names your tenant&#39;s security groups, so keep it in your private copy.</p>
+<p>Commit the script and the baseline, and open a pull request:</p>
+<pre><code class="language-bash">git add scripts/export_tenant_settings.py tenant/export
+git commit -m &quot;Save the tenant settings baseline&quot;
+git push -u origin tenant-baseline
+gh pr create --fill
+sleep 15
+gh pr checks --watch
+</code></pre>
+<p>The pull request changes <code>scripts/</code>, so <code>validate</code> runs and checks every
+manifest, because a change under <code>scripts/</code> can change any manifest&#39;s result.
+Its comment lists the sample with <code>- ✅ All rules passed.</code> When the check
+passes, merge the pull request and open the provision run:</p>
+<pre><code class="language-bash">gh pr merge --merge --admin --delete-branch
+git switch main
+git pull
+sleep 15
+RUN_ID=$(gh run list --workflow provision.yml --limit 1 --json databaseId --jq &#39;.[0].databaseId&#39;)
+gh run view &quot;$RUN_ID&quot; --web
+</code></pre>
+<p>The merge changed <code>scripts/</code>, so the provision workflow started and waits for
+approval in the <code>production</code> environment. Challenge 01 provisions the first
+workspaces, so don&#39;t approve this run. In the browser, select
+<strong>Review deployments</strong>, check <code>production</code> and select <strong>Reject</strong>. The run
+fails, as expected.</p>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> The four MCP/Skills smoke-test prompts above each return a useful answer.</li>
-<li class="task"><input disabled="" type="checkbox"> The federated credential for <code>pull_request</code> works — you can open a draft PR
-against your fork and the <code>validate</code> workflow runs without auth errors
-(it can fail on the manifest, that&#39;s fine).</li>
-<li class="task"><input disabled="" type="checkbox"> You can describe the identity chain from PR to Fabric REST API in 60 seconds.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>copilot mcp list</code> shows <code>fabric</code> and <code>fabric-local</code>, and the smoke test
+prompts called tools from both.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>/skills list</code> shows <code>onelake-catalog-cli</code>, and its dataowner-audit
+prompt answered.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>gh-fabric-workspace-provisioner</code> has three federated credentials, no
+secret or certificate, and no admin role.</li>
+<li class="task"><input disabled="" type="checkbox"> The four service principal settings are enabled for
+<code>sg-fabric-workspace-provisioner</code> only, and the group has Contributor
+permissions on your capacity.</li>
+<li class="task"><input disabled="" type="checkbox"> The smoke test pull request&#39;s <code>validate</code> check passed.</li>
+<li class="task"><input disabled="" type="checkbox"> A manual drift run signed in through OIDC and opened an issue labeled
+<code>drift</code> and <code>governance</code>, and you closed it.</li>
+<li class="task"><input disabled="" type="checkbox"> A ruleset requires a reviewed pull request and the <code>validate</code> check to
+change <code>main</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>tenant/export/</code> on <code>main</code> holds a baseline with your tenant settings
+under <code>tenantSettings</code>, and the four service principal settings in it
+are enabled for <code>sg-fabric-workspace-provisioner</code> only.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li>Wire a second Skill (e.g., <code>eventhouse-authoring-cli</code> in addition to <code>spark-authoring-cli</code>)
-and demonstrate the agent picking between them based on intent.</li>
-<li>Replace the hosted runner with the <strong>self-hosted runner</strong> under
-<code>~/actions-runner-fabric-gov</code>. Verify <code>runs-on: [self-hosted, fabric-gov]</code> works
-by re-running a <code>validate</code> job.</li>
-<li>Configure <strong>Microsoft Graph MCP</strong> so email-to-objectId resolution works for role
-assignment prompts.</li>
+<li><p><strong>Microsoft MCP Server for IT Admins.</strong> It lets chat find users and groups by
+name and look up the object IDs that the Core MCP role tools take. It
+supports delegated permissions only, so it runs as you, never as the SPN, and
+no task needs it. To set it up:</p>
+<ol>
+<li>A Cloud Application Administrator or Application Administrator registers
+an app for &quot;Accounts in this organizational directory only&quot;.</li>
+<li>In the app&#39;s <strong>Manifest</strong>, add <code>http://127.0.0.1</code> to
+<code>publicClient.redirectUris</code>. The portal&#39;s redirect URI box rejects it.</li>
+<li>Add the delegated Microsoft Graph permissions <code>MCP.Server.Access</code>,
+<code>User.Read</code> and <code>EntitlementMgmt-SubjectAccess.ReadWrite</code>, plus what your
+prompts need, such as <code>User.Read.All</code>. Grant admin consent.</li>
+<li>Add the server under <code>mcpServers</code> in <code>~/.copilot/mcp-config.json</code>:</li>
+</ol>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;mcp-admin&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://mcp.svc.cloud.microsoft/admin&quot;,
+      &quot;headers&quot;: {},
+      &quot;tools&quot;: [&quot;*&quot;],
+      &quot;oauthClientId&quot;: &quot;&lt;REGISTERED_APP_CLIENT_ID&gt;&quot;,
+      &quot;oauthPublicClient&quot;: true
+    }
+  }
+}
+</code></pre>
+<p>If you set up Microsoft MCP Server for Enterprise at
+<code>https://mcp.svc.cloud.microsoft/enterprise</code>, move to <code>/admin</code>. The older
+endpoint keeps working for a few months.</p>
+</li>
+<li><p><strong>See the tenant as an administrator.</strong> As a Fabric administrator, run
+<code>/onelake-catalog-cli</code> in admin-audit mode and compare the result with
+dataowner-audit. The admin-audit mode reads admin APIs and covers every
+workspace.</p>
+</li>
+<li><p><strong>Unattended runs.</strong> Run a read-only prompt from a script with
+<code>copilot -p &quot;List my Fabric capacities.&quot;</code>, and allow only the tools it needs
+with <code>--allow-tool</code>. Keep <code>--allow-all</code> for a sandbox. In automation, sign in
+with a fine-grained personal access token that has the <strong>Copilot Requests</strong>
+permission, in <code>COPILOT_GITHUB_TOKEN</code>.</p>
+</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li>The remote Fabric Core MCP <strong>always</strong> uses your Entra identity, not the SPN&#39;s.
-When you &quot;verify your work&quot; via the agent, you confirm what <em>you</em> can see,
-not what the SPN sees. For SPN-side verification, run the workflow.</li>
+<li>The Core server lists only what you can access. The drift check uses admin
+APIs to see every workspace.</li>
+<li>Only the local server has the docs tools (<code>docs_list-item-types</code>,
+<code>docs_item-api-spec</code>, <code>docs_platform-api-spec</code>, <code>docs_item-definitions</code>,
+<code>docs_best-practices</code> and <code>docs_api-examples</code>) and
+<code>core_get-operation-state</code>.</li>
+<li>No MCP tool covers tags, domains, tenant settings, sensitivity labels, admin
+APIs, external data shares, network rules, Git integration or Fabric
+policies. Those steps use the portal, REST, the Fabric CLI or Terraform.</li>
+<li>Write tools such as <code>delete_workspace</code> act at once, as you. A change made in
+chat is drift until a manifest says the same.</li>
+<li><code>/mcp</code> in a session shows each server&#39;s status.</li>
 </ul>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>Each Skill ships its own README. Open it from the <a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric
-repository</a> before you call it
-for the first time so you know which prompts it understands.</li>
+<li><code>/onelake-catalog-cli</code> has data owner modes, which use the Core API and see
+the workspaces you administer, and admin modes, which need a Fabric
+administrator.</li>
+<li>Skill names in older notes may no longer exist. <code>/skills list</code> shows the
+current ones.</li>
+<li><code>fabric-skills</code> registers its own MCP servers (FabricIQ, powerbi-modeling-mcp
+and fabric-sqlendpoint), not the Core server you added in Task 2.</li>
+</ul>
+<h2 id="repository-files">Repository files</h2>
+<ul>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/validate.py" target="_blank" rel="noopener"><code>scripts/validate.py</code></a>,
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/provision.py" target="_blank" rel="noopener"><code>scripts/provision.py</code></a>,
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/drift.py" target="_blank" rel="noopener"><code>scripts/drift.py</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/_fabric.py" target="_blank" rel="noopener"><code>scripts/_fabric.py</code></a></li>
+<li><code>scripts/export_tenant_settings.py</code> and <code>tenant/export/</code>, which Task 10 adds</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/rules/policy.yaml" target="_blank" rel="noopener"><code>rules/policy.yaml</code></a></li>
+<li><code>workspaces/dev-plt-sample-hello.yaml</code></li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/validate.yml" target="_blank" rel="noopener"><code>.github/workflows/validate.yml</code></a>,
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/provision.yml" target="_blank" rel="noopener"><code>provision.yml</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/drift.yml" target="_blank" rel="noopener"><code>drift.yml</code></a></li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/.github/CODEOWNERS" target="_blank" rel="noopener"><code>.github/CODEOWNERS</code></a></li>
 </ul>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="doc-setup.html"><code>docs/setup.md</code></a></li>
-<li><a href="doc-mcp-and-skills.html"><code>docs/mcp-and-skills.md</code></a></li>
-<li><a href="doc-identity-model.html"><code>docs/identity-model.md</code></a></li>
-<li><a href="doc-troubleshooting.html"><code>docs/troubleshooting.md</code></a></li>
-<li><a href="https://learn.microsoft.com/azure/active-directory/workload-identities/workload-identity-federation-create-trust" target="_blank" rel="noopener">Workload identity federation for GitHub Actions</a></li>
+<li><a href="doc-identity-model.html">Identity model</a></li>
+<li><a href="doc-mcp-and-skills.html">MCP servers and Skills</a></li>
+<li><a href="doc-troubleshooting.html">Troubleshooting</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/about-tenant-settings" target="_blank" rel="noopener">About tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-developer" target="_blank" rel="noopener">Developer tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-admin-api-settings" target="_blank" rel="noopener">Admin API tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis" target="_blank" rel="noopener">Enable service principal authentication for admin APIs</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/tenants/list-tenant-settings" target="_blank" rel="noopener">List Tenant Settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/roles-workspaces" target="_blank" rel="noopener">Roles in workspaces in Microsoft Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-govern" target="_blank" rel="noopener">Govern in the OneLake catalog</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/capacity-settings" target="_blank" rel="noopener">Capacity settings</a></li>
+<li><a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust" target="_blank" rel="noopener">Configure a federated identity credential</a></li>
+<li><a href="https://learn.microsoft.com/entra/workload-id/workload-identities-github-immutable-subjects" target="_blank" rel="noopener">Migrate GitHub Actions federated credentials to immutable subjects</a></li>
+<li><a href="https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent" target="_blank" rel="noopener">Grant tenant-wide admin consent</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/overview-core-mcp-server" target="_blank" rel="noopener">Fabric Core MCP Server</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/get-started-core" target="_blank" rel="noopener">Get started with the Fabric Core MCP Server</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Fabric Core MCP Server tools</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/pro-dev-local/get-started-local" target="_blank" rel="noopener">Get started with the local Fabric MCP Server</a></li>
+<li><a href="https://learn.microsoft.com/graph/mcp-server/get-started" target="_blank" rel="noopener">Get started with Microsoft MCP Server for IT Admins</a></li>
+<li><a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli" target="_blank" rel="noopener">Installing GitHub Copilot CLI</a></li>
+<li><a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers" target="_blank" rel="noopener">Adding MCP servers for GitHub Copilot CLI</a></li>
+<li><a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills" target="_blank" rel="noopener">Adding skills to GitHub Copilot CLI</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/oidc" target="_blank" rel="noopener">OpenID Connect reference</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments" target="_blank" rel="noopener">Deployments and environments</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments" target="_blank" rel="noopener">Reviewing deployments</a></li>
+<li><a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository" target="_blank" rel="noopener">Creating rulesets for a repository</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners" target="_blank" rel="noopener">Adding self-hosted runners</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/run-scripts" target="_blank" rel="noopener">Running scripts before or after a job</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-create-the-spn-security-group-and-federated-credentials">Task 1 — Create the SPN, security group, and federated credentials</a><a class="lvl-3" href="#task-2-enable-tenant-settings">Task 2 — Enable tenant settings</a><a class="lvl-3" href="#task-3-make-the-spn-a-fabric-administrator-and-capacity-admin">Task 3 — Make the SPN a Fabric Administrator and Capacity Admin</a><a class="lvl-3" href="#task-4-configure-the-github-repo">Task 4 — Configure the GitHub repo</a><a class="lvl-3" href="#task-5-install-the-fabric-core-mcp-server-remote">Task 5 — Install the Fabric Core MCP Server (remote)</a><a class="lvl-3" href="#task-6-install-the-fabric-mcp-server-local">Task 6 — Install the Fabric MCP Server (local)</a><a class="lvl-3" href="#task-7-install-at-least-one-skill-for-fabric">Task 7 — Install at least one Skill for Fabric</a><a class="lvl-3" href="#task-8-run-the-smoke-test">Task 8 — Run the smoke test</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-make-a-private-copy">Task 1 — Make a private copy</a><a class="lvl-3" href="#task-2-connect-copilot-cli-to-fabric">Task 2 — Connect Copilot CLI to Fabric</a><a class="lvl-3" href="#task-3-install-the-fabric-skills">Task 3 — Install the Fabric Skills</a><a class="lvl-3" href="#task-4-create-the-service-principal">Task 4 — Create the service principal</a><a class="lvl-3" href="#task-5-turn-on-the-service-principal-tenant-settings">Task 5 — Turn on the service principal tenant settings</a><a class="lvl-3" href="#task-6-give-the-group-capacity-contributor-permissions">Task 6 — Give the group capacity Contributor permissions</a><a class="lvl-3" href="#task-7-configure-the-repository">Task 7 — Configure the repository</a><a class="lvl-3" href="#task-8-smoke-test-the-chain">Task 8 — Smoke test the chain</a><a class="lvl-3" href="#task-9-protect-main">Task 9 — Protect main</a><a class="lvl-3" href="#task-10-check-permissions-and-save-a-tenant-settings-baseline">Task 10 — Check permissions and save a tenant settings baseline</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#repository-files">Repository files</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>

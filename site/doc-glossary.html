@@ -59,21 +59,35 @@
 <li><strong>Workspace</strong> — the unit of collaboration and access control in Fabric. Hosts items.</li>
 <li><strong>Item</strong> — anything inside a workspace: lakehouse, warehouse, notebook, semantic model,
 pipeline, eventhouse, KQL database, eventstream, reflex/activator, dataflow, mirror, etc.</li>
-<li><strong>Capacity</strong> — the compute/SKU (F2, F4, F64…) backing one or more workspaces. Required
-for almost all Fabric workloads. Capacity admins are distinct from workspace admins.</li>
-<li><strong>Domain / subdomain</strong> — a tenant-wide grouping of workspaces for governance and
-discoverability. Managed via the Fabric admin portal or admin API.</li>
+<li><strong>Capacity</strong> — the compute, sold as F SKUs (F2, F4, F64…), that runs one or more
+workspaces. Most Fabric workloads need one. Capacity administrators manage it, and
+capacity contributors can add workspaces to it.</li>
+<li><strong>Domain / subdomain</strong> — a grouping of workspaces by business area, for governance and
+discovery. A Fabric administrator creates domains in <strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt;
+<strong>Domains</strong> and names their domain administrators.</li>
 <li><strong>OneLake</strong> — the single, tenant-wide data lake underneath Fabric. Items that contain
 data (lakehouses, warehouses, KQL DBs) are projections over OneLake.</li>
-<li><strong>OneLake catalog</strong> — searchable index of items across the tenant.</li>
-<li><strong>Tenant setting</strong> — a Fabric admin portal toggle that scopes a capability to all users,
-a security group, or none.</li>
+<li><strong>OneLake catalog</strong> — searchable index of items across the tenant. Its <strong>Govern</strong>
+section shows governance insights and, depending on your role, admin experiences such
+as tenant settings, domains and capacities.</li>
+<li><strong>Tenant setting</strong> — a switch that turns a Fabric feature on for the entire
+organization or for specific security groups, or off. A Fabric administrator sets it in
+<strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>, or in
+<strong>Settings</strong> &gt; <strong>Admin portal</strong> &gt; <strong>Tenant settings</strong> where Govern isn&#39;t available.</li>
 <li><strong>Endorsement</strong> — Promoted or Certified label on an item that signals trust.</li>
-<li><strong>Sensitivity label</strong> — Microsoft Purview MIP label (Public, General, Confidential,
-Highly Confidential, plus sublabels). Drives encryption, access, and visibility.</li>
-<li><strong>Capacity admin</strong> — granted per-capacity; required for <code>assignToCapacity</code> calls.</li>
-<li><strong>Fabric Administrator</strong> — tenant-wide role; required for admin APIs (domains,
-list-all-workspaces, sensitivity label apply).</li>
+<li><strong>Sensitivity label</strong> — a Microsoft Purview Information Protection label, such as
+Public, General, Confidential or Highly Confidential, plus sublabels. In Fabric, labels
+apply to items, not workspaces. A label&#39;s protection settings can encrypt data and
+restrict access.</li>
+<li><strong>Capacity administrator</strong> — manages a capacity&#39;s settings and contributors, and can
+add or remove its workspaces. The RVAS service principal is never one.</li>
+<li><strong>Capacity contributor</strong> — a user or security group in a capacity&#39;s Contributor
+permissions, which can add workspaces to the capacity. Assign To Capacity needs this
+and the Admin role on the workspace.</li>
+<li><strong>Fabric administrator</strong> — the Microsoft Entra role with full access to Fabric
+management, including tenant settings and domains. A user who calls an admin API needs
+it. A service principal doesn&#39;t: its security group needs the admin API tenant settings
+instead, so the RVAS service principal is never one.</li>
 <li><strong>Deployment pipeline</strong> — Fabric-native promotion mechanism between dev / test / prod
 workspaces.</li>
 <li><strong>Fabric Data Agent</strong> — a configurable, governed Q&amp;A agent that queries lakehouses,
@@ -81,48 +95,78 @@ warehouses, semantic models, KQL DBs or ontologies on behalf of users.</li>
 </ul>
 <h2 id="identity">Identity</h2>
 <ul>
-<li><strong>SPN / Service principal</strong> — the machine identity of an Entra app registration in this
-tenant. RVAS uses one SPN (<code>gh-fabric-workspace-provisioner</code>).</li>
-<li><strong>Federated credential</strong> — Entra-side configuration that trusts a specific external
-issuer (here: GitHub Actions) + subject (here: a repo + branch / environment).</li>
-<li><strong>OIDC</strong> — OpenID Connect; the protocol used by GitHub to mint a short-lived token
-that Entra trades for an Entra access token.</li>
-<li><strong>CODEOWNERS</strong> — GitHub file listing who must approve changes to which paths.</li>
-<li><strong>Branch protection</strong> — GitHub rule set on <code>main</code> requiring PR review, status checks,
-signed commits, etc.</li>
+<li><strong>Service principal (SPN)</strong> — the identity of an Entra app registration in a tenant.
+The RVAS uses one, for the app registration <code>gh-fabric-workspace-provisioner</code>, as a
+member of the security group <code>sg-fabric-workspace-provisioner</code>. The group holds the
+tenant settings and the capacity Contributor permissions, and the service principal is
+Admin of the workspaces it manages. See <a href="doc-identity-model.html">Identity model</a>.</li>
+<li><strong>Federated credential</strong> — a setting on an Entra app registration that trusts tokens
+from an external issuer, here GitHub Actions, for one subject. The subject starts with
+the repository, as <code>repo:&lt;owner&gt;/&lt;repo&gt;</code> or, with immutable subject claims,
+<code>repo:&lt;owner&gt;@&lt;owner-id&gt;/&lt;repo&gt;@&lt;repo-id&gt;</code>. It ends with the branch, the environment or
+<code>pull_request</code>, so each workflow needs its own credential.</li>
+<li><strong>OIDC</strong> — OpenID Connect. GitHub gives each workflow job a short-lived OIDC token, and
+Entra exchanges it for an access token when a federated credential matches its subject.
+The workflows need no secrets.</li>
+<li><strong>CODEOWNERS</strong> — a GitHub file that names the owners of paths in the repository. A
+branch protection rule or ruleset that requires review from Code Owners makes their
+approval mandatory.</li>
+<li><strong>Branch protection</strong> — a branch protection rule or ruleset on <code>main</code>. Here it requires
+a pull request, review from Code Owners and the <code>validate</code> status check.</li>
 <li><strong>GitHub environment</strong> — a deployment target with optional required reviewers, wait
-timers, and secrets. RVAS uses <code>production</code> as the manual-approval gate.</li>
+timers, and secrets. The RVAS uses <code>production</code> as the approval gate for <code>provision</code>. A
+job that uses an environment sends its name in the OIDC subject.</li>
 </ul>
 <h2 id="governance-purview">Governance / Purview</h2>
 <ul>
-<li><strong>Drift</strong> — divergence between declared (manifest) state and live (tenant) state.</li>
-<li><strong>Unmanaged</strong> — a tenant resource with no manifest in the repo.</li>
-<li><strong>Orphan manifest</strong> — a manifest in the repo whose tenant resource was deleted out of band.</li>
-<li><strong>Adoption</strong> — bringing an existing tenant resource under repo management by writing
-a manifest and applying the <code>managed-by:</code> marker.</li>
+<li><strong>Drift</strong> — a difference between what a manifest declares and what the tenant has.</li>
+<li><strong>Unmanaged</strong> — an active workspace of type <code>Workspace</code> that has no manifest. Personal
+workspaces don&#39;t count.</li>
+<li><strong>Missing workspace (orphan manifest)</strong> — a manifest with no active workspace of its
+name in the tenant, for example because someone deleted the workspace outside the
+repository.</li>
+<li><strong>Not visible</strong> — a managed workspace the service principal has no role on, so
+<code>drift.py</code> can&#39;t read its description.</li>
+<li><strong>Adoption</strong> — bringing an existing workspace under repository management. One of its
+Admins adds the service principal as Admin, then you merge a manifest with the
+workspace&#39;s exact name. The next provisioning run updates its description and capacity,
+and adds the missing owners and tags.</li>
 <li><strong>DLP</strong> — Data Loss Prevention; Purview policies that block sensitive data movement.</li>
-<li><strong>DSPM</strong> — Data Security Posture Management; Purview signals about risk in data sources.</li>
+<li><strong>DSPM</strong> — Data Security Posture Management, a Microsoft Purview solution that reports
+data security risks, including in Fabric. Once it&#39;s set up, its Activity Explorer also
+shows interactions with Copilot in Fabric and Fabric data agents. Purview support is GA
+for Copilot for Power BI and Preview for the rest. No Fabric API, Core MCP tool or Skill
+reads its findings, so review them in the Purview portal and record what you find as evidence.</li>
 <li><strong>Audit log</strong> — Fabric + Purview record of every action with actor identity.</li>
 </ul>
 <h2 id="mcp-skills">MCP / Skills</h2>
 <ul>
 <li><strong>MCP</strong> — Model Context Protocol; a standard for AI agents to call typed tools.</li>
-<li><strong>MCP server</strong> — process exposing tools to MCP clients. May be remote (Fabric Core)
-or local (Fabric local MCP).</li>
+<li><strong>MCP server</strong> — a process that exposes tools to MCP clients. It runs remotely, like
+the Fabric Core MCP Server, or on your machine, like the Fabric MCP Server. See
+<a href="doc-mcp-and-skills.html">Fabric MCP servers and Skills</a>.</li>
 <li><strong>MCP tool</strong> — a single typed operation an agent can invoke.</li>
 <li><strong>Skill (for Fabric)</strong> — a packaged set of agent instructions + tool calls that
 solves a workload-specific task (e.g., &quot;create a KQL database with these tables&quot;).</li>
 </ul>
 <h2 id="this-repo">This repo</h2>
 <ul>
-<li><strong>Manifest</strong> — a YAML file under <code>workspaces/</code>, <code>items/</code>, <code>domains/</code>, etc. that
-declares the desired state of one resource.</li>
-<li><strong>Policy</strong> — <code>rules/policy.yaml</code>; declarative rules the validator enforces.</li>
-<li><strong>Validator</strong> — <code>scripts/validate.py</code>; schema + policy checker that runs in PRs.</li>
-<li><strong>Provisioner</strong> — <code>scripts/provision.py</code>; idempotent applier that runs on merge.</li>
-<li><strong>Drift detector</strong> — <code>scripts/drift.py</code>; nightly reconciliation between repo and tenant.</li>
-<li><strong>Marker</strong> — <code>managed-by:gh:&lt;org&gt;/&lt;repo&gt;@&lt;sha&gt;</code> string written into a workspace
-description so drift can identify repo-managed resources.</li>
+<li><strong>Manifest</strong> — a YAML file that declares the desired state of one resource. The
+shipped scripts read workspace manifests, each saved as <code>workspaces/&lt;name&gt;.yaml</code>, such
+as <code>workspaces/dev-plt-sample-hello.yaml</code>.</li>
+<li><strong>Policy</strong> — <code>rules/policy.yaml</code>: the rules and allow lists the validator applies.
+The agent backend in <code>api/</code> has a copy, <code>api/policy.yaml</code>, which must stay identical.</li>
+<li><strong>Validator</strong> — <code>scripts/validate.py</code>: checks manifests against the schema and the
+rules. The <code>validate</code> workflow runs it on pull requests and comments with the results.</li>
+<li><strong>Provisioner</strong> — <code>scripts/provision.py</code>: creates or updates each workspace from its
+manifest. The <code>provision</code> workflow runs it after a merge to <code>main</code>, once someone
+approves the <code>production</code> environment.</li>
+<li><strong>Drift detector</strong> — <code>scripts/drift.py</code>: compares the tenant&#39;s workspaces with the
+manifests. The <code>drift</code> workflow runs it daily and opens an issue when it finds drift.</li>
+<li><strong>Marker</strong> — a <code>managed-by:</code> string at the end of a workspace description that names
+the managing repository and commit. The shipped scripts don&#39;t use one: <code>provision.py</code>
+sets the description from the manifest, and <code>drift.py</code> matches workspaces to
+manifests by name.</li>
 </ul>
 
         </article>

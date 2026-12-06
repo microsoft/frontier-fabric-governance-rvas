@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Agentic Governance Blueprint for Fabric · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Use Git-reviewed manifests to manage Microsoft Fabric workspaces and extend governance to items, access, and deployment pipelines. Fabric Skills and GitHub Copilot powered">
+  <meta name="description" content="Use Git-reviewed manifests to manage Microsoft Fabric workspaces and extend governance to items, access, the OneLake catalog, OneLake security, network rules, tenant setti…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@
   <header class="container hero hero-compact" data-stage="foundation">
     <div class="eyebrow"><span class="eyebrow-line"></span>Project</div>
     <h1 class="doc-h1">Agentic Governance Blueprint for Fabric</h1>
-    <p class="doc-tagline">Use Git-reviewed manifests to manage Microsoft Fabric workspaces and extend governance to items, access, and deployment pipelines. Fabric Skills and GitHub Copilot powered</p>
+    <p class="doc-tagline">Use Git-reviewed manifests to manage Microsoft Fabric workspaces and extend governance to items, access, the OneLake catalog, OneLake security, network rules, tenant setti…</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/README.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -54,12 +54,16 @@
       <div class="doc-layout">
         <article class="prose">
 <p>Use Git-reviewed manifests to manage Microsoft Fabric workspaces and extend governance
-to items, access, and deployment pipelines. Fabric Skills and GitHub Copilot powered
-by <em>skills-for-fabricAgents</em> help teams write templates, check policy, and repeat deployments.</p>
+to items, access, the OneLake catalog, OneLake security, network rules, tenant settings,
+and deployment pipelines. GitHub Copilot CLI, the Fabric MCP servers, and
+<a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a> help teams write
+manifests, check policy, and repeat deployments.</p>
 <blockquote>
-<p>Treat the Fabric tenant as <strong>declarative infrastructure</strong>. Nothing exists unless a YAML
-manifest for it lives in <code>main</code>, was reviewed via Pull Request, and was provisioned by a
-service principal through GitHub Actions.</p>
+<p>Treat the Fabric tenant as <strong>declarative infrastructure</strong>. Nothing exists unless a
+definition for it lives in <code>main</code> and was reviewed in a pull request. GitHub Actions
+applies most of it through a service principal that isn&#39;t a Fabric administrator or a
+capacity administrator. A person with the right role does the rest, such as labeling or
+certifying an item, activating a policy set, or updating dev from <code>main</code>.</p>
 </blockquote>
 <h2 id="who-this-is-for">Who this is for</h2>
 <ul>
@@ -68,23 +72,30 @@ service principal through GitHub Actions.</p>
 <li><strong>Data engineers</strong> who need a safe, repeatable way to land lakehouses, warehouses,
 and notebooks inside a governance frame.</li>
 </ul>
-<h2 id="what-you39ll-learn">What you&#39;ll learn</h2>
+<p><a href="doc-persona-training-plan.html"><code>docs/persona-training-plan.md</code></a> gives each persona a
+challenge order, Learn training, and a certification to aim for.</p>
+<h2 id="what-youll-learn">What you&#39;ll learn</h2>
 <p>The RVAS (Real Value Acceleration Solutions) challenges build a PR-driven governance
 plane. Choose the areas your team needs:</p>
 <ol>
-<li>Workspace lifecycle (create / update / decommission / drift detect)</li>
+<li>Workspace lifecycle (create / update / retire / drift detect)</li>
 <li>Item lifecycle (lakehouse, notebook, warehouse, semantic model)</li>
-<li>Domains, capacities, sensitivity labels, endorsement</li>
+<li>Domains, capacities, sensitivity labels, and who can certify items</li>
 <li>Group-based access with expiring assignments and access reviews</li>
 <li>Bronze/Silver/Gold (medallion) bootstrap with policy-correct defaults</li>
-<li>Governed Fabric Data Agents with allow-listed data sources</li>
-<li>Real-time audit &amp; observability dashboards</li>
+<li>Governed Fabric data agents over declared data sources they&#39;re cleared to read</li>
+<li>Real-time audit and observability, with a governance report and alerts</li>
 <li>Cross-environment promotion via Fabric deployment pipelines</li>
+<li>OneLake catalog metadata: owners, descriptions, tags, and endorsement audits</li>
+<li>OneLake security roles as code, with a dry run on each PR and a denied-read test</li>
+<li>Network exfiltration guardrails: outbound access, inbound IP rules, and data shares</li>
+<li>Tenant settings, capacity overrides, and Fabric policies as code, with drift reports</li>
+<li>Purview Data Governance transition: inventory, gap register, RACI, and a pilot domain</li>
 </ol>
 <p>Every challenge teaches you how to do the same job two ways:</p>
 <ul>
-<li><strong>Conversationally</strong>, through the <strong>Fabric Core MCP Server</strong> and <strong>Fabric local MCP</strong>
-from inside VS Code or GitHub Copilot CLI.</li>
+<li><strong>Conversationally</strong>, through the <strong>Fabric MCP servers</strong> and <strong>Skills for Fabric</strong> in
+GitHub Copilot CLI.</li>
 <li><strong>Declaratively</strong>, through manifests + PRs + Actions, so the same operation is
 reviewable, auditable, and replayable.</li>
 </ul>
@@ -97,44 +108,58 @@ reviewable, auditable, and replayable.</li>
 │ 01 — Workspace as code   │  PR → validate → OIDC provision → drift
 └────────────┬─────────────┘
              │
-   ┌─────────┼──────────────────────────────┬──────────────┐
-   │         │                              │              │
-┌──▼──┐  ┌───▼────┐   ┌─────────────┐  ┌────▼────┐   ┌─────▼────┐
-│ 02  │  │  03    │   │     04      │  │   05    │   │    06    │
-│Items│  │Domains │   │ Access /    │  │Medallion│   │  Data    │
-│     │  │Capacit.│   │ RBAC        │  │Bootstrap│   │  Agents  │
-│     │  │Sensit. │   │ lifecycle   │  │         │   │          │
-└──┬──┘  └────────┘   └─────────────┘  └─────────┘   └──────────┘
-   │
-┌──▼──────────────────────┐    ┌───────────────────────────┐
-│ 07 — Audit &amp; observ.    │    │ 08 — Deployment pipelines │
-└──────────┬──────────────┘    └─────────────┬─────────────┘
-           │                                 │
-           └────────────┬────────────────────┘
-                        │
-              ┌─────────▼──────────┐
-              │     Capstone        │
-              └─────────────────────┘
+             ├─────────────────────────────────┐
+             │                                 │
+┌────────────▼────────────────┐   ┌────────────▼────────────────┐
+│ Governed control plane      │   │ Intelligent governance      │
+├─────────────────────────────┤   ├─────────────────────────────┤
+│ 02 — Items                  │   │ 05 — Medallion              │
+│ 03 — Domains, capacities    │   │ 06 — Data agents            │
+│      and labels             │   │ 07 — Audit &amp; observability  │
+│ 04 — Access &amp; RBAC          │   │ 08 — Deployment pipelines   │
+│ 09 — Catalog metadata       │   │ 13 — Purview transition     │
+│ 10 — OneLake security       │   │                             │
+│ 11 — Network guardrails     │   │                             │
+│ 12 — Tenant settings        │   │                             │
+└────────────┬────────────────┘   └────────────┬────────────────┘
+             │                                 │
+             └────────────────┬────────────────┘
+                              │
+                   ┌──────────▼──────────┐
+                   │      Capstone       │
+                   └─────────────────────┘
 </code></pre>
-<p>Challenges <strong>02 → 08</strong> branch from Challenge <strong>01</strong> and can be tackled in parallel by
-different teams or in any order; the <strong>Capstone</strong> integrates them all.</p>
+<p>Challenges <strong>02 → 13</strong> build on Challenge <strong>01</strong>. Teams can work on them in parallel, in
+any order their prerequisites allow; the <strong>Capstone</strong> integrates them all.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>A Microsoft Fabric tenant with at least one capacity (F2 or higher; F4+ recommended for
-Challenges 05 and 07).</li>
-<li>Microsoft Entra ID app registration permissions (or a tenant admin to do Challenge 00 for you).</li>
-<li>A GitHub organization where you can create repos, environments, branch-protection rules,
-and federated credentials.</li>
-<li>VS Code (latest) and the GitHub Copilot extension, <strong>or</strong> GitHub Copilot CLI.</li>
-<li>Python 3.12+ and Git on your machine.</li>
+<li>A Fabric tenant where you&#39;re a Fabric administrator, and a capacity where
+you&#39;re a capacity administrator. Challenge 00 uses both roles, and later
+challenges say which steps need them.</li>
+<li>The capacity is an F SKU, F2 or larger, not a trial. Challenge 03 runs sbx,
+dev, and stg on one capacity and prd on another; in a lab, both can be the
+same capacity. For Task 6 or 7, Challenge 12 needs a capacity used only for
+that lab, with a person on your team as its capacity administrator.</li>
+<li>In Microsoft Entra ID, you can create app registrations and security groups,
+and a Privileged Role Administrator or Global Administrator can grant admin
+consent for Microsoft Graph application permissions.</li>
+<li>A GitHub organization on GitHub Enterprise Cloud where you can create private
+repositories. Required reviewers on environments in private repositories need
+Enterprise Cloud.</li>
+<li>A Copilot plan, with Copilot CLI allowed by your organization or enterprise
+policy.</li>
+<li>A workstation with Node.js 22 or later, Python 3.12 or later, Git, the Azure
+CLI (<code>az</code>), and the GitHub CLI (<code>gh</code>).</li>
+<li>A machine for a self-hosted GitHub Actions runner, with Python 3.12 or later
+(including <code>venv</code>) and the Azure CLI. Your workstation works for a lab.</li>
 </ul>
 <p>The full prerequisite checklist lives in <a href="challenge-00-setup.html"><code>challenges/00-setup/challenge.md</code></a>.</p>
 <h2 id="how-to-run-the-rvas">How to run the RVAS</h2>
 <ol>
-<li>Fork this repo into the org you&#39;ll use during the event.</li>
+<li>Make a private copy of this repo in the organization you&#39;ll use (Challenge 00, Task 1).</li>
 <li>Complete <strong>Challenge 00</strong> to make your tenant + dev box RVAS-ready.</li>
 <li>Complete <strong>Challenge 01</strong> to learn the core PR → validate → provision loop.</li>
-<li>Pick one or more of <strong>Challenges 02–08</strong> based on your team&#39;s interests.</li>
+<li>Pick one or more of <strong>Challenges 02–13</strong>, in an order their prerequisites allow.</li>
 <li>Finish with the <strong>Capstone</strong>: a single PR that exercises every challenge you completed.</li>
 </ol>
 <blockquote>
@@ -142,23 +167,27 @@ and federated credentials.</li>
 <a href="doc-delivery-guide.html"><code>docs/delivery-guide.md</code></a> for pre-flight checklists,
 sample agendas, per-challenge coaching cards, judging logistics, and the
 PR-driven model for evolving the blueprint after each delivery. For a
-customer-facing visual tour of the 10 challenges, share
+customer-facing visual tour of the challenges, share
 <a href="doc-challenges-overview.html"><code>docs/challenges-overview.md</code></a>.</p>
 </blockquote>
 <p>Each folder has a <code>challenge.md</code> with lab instructions, success criteria, and
-references. Some challenges also include <code>starter/</code> files to extend or a
-<code>solution/</code> reference implementation.</p>
+references. Challenge 13&#39;s folder also has <code>load_purview_export.ipynb</code>.</p>
 <h2 id="repo-layout">Repo layout</h2>
 <pre><code>.
 ├── README.md                       ← you are here
 ├── docs/                           ← cross-challenge reference material
 │   ├── setup.md                    ← one-time operator runbook
 │   ├── delivery-guide.md           ← facilitator runbook (agendas, coaching, retro)
-│   ├── challenges-overview.md      ← customer-facing visual tour of the 10 challenges
+│   ├── challenges-overview.md      ← customer-facing visual tour of the challenges
 │   ├── workspace-approval-workflow.md
 │   ├── mcp-and-skills.md           ← Fabric MCP + Skills install &amp; usage
 │   ├── identity-model.md           ← OIDC, federated credentials, SPN scopes
 │   ├── troubleshooting.md          ← shared error catalog
+│   ├── persona-training-plan.md    ← challenge order, Learn training, and certifications by persona
+│   ├── governance-rules.md         ← naming, organization, and access-group rules
+│   ├── copilot-studio-agent.md     ← Copilot Studio agent runbook
+│   ├── m365-agent.md               ← Microsoft 365 agent (legacy)
+│   ├── deployment-handoff.md       ← the governance agent&#39;s Azure deployment record
 │   └── glossary.md                 ← Fabric + governance terms
 ├── challenges/
 │   ├── 00-setup/
@@ -170,17 +199,27 @@ references. Some challenges also include <code>starter/</code> files to extend o
 │   ├── 06-data-agent-governance/
 │   ├── 07-audit-observability/
 │   ├── 08-deployment-pipelines/
+│   ├── 09-onelake-catalog-metadata/
+│   ├── 10-onelake-security-as-code/
+│   ├── 11-network-exfiltration-guardrails/
+│   ├── 12-tenant-settings-policies-as-code/
+│   ├── 13-purview-transition-assessment/
 │   └── capstone/
+├── data/                           ← Challenge 13&#39;s synthetic Purview export
 ├── schemas/                        ← JSON schemas (workspace today; item/access/... per challenge)
 ├── rules/                          ← declarative policy
 ├── scripts/                        ← validate, provision, drift (extended per challenge)
 ├── workspaces/                     ← Challenge 01 manifests
+├── agent/                          ← Copilot Studio and Microsoft 365 agent packages
+├── api/                            ← Azure Functions backend for the Microsoft 365 agent
+├── infra/                          ← Bicep and Terraform for that backend
+├── site/                           ← GitHub Pages site, built by `npm run build:site`
 └── .github/
     ├── CODEOWNERS
     ├── pull_request_template.md
     └── workflows/                  ← validate.yml, provision.yml, drift.yml (+ more per challenge)
 </code></pre>
-<h2 id="tools-you39ll-use">Tools you&#39;ll use</h2>
+<h2 id="tools-youll-use">Tools you&#39;ll use</h2>
 <table>
 <thead>
 <tr>
@@ -191,18 +230,33 @@ references. Some challenges also include <code>starter/</code> files to extend o
 </thead>
 <tbody><tr>
 <td><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/overview-core-mcp-server" target="_blank" rel="noopener">Fabric Core MCP Server (remote)</a></td>
-<td>Natural-language workspace / item / role / folder ops; RBAC + audit enforced</td>
-<td>00, 01, 02, 03, 04, 06</td>
+<td>Manages workspaces, workspace roles, folders, and items, plus OneLake shortcuts, data access roles, and settings, as the identity you sign in with</td>
+<td>every challenge</td>
 </tr>
 <tr>
 <td><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/pro-dev-local/overview-local-mcp-server" target="_blank" rel="noopener">Fabric MCP Server (local)</a></td>
-<td>Offline API docs, OneLake operations, item scaffolding, best-practices retrieval</td>
-<td>00, 02, 05, 08</td>
+<td>Offline API docs, OneLake files and tables, jobs, and Data Factory tools</td>
+<td>00, 02, 05, 08; optional in 12</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp" target="_blank" rel="noopener">Hosted OneLake MCP</a> (Preview)</td>
+<td>Browses files, inspects table metadata, and manages directories in a Fabric item</td>
+<td>13; optional in 04</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server" target="_blank" rel="noopener">Data Warehouse MCP</a> (Preview)</td>
+<td>Runs T-SQL against a warehouse or SQL analytics endpoint, as the signed-in user</td>
+<td>02, 10, 13</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/graph/mcp-server/overview" target="_blank" rel="noopener">Microsoft MCP Server for IT Admins</a></td>
+<td>Reads and manages Microsoft Entra data and reads Intune data through Microsoft Graph, as the signed-in user</td>
+<td>optional in 00, 01, 04</td>
 </tr>
 <tr>
 <td><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a></td>
-<td>Workload-specific authoring / consumption / operations skills (Spark, SQLDW, Eventhouse, Power BI, Dataflows, Eventstream, Activator, medallion)</td>
-<td>02, 05, 07</td>
+<td>Skills for the OneLake catalog and search, Fabric policies, deployment pipelines, Git integration, variable libraries, medallion, Spark, SQL, Eventhouse, Eventstream, Activator, semantic models, Power BI reports, Fabric IQ, and ontologies, installed as Copilot CLI plugins</td>
+<td>every challenge</td>
 </tr>
 <tr>
 <td>GitHub Actions + OIDC</td>
@@ -211,10 +265,11 @@ references. Some challenges also include <code>starter/</code> files to extend o
 </tr>
 <tr>
 <td>Microsoft Purview</td>
-<td>Sensitivity labels, DLP, audit, agent governance</td>
-<td>03, 06, 07</td>
+<td>Sensitivity labels, DLP, audit, data agent activity, and the Purview export that Challenge 13 assesses</td>
+<td>03, 13; optional in 04, 06, 07</td>
 </tr>
 </tbody></table>
+<p><a href="doc-mcp-and-skills.html"><code>docs/mcp-and-skills.md</code></a> gives each server&#39;s status and setup.</p>
 <h2 id="contributing-back">Contributing back</h2>
 <p>Open a PR against <code>challenges/</code> to fix a gap or improve a lab. Every challenge should
 demonstrate at least one MCP server <strong>and</strong> one Skill, and every change to policy or
@@ -224,7 +279,7 @@ schemas needs a CODEOWNERS review.</p>
 <p>Copyright (c) Microsoft Corporation.</p>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#who-this-is-for">Who this is for</a><a class="lvl-2" href="#what-you39ll-learn">What you&amp;#39;ll learn</a><a class="lvl-2" href="#the-learning-path">The learning path</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#how-to-run-the-rvas">How to run the RVAS</a><a class="lvl-2" href="#repo-layout">Repo layout</a><a class="lvl-2" href="#tools-you39ll-use">Tools you&amp;#39;ll use</a><a class="lvl-2" href="#contributing-back">Contributing back</a><a class="lvl-2" href="#license">License</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#who-this-is-for">Who this is for</a><a class="lvl-2" href="#what-youll-learn">What you&amp;#39;ll learn</a><a class="lvl-2" href="#the-learning-path">The learning path</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#how-to-run-the-rvas">How to run the RVAS</a><a class="lvl-2" href="#repo-layout">Repo layout</a><a class="lvl-2" href="#tools-youll-use">Tools you&amp;#39;ll use</a><a class="lvl-2" href="#contributing-back">Contributing back</a><a class="lvl-2" href="#license">License</a></nav></aside>
       </div>
     </div>
   </main>

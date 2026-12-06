@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Capstone — End-to-end integration · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: a single Pull Request, opened by your team, exercises every challenge you completed — workspace, items, domain, label, access, medallion, agent, audit, promotion…">
+  <meta name="description" content="Outcome: a single Pull Request, opened by your team, exercises every challenge you completed — workspace, items, domain, label, access, medallion, agent, audit, promotion,…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -53,7 +53,7 @@
       <a class="btn btn-primary" href="builder.html#sel=Cap">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/capstone/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-08-deployment-pipelines.html">← 08 · Deployment Pipelines</a><span></span></div>
+    <div class="doc-nav"><a href="challenge-13-purview-transition-assessment.html">← 13 · Purview Data Governance transition assessment</a><span></span></div>
   </header>
   <main>
     <div class="container">
@@ -62,7 +62,9 @@
 <blockquote>
 <p><strong>Outcome:</strong> a single Pull Request, opened by your team, exercises every
 challenge you completed — workspace, items, domain, label, access, medallion,
-agent, audit, promotion — and you can prove it all worked from the dashboard.</p>
+agent, audit, promotion, catalog, OneLake security, network, tenant settings,
+transition assessment — and you can prove it all worked from the Governance
+Health report.</p>
 </blockquote>
 <h2 id="goal">Goal</h2>
 <p>Pick a realistic business scenario and implement it through your governance workflow
@@ -73,17 +75,17 @@ to the judges:</p>
 <li>Validate workflow green.</li>
 <li>Provision workflow green (with the <code>production</code> environment gate visibly approved).</li>
 <li>Live Fabric resources matching the manifests.</li>
-<li>Governance dashboard showing the new activity.</li>
+<li>Governance Health report showing the new activity.</li>
 <li>Drift detector showing zero drift.</li>
 <li>(Bonus) An Activator alert that fired on something interesting.</li>
 </ol>
 <h2 id="suggested-scenario">Suggested scenario</h2>
 <blockquote>
 <p><strong>&quot;Finance Revenue Reporting goes live in production&quot;</strong></p>
-<p>A new business line in Finance needs to ship a certified revenue dashboard
-across dev → stg → prd in two weeks. They need ingestion from Azure SQL into a
+<p>A new business line in Finance needs to ship certified revenue reporting
+across dev → stg → prd in two weeks. They need to ingest ERP invoices into a
 bronze lakehouse, dedup + standardize in silver, build a certified gold
-semantic model, and expose a Fabric Data Agent for executives.</p>
+semantic model, and expose a Fabric data agent for executives.</p>
 </blockquote>
 <p>Adapt the scenario to your team while keeping the PR focused on one business need.</p>
 <h2 id="required-artifacts">Required artifacts</h2>
@@ -98,22 +100,22 @@ semantic model, and expose a Fabric Data Agent for executives.</p>
 <tbody><tr>
 <td>1</td>
 <td><code>workspaces/dev-fin-revenue.yaml</code>, <code>workspaces/stg-fin-revenue.yaml</code>, <code>workspaces/prd-fin-revenue.yaml</code></td>
-<td>01</td>
+<td>01, 02, 03, 05</td>
 </tr>
 <tr>
 <td>2</td>
-<td><code>domains/finance.yaml</code>, <code>capacities/&lt;your-capacity&gt;.yaml</code></td>
+<td><code>domains/dom-fin-corp.yaml</code>, <code>capacities/&lt;your-capacity&gt;.yaml</code></td>
 <td>03</td>
 </tr>
 <tr>
 <td>3</td>
-<td><code>items/&lt;workspace&gt;/lh_bronze_*.yaml</code>, <code>lh_silver_*.yaml</code>, <code>lh_gold_*.yaml</code></td>
-<td>02</td>
+<td><code>items/dev-fin-revenue/lh_bronze_revenue.yaml</code>, <code>lh_silver_revenue.yaml</code>, <code>lh_gold_revenue.yaml</code></td>
+<td>02, 05</td>
 </tr>
 <tr>
 <td>4</td>
-<td><code>items/prd-fin-revenue/sm_gold_revenue.yaml</code> (Certified)</td>
-<td>02, 05</td>
+<td><code>items/dev-fin-revenue/sm_gold_revenue.yaml</code> (Certified) + the deployed model certified in <code>prd-fin-revenue</code></td>
+<td>02, 05, 08</td>
 </tr>
 <tr>
 <td>5</td>
@@ -132,13 +134,38 @@ semantic model, and expose a Fabric Data Agent for executives.</p>
 </tr>
 <tr>
 <td>8</td>
-<td>Eventhouse + Eventstream + dashboard already provisioned in <code>dev-plt-gov-audit</code></td>
+<td>Eventhouse + Eventstream + <code>rpt_governance_health</code> report already provisioned in <code>dev-plt-gov-audit</code></td>
 <td>07</td>
 </tr>
 <tr>
 <td>9</td>
-<td><code>pipelines/finance-revenue.yaml</code> + a <code>promote/stg</code> PR and a <code>promote/prd</code> PR</td>
+<td><code>pipelines/finance-revenue.yaml</code> + one merged PR labeled <code>promote/stg</code>, then <code>promote/prd</code></td>
 <td>08</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>catalog/tags.yaml</code>, <code>catalog/&lt;workspace&gt;.yaml</code> + a dated report in <code>catalog/reports/</code></td>
+<td>09</td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>onelake-security/&lt;workspace&gt;/&lt;item&gt;.yaml</code> + denied-read test results in <code>onelake-security/tests/</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>network/&lt;workspace&gt;.yaml</code>, <code>network/external-shares.yaml</code> + evidence in <code>network/evidence/</code></td>
+<td>11</td>
+</tr>
+<tr>
+<td>13</td>
+<td><code>tenant/settings.yaml</code>, <code>policies/lab-item-creation/policySet.json</code> (or <code>tenant/capacities/&lt;capacity&gt;.yaml</code> on the GA route) + the drift report&#39;s <code>## Tenant settings</code> section</td>
+<td>12</td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>transition/inventory.csv</code>, <code>transition/gaps.md</code>, <code>transition/raci.md</code>, <code>transition/pilot/pilot.md</code></td>
+<td>13</td>
 </tr>
 </tbody></table>
 <p>You don&#39;t have to complete every row; finishing any 5 is a strong submission.</p>
@@ -165,7 +192,7 @@ semantic model, and expose a Fabric Data Agent for executives.</p>
 <tr>
 <td><strong>Governance discipline</strong></td>
 <td>20</td>
-<td>No out-of-band portal clicks; <code>managed-by:</code> marker present everywhere; drift = 0.</td>
+<td>No portal clicks beyond the steps the challenges document; drift = 0.</td>
 </tr>
 <tr>
 <td><strong>MCP + Skills usage</strong></td>
@@ -175,7 +202,7 @@ semantic model, and expose a Fabric Data Agent for executives.</p>
 <tr>
 <td><strong>Observability</strong></td>
 <td>10</td>
-<td>Dashboard reflects this scenario&#39;s activity; at least one Activator alert wired.</td>
+<td>Governance Health report reflects this scenario&#39;s activity; at least one Activator alert wired.</td>
 </tr>
 <tr>
 <td><strong>Story</strong></td>
@@ -190,7 +217,7 @@ semantic model, and expose a Fabric Data Agent for executives.</p>
 <li>The sticky validate comment (passing).</li>
 <li>The provision run (with environment approval timestamp).</li>
 <li>The Fabric portal (showing the workspaces and items).</li>
-<li>The governance dashboard (one filter on the team&#39;s pipeline).</li>
+<li>The Governance Health report (one filter on the team&#39;s repository).</li>
 <li>The agent answering a sample question.</li>
 <li>Optional: an injected drift event, with the detector catching it.</li>
 </ol>
@@ -199,9 +226,11 @@ semantic model, and expose a Fabric Data Agent for executives.</p>
 <li>Demonstrate the <strong>rollback</strong> flow on prd (Challenge 08).</li>
 <li>Demonstrate the <strong>break-glass</strong> access path (Challenge 04) with the
 automatic expiry follow-up PR.</li>
-<li>Show a Purview DSPM signal blocking an agent (Challenge 06).</li>
-<li>Add the team&#39;s own new policy rule (e.g., &quot;no Lakehouse may be unowned by
-a Group&quot;) to <code>rules/policy.yaml</code> with tests.</li>
+<li>Show a dated review of data agent use in Microsoft Purview (Challenge 06
+stretch goal).</li>
+<li>Add a rule of the team&#39;s own, one no challenge enforces yet, to
+<code>rules/items.yaml</code>, or to <code>rules/policy.yaml</code> and its copy <code>api/policy.yaml</code>,
+with a manifest that passes it and one that fails it.</li>
 </ul>
 <h2 id="references">References</h2>
 <p>Every previous challenge — keep them open in tabs during the capstone.</p>

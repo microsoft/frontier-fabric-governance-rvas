@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Challenge 01 — Workspace as code · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: you can create, update, and decommission Fabric workspaces by opening Pull Requests against YAML manifests. The tenant has zero workspaces that aren&#39;t in">
+  <meta name="description" content="Outcome: Your Fabric workspaces are created and changed only through pull requests against YAML manifests, and a daily drift check reports changes made">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@
   <header class="container hero hero-compact" data-stage="core">
     <div class="eyebrow"><span class="eyebrow-line"></span>Challenge 01 · Core loop</div>
     <h1 class="doc-h1">Challenge 01 — Workspace as code</h1>
-    <p class="doc-tagline">Create, update, and decommission workspaces through reviewed YAML manifests.</p>
+    <p class="doc-tagline">Create and change workspaces only through reviewed YAML manifests, with a daily drift check.</p>
     <div class="doc-meta">
       <span class="dm">⏱ <b>90–120 min</b></span>
       <span class="dm">depends <b>00</b></span>
@@ -53,148 +53,610 @@
       <a class="btn btn-primary" href="builder.html#sel=01">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/01-workspace-as-code/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-00-setup.html">← 00 · Setup</a><a href="challenge-02-items-as-code.html">02 · Items as Code →</a></div>
+    <div class="doc-nav"><a href="challenge-00-setup.html">← 00 · Setup</a><a href="challenge-02-items-as-code.html">02 · Items as code →</a></div>
   </header>
   <main>
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Outcome:</strong> you can create, update, and decommission Fabric workspaces by opening
-Pull Requests against YAML manifests. The tenant has zero workspaces that aren&#39;t in
-<code>main</code>.</p>
+<p><strong>Outcome:</strong> Your Fabric workspaces are created and changed only through pull
+requests against YAML manifests, and a daily drift check reports changes made
+anywhere else.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Workspaces are the unit of access control, capacity assignment, and domain placement
-in Fabric. Govern who creates them and how before adding controls within them.</p>
-<p>Every later challenge reuses this workflow:</p>
-<pre><code>PR → schema check → policy check → CODEOWNERS approval →
-merge → environment approval → OIDC token → Fabric REST → marker written →
-nightly drift reconciliation
+<p>Each workspace is a YAML manifest in <code>workspaces/</code>, and every change to it
+follows one path:</p>
+<pre><code class="language-text">pull request that adds or changes workspaces/&lt;name&gt;.yaml
+  → validate: schema and governance rules, result posted as a comment
+  → code owner review, merge to main
+  → provision waits for approval in the production environment
+  → provision.py signs in as the SPN through OIDC and calls the Fabric REST API
+  → drift.py compares the tenant with the manifests every day
 </code></pre>
+<p>The manifest is the source of truth. A change made in the portal or from chat
+is drift until a manifest says the same or someone undoes the change.</p>
+<p>The SPN has a different job in each workflow. In validate, it runs the live
+checks: Microsoft Graph confirms that owner groups exist, and List Tags confirms
+that tags exist. In provision, it creates and updates workspaces. In drift, it
+lists every workspace and reads each managed workspace&#39;s access through the
+read-only admin APIs.</p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Author a workspace manifest that conforms to <code>schemas/workspace.schema.json</code>.</li>
-<li>Read the validation feedback posted as a sticky PR comment and fix issues.</li>
-<li>Trace a successful provision through GitHub Actions, Entra OIDC, and Fabric REST.</li>
-<li>Use the Fabric Core MCP Server from chat to <strong>verify</strong> that the live tenant
-matches your manifest.</li>
-<li>Detect and remediate drift introduced out-of-band.</li>
+<li>Write a workspace manifest that passes the schema and the governance rules.</li>
+<li>Read the <code>validate</code> result and fix a change the rules block.</li>
+<li>Provision through an approved deployment and read the log.</li>
+<li>Check the result from chat with the Core MCP server and
+<code>onelake-catalog-cli</code>.</li>
+<li>Detect drift, fix it and close the drift issues.</li>
+<li>Retire a managed workspace and record the decision in a pull request.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>All of Challenge 00 complete.</li>
-<li>You can run <code>python scripts/validate.py</code> locally without auth errors
-(<code>LIVE_CHECKS=false</code> is fine for local).</li>
+<li><a href="challenge-00-setup.html">Challenge 00</a> complete: the validate, provision and
+drift workflows run in your copy of this repository.</li>
+<li>A test user in your tenant who isn&#39;t in either group you create in Task 1.
+Task 5 gives it access in the portal.</li>
 </ul>
 <h2 id="tasks">Tasks</h2>
-<h3 id="task-1-reproduce-the-sample-manifest">Task 1 — Reproduce the sample manifest</h3>
-<p>Read <code>workspaces/pt-nlyt-sample-ndf-dev-hello1.yaml</code>. Then open a PR
-that adds <strong>a second</strong> manifest, e.g. <code>workspaces/dev-plt-myteam-playground.yaml</code>,
-following the same shape.</p>
-<p>Watch the <code>validate</code> workflow run. The sticky PR comment summarises every rule from
-<code>rules/policy.yaml</code> with ✅ / ⚠️ / ❌. Fix any blocking issues.</p>
-<h3 id="task-2-get-a-deliberate-policy-failure-and-fix-it">Task 2 — Get a deliberate policy failure and fix it</h3>
-<p>Try one of these and confirm <code>validate</code> blocks the PR:</p>
+<h3 id="task-1-declare-your-playground-workspace">Task 1 — Declare your playground workspace</h3>
+<p>A manifest describes one workspace. Read
+<a href="doc-governance-rules.html">Governance rules</a>, then the schema in
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/schemas/workspace.schema.json" target="_blank" rel="noopener"><code>schemas/workspace.schema.json</code></a> and the
+rules in <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/rules/policy.yaml" target="_blank" rel="noopener"><code>rules/policy.yaml</code></a>. The fields to get
+right:</p>
 <ul>
-<li>A name that doesn&#39;t match <code>^(prd|stg|dev|sbx)-[a-z0-9]{2,6}-[a-z0-9-]{3,40}$</code>.</li>
-<li>A <code>costCenter</code> that isn&#39;t in <code>rules/policy.yaml</code>&#39;s <code>approvedCostCenters</code>.</li>
-<li>A single owner (the rule requires ≥ 2).</li>
-<li><code>environment: prd</code> with sensitivity <code>General</code> (prod requires Confidential+).</li>
+<li><code>name</code> is <code>&lt;environment&gt;-&lt;team&gt;-&lt;workload&gt;</code>, and its first two segments must
+equal the <code>environment</code> and <code>team</code> fields. The file is
+<code>workspaces/&lt;name&gt;.yaml</code>.</li>
+<li><code>domain</code> and <code>subDomain</code> say where the workspace belongs. Challenge 03
+assigns them in Fabric.</li>
+<li><code>capacity</code> is a logical name from <code>rules/policy.yaml</code>. That capacity must
+allow the environment, and <code>region</code> must be the capacity&#39;s region.</li>
+<li><code>owners</code> has at least two entries, and at least one of them is a group with
+the Admin role.</li>
 </ul>
-<p>Then fix the manifest and confirm the PR turns green.</p>
-<h3 id="task-3-merge-and-provision">Task 3 — Merge and provision</h3>
-<ol>
-<li>Get the PR reviewed by a CODEOWNERS-listed teammate.</li>
-<li>Merge. The <code>provision</code> workflow starts and pauses at the <strong><code>production</code></strong>
-environment gate.</li>
-<li>Approve the environment. Provisioning runs; check the run logs to see:<ul>
-<li><code>azure/login@v2</code> exchanging the OIDC token,</li>
-<li><code>POST /workspaces</code> returning the new workspace ID,</li>
-<li><code>assignToCapacity</code> posting,</li>
-<li>role assignments reconciled,</li>
-<li>description ending in <code>managed-by:gh:&lt;org&gt;/&lt;repo&gt;@&lt;sha&gt;</code>.</li>
-</ul>
-</li>
-</ol>
-<h3 id="task-4-verify-via-the-fabric-core-mcp">Task 4 — Verify via the Fabric Core MCP</h3>
-<p>In VS Code chat, ask:</p>
-<pre><code>Get the workspace called &quot;&lt;your-new-workspace-name&gt;&quot; and show me its description.
-List the role assignments for that workspace.
+<p>Workspace roles go to Microsoft Entra security groups, named
+<code>grp_&lt;fabric|powerbi&gt;_&lt;environment&gt;_&lt;team&gt;_&lt;role&gt;</code>. The Core MCP server has no
+tools for Microsoft Entra ID, so use the Azure CLI. Create an admin group and a
+member group, add yourself to the admin group, and print both object IDs:</p>
+<pre><code class="language-bash">az ad group create --display-name grp_fabric_dev_plt_admin --mail-nickname grp_fabric_dev_plt_admin
+az ad group create --display-name grp_fabric_dev_plt_member --mail-nickname grp_fabric_dev_plt_member
+az ad group member add --group grp_fabric_dev_plt_admin --member-id &quot;$(az ad signed-in-user show --query id -o tsv)&quot;
+az ad group show --group grp_fabric_dev_plt_admin --query id -o tsv
+az ad group show --group grp_fabric_dev_plt_member --query id -o tsv
 </code></pre>
-<p>The description should end with the <code>managed-by:</code> marker. The role assignments
-should match your manifest&#39;s <code>owners</code> array.</p>
-<h3 id="task-5-detect-drift">Task 5 — Detect drift</h3>
-<p>In the Fabric portal, manually change something about the workspace (e.g., remove
-an admin or change the description). Trigger <code>drift.yml</code> from the Actions tab
-(<code>workflow_dispatch</code>).</p>
-<p>Confirm an issue is opened tagged <code>drift/configuration</code> with a diff body.</p>
-<p>Open a PR that either reverts the live change or updates the manifest to match
-the new desired state. Merge, re-run drift, and confirm the issue closes or stays
-closed because there is no longer drift.</p>
-<h3 id="task-6-decommission">Task 6 — Decommission</h3>
-<p>Open a PR that removes a manifest. Decide as a team what removal means:</p>
+<p>Create <code>workspaces/dev-plt-myteam-playground.yaml</code>:</p>
+<pre><code class="language-yaml">name: dev-plt-myteam-playground
+environment: dev
+team: plt
+domain: dom-plt-data
+subDomain: sdm-plt-sample
+description: &quot;Playground where the data platform team tries workspace changes before it proposes them for shared workspaces.&quot;
+capacity: contosononprodf2
+region: northeurope
+sensitivityLabel: General
+costCenter: CC-1001
+owners:
+  - principalType: Group
+    identifier: 44444444-4444-4444-4444-444444444444
+    role: Admin
+    groupName: grp_fabric_dev_plt_admin
+  - principalType: Group
+    identifier: 77777777-7777-7777-7777-777777777777
+    role: Member
+    groupName: grp_fabric_dev_plt_member
+</code></pre>
+<p>Replace <code>44444444-4444-4444-4444-444444444444</code> with the admin group&#39;s object ID
+and <code>77777777-7777-7777-7777-777777777777</code> with the member group&#39;s.</p>
+<p>The sample manifest, <code>workspaces/dev-plt-sample-hello.yaml</code>, makes
+<code>workspace-owner@contoso.com</code> a Member. That user isn&#39;t in your tenant, so
+provision.py would skip it and drift.py would report it. Replace the sample&#39;s
+<code>owners</code> with your two groups:</p>
+<pre><code class="language-yaml">owners:
+  - principalType: Group
+    identifier: 44444444-4444-4444-4444-444444444444
+    role: Admin
+    groupName: grp_fabric_dev_plt_admin
+  - principalType: Group
+    identifier: 77777777-7777-7777-7777-777777777777
+    role: Member
+    groupName: grp_fabric_dev_plt_member
+</code></pre>
+<p>Use your groups&#39; object IDs here too. Then check both files:</p>
+<pre><code class="language-bash">.venv/bin/python scripts/validate.py
+</code></pre>
+<p>The report says <code>**Overall:** ✅ PASS</code>, with <code>- ✅ All rules passed.</code> for each
+file.</p>
+<p>Turn on the live checks, so that the <code>validate</code> check also confirms that each
+owner group exists in Microsoft Entra ID:</p>
+<pre><code class="language-bash">gh variable set LIVE_CHECKS --body true
+</code></pre>
+<p>From now on, a manifest that still holds a placeholder ID fails in the pull
+request with <code>group &lt;id&gt; not found in Entra</code>. Your local runs skip the live
+checks, because the variable applies only to the workflows.</p>
+<p>Open a pull request with both files:</p>
+<pre><code class="language-bash">git switch -c add-playground
+git add workspaces/dev-plt-myteam-playground.yaml workspaces/dev-plt-sample-hello.yaml
+git commit -m &quot;Add the playground workspace and set the sample&#39;s owners&quot;
+git push -u origin add-playground
+gh pr create --web
+</code></pre>
+<p><code>gh pr create --web</code> opens the pull request form in the browser, filled in from
+the repository&#39;s pull request template. Fill in the type, business purpose and
+workspace fields, then create the pull request. Watch the check and read its
+comment:</p>
+<pre><code class="language-bash">sleep 15
+gh pr checks --watch
+gh pr view --comments
+</code></pre>
+<p>The <code>validate</code> check passes, and its comment lists both files with
+<code>- ✅ All rules passed.</code> This is the first run that signs in with the
+<code>github-pull-request</code> credential. If that sign-in fails, the check still
+passes, but the comment shows an <code>owner-groups-exist</code> warning,
+<code>live check skipped</code>, for each file, and the run&#39;s
+<strong>Azure login (OIDC, optional live checks)</strong> step shows the error. Leave the
+pull request open for Task 2.</p>
+<h3 id="task-2-see-the-rules-block-a-change">Task 2 — See the rules block a change</h3>
+<p>No MCP tool runs this repository&#39;s rules, so use validate.py. In the playground
+manifest, change <code>costCenter</code> to <code>CC-3000</code>, then check the file:</p>
+<pre><code class="language-bash">.venv/bin/python scripts/validate.py workspaces/dev-plt-myteam-playground.yaml
+echo $?
+</code></pre>
+<p>The change is blocked, and the exit code is 1:</p>
+<pre><code class="language-text"># Workspace request validation
+
+**Overall:** ❌ FAIL
+
+## `workspaces/dev-plt-myteam-playground.yaml`
+- ❌ **cost-center-allow-list** (block): costCenter &#39;CC-3000&#39; not in approvedCostCenters
+</code></pre>
+<p>Undo the change:</p>
+<pre><code class="language-bash">git restore workspaces/dev-plt-myteam-playground.yaml
+</code></pre>
+<p>Try each change below the same way, and restore the file after each one:</p>
+<table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Rule</th>
+<th>Message</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>environment: stg</code></td>
+<td><code>name-segments-match-fields</code></td>
+<td><code>name segment &#39;environment&#39; is &#39;dev&#39; but field &#39;environment&#39; is &#39;stg&#39;</code></td>
+</tr>
+<tr>
+<td><code>capacity: contosoprodf4</code></td>
+<td><code>capacity-allowed-for-env</code></td>
+<td><code>capacity &#39;contosoprodf4&#39; does not allow environment &#39;dev&#39;</code></td>
+</tr>
+<tr>
+<td><code>role: Member</code> for the admin group</td>
+<td><code>owners-have-admin</code></td>
+<td><code>at least one Group owner must have role=Admin</code></td>
+</tr>
+<tr>
+<td><code>principalType: User</code> for both owners</td>
+<td><code>owners-min-two-groups</code> and <code>owners-have-admin</code></td>
+<td><code>need &gt;= 2 owners and at least one Group</code> and <code>at least one Group owner must have role=Admin</code></td>
+</tr>
+</tbody></table>
+<p>Three more change the name or the owner list:</p>
 <ul>
-<li>Option A (default): keep the workspace in the tenant, but stop managing it.
-Manifest deletion only removes governance, not the workspace.</li>
-<li>Option B: extend the provisioner to delete the workspace on manifest removal.
-This is <em>destructive</em>; only do it if your team controls the data.</li>
+<li>Delete the second owner. The schema check fails, reported as <code>schema</code>,
+because <code>owners</code> needs at least two entries.</li>
+<li>Set <code>name: dev-plt-my-playground</code>. <code>manifest-filename</code> fails because the file
+name no longer matches, and <code>no-personal-workspaces</code> fails because the
+segment <code>my</code> looks personal.</li>
+<li>Set <code>name: plt-dev-playground</code>. The name fails the schema&#39;s pattern, and
+<code>manifest-filename</code> fails too.</li>
 </ul>
-<p>Document the chosen behavior in <code>docs/</code>.</p>
+<p><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/rules/policy.yaml" target="_blank" rel="noopener"><code>rules/policy.yaml</code></a> lists each rule and its
+severity. A <code>block</code> finding fails the check, and validate.py exits with 1. A
+<code>warn</code> finding is only reported: set the member group&#39;s <code>groupName</code> to
+<code>fabric-plt-members</code>, and <code>owner-group-naming</code> warns while the report still
+says PASS and the exit code is 0. Exit code 2 means a live check got 401 or
+403.</p>
+<p>Now let the same rule block the pull request. Set <code>costCenter</code> to <code>CC-3000</code>
+again, then commit and push:</p>
+<pre><code class="language-bash">git commit -am &quot;Use cost center CC-3000&quot;
+git push
+sleep 15
+gh pr checks --watch
+</code></pre>
+<p>The <code>validate</code> check fails, its comment shows the same finding, and the
+ruleset blocks the merge. Don&#39;t merge with your bypass: it stands in only for
+the second reviewer a solo lab doesn&#39;t have. Revert the commit:</p>
+<pre><code class="language-bash">git revert --no-edit HEAD
+git push
+sleep 15
+gh pr checks --watch
+</code></pre>
+<p>The check passes again.</p>
+<p>Production requests get extra rules. A manifest with <code>environment: prd</code> needs a
+capacity that allows prd, which in the shipped policy is only <code>contosoprodf4</code>.
+It also needs the sensitivity label Confidential or Highly Confidential and at
+least two group owners (<code>prod-extra-controls</code>). These rules key on the
+<code>environment</code> field, and <code>name-segments-match-fields</code> keeps the name&#39;s prefix in
+line with it. In <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/.github/CODEOWNERS" target="_blank" rel="noopener"><code>.github/CODEOWNERS</code></a>, the
+<code>/workspaces/prd-*.yaml</code> line can name a separate reviewer for production
+requests.</p>
+<h3 id="task-3-merge-and-provision">Task 3 — Merge and provision</h3>
+<p>No MCP tool takes part here: provision.py makes the changes as the SPN.</p>
+<p>Merge the pull request. <code>--admin</code> uses the bypass you set in challenge 00,
+because a solo lab has no second reviewer:</p>
+<pre><code class="language-bash">gh pr merge --merge --admin --delete-branch
+git switch main
+git pull
+sleep 15
+RUN_ID=$(gh run list --workflow provision.yml --limit 1 --json databaseId --jq &#39;.[0].databaseId&#39;)
+gh run view &quot;$RUN_ID&quot; --web
+</code></pre>
+<p>The merge started the provision workflow, which waits for approval in the
+<code>production</code> environment. In the browser, select <strong>Review deployments</strong>, check
+<code>production</code> and select <strong>Approve and deploy</strong>. Then follow the run:</p>
+<pre><code class="language-bash">gh run watch &quot;$RUN_ID&quot;
+</code></pre>
+<p>In the browser, open the <strong>Provision workspaces</strong> step. It created both
+workspaces and gave both groups their roles:</p>
+<pre><code class="language-text">--- dev-plt-myteam-playground ---
+  creating workspace (capacity=&lt;capacity-id&gt;)
+  adding: Group &lt;admin-group-id&gt; Admin
+  adding: Group &lt;member-group-id&gt; Member
+--- dev-plt-sample-hello ---
+  creating workspace (capacity=&lt;capacity-id&gt;)
+  adding: Group &lt;admin-group-id&gt; Admin
+  adding: Group &lt;member-group-id&gt; Member
+</code></pre>
+<p>provision.py works like this:</p>
+<ul>
+<li>It only adds. It never removes a role or a tag and never deletes a workspace.</li>
+<li>A rerun logs <code>exists: &lt;workspace-id&gt; — updating description + capacity</code> and
+<code>ok:</code> for each role that&#39;s already in place.</li>
+<li>The SPN is Admin of each workspace because it created it. It holds no Fabric
+or capacity administrator role.</li>
+<li>Exit code 3 means a call returned 401 or 403. The log names the API and the
+setting or permission to check.</li>
+<li>With the repository variable <code>DRY_RUN</code> set to <code>true</code>, it logs
+<code>[dry-run] would …</code> lines and calls no API.</li>
+</ul>
+<h3 id="task-4-check-the-result-from-chat">Task 4 — Check the result from chat</h3>
+<p>In a Copilot CLI session, send each prompt and check which tool answers it:</p>
+<table>
+<thead>
+<tr>
+<th>Prompt</th>
+<th>Server</th>
+<th>Tool</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>List the Fabric workspaces I can access.</td>
+<td><code>fabric</code></td>
+<td><code>list_workspaces</code></td>
+</tr>
+<tr>
+<td>Show the details of the workspace dev-plt-myteam-playground.</td>
+<td><code>fabric</code></td>
+<td><code>get_workspace</code></td>
+</tr>
+<tr>
+<td>List the role assignments on dev-plt-myteam-playground.</td>
+<td><code>fabric</code></td>
+<td><code>list_workspace_roles</code></td>
+</tr>
+</tbody></table>
+<p>Both workspaces are in the list, because you&#39;re in the admin group. The details
+show the manifest&#39;s description and your capacity&#39;s ID. The role assignments
+show the admin group as Admin, the member group as Member and the SPN as Admin.
+If a workspace is missing from the list, check that you&#39;re a member of
+<code>grp_fabric_dev_plt_admin</code>.</p>
+<p>Then run the governance Skill. In a Copilot CLI session:</p>
+<pre><code class="language-text">/onelake-catalog-cli In dataowner-audit mode, check dev-plt-myteam-playground: which domain is it assigned to, and does it contain any items?
+</code></pre>
+<p>The Skill reports that the workspace has no domain, because challenge 03
+assigns it, and no items.</p>
+<h3 id="task-5-detect-and-fix-drift">Task 5 — Detect and fix drift</h3>
+<p>A change made outside a pull request is drift. In the Fabric portal, make three
+changes to <code>dev-plt-myteam-playground</code>:</p>
+<ol>
+<li>In <strong>Workspace settings</strong>, change the description.</li>
+<li>In <strong>Manage access</strong>, remove <code>grp_fabric_dev_plt_member</code>.</li>
+<li>In <strong>Manage access</strong>, add your test user with the Admin role.</li>
+</ol>
+<p>The Core MCP tools <code>update_workspace</code>, <code>delete_workspace_role</code> and
+<code>add_workspace_role</code> would make the same changes from chat, and they&#39;d be drift
+too. No MCP tool compares workspaces with their manifests, so use the drift
+workflow. drift.py reads each workspace&#39;s access through an admin API in
+preview:</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-28): List Workspace Access Details API — <a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspace-access-details" target="_blank" rel="noopener">Learn</a>. GA route: List Workspace Role Assignments (<a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspace-role-assignments" target="_blank" rel="noopener">Learn</a>), which needs Member or higher on each workspace.</p>
+</blockquote>
+<pre><code class="language-bash">gh workflow run drift.yml
+sleep 15
+RUN_ID=$(gh run list --workflow drift.yml --limit 1 --json databaseId --jq &#39;.[0].databaseId&#39;)
+gh run watch &quot;$RUN_ID&quot;
+ISSUE=$(gh issue list --label drift --json number --jq &#39;.[0].number&#39;)
+gh issue view &quot;$ISSUE&quot;
+</code></pre>
+<p>The run opens an issue, <strong>Fabric workspace drift detected</strong>, labeled <code>drift</code>
+and <code>governance</code>. Its report lists the playground under Drifted, then gives
+each drifted workspace its own section, with one line per change:</p>
+<pre><code class="language-text">- Drifted: **1**
+  - dev-plt-myteam-playground
+
+## dev-plt-myteam-playground
+
+- description differs from the manifest
+- owner &lt;member-group-id&gt; (Group) has no access; the manifest gives it Member
+- User &lt;test-user-name&gt; (&lt;test-user-upn&gt;) has Admin but isn&#39;t an owner in the manifest
+</code></pre>
+<p>provision.py restores what the manifest declares. Run it on demand:</p>
+<pre><code class="language-bash">gh workflow run provision.yml
+sleep 15
+RUN_ID=$(gh run list --workflow provision.yml --limit 1 --json databaseId --jq &#39;.[0].databaseId&#39;)
+gh run view &quot;$RUN_ID&quot; --web
+</code></pre>
+<p>Approve the <code>production</code> deployment as in Task 3, then follow the run:</p>
+<pre><code class="language-bash">gh run watch &quot;$RUN_ID&quot;
+</code></pre>
+<p>The <strong>Provision workspaces</strong> step sets the description again and adds the
+member group back:</p>
+<pre><code class="language-text">--- dev-plt-myteam-playground ---
+  exists: &lt;playground-id&gt; — updating description + capacity
+  ok: Group &lt;admin-group-id&gt; Admin
+  adding: Group &lt;member-group-id&gt; Member
+--- dev-plt-sample-hello ---
+  exists: &lt;sample-id&gt; — updating description + capacity
+  ok: Group &lt;admin-group-id&gt; Admin
+  ok: Group &lt;member-group-id&gt; Member
+</code></pre>
+<p>provision.py never removes access, so the test user still has Admin. Remove it
+in <strong>Manage access</strong>. To keep a role like that instead, add it to the manifest
+in a pull request.</p>
+<p>Run the drift check again:</p>
+<pre><code class="language-bash">gh workflow run drift.yml
+sleep 15
+RUN_ID=$(gh run list --workflow drift.yml --limit 1 --json databaseId --jq &#39;.[0].databaseId&#39;)
+gh run watch &quot;$RUN_ID&quot;
+</code></pre>
+<p>The new report shows <code>- Drifted: **0**</code> and has no section for the playground.
+While your tenant has workspaces without a manifest, they&#39;re listed under
+Unmanaged, drift.py still exits with code 2 and the run opens another issue. So
+a clean rerun means that none of your managed workspaces is under Missing, Not
+visible or Drifted.</p>
+<p>In a shared tenant, most of those workspaces belong to other teams. Set the
+repository variable <code>DRIFT_UNMANAGED_PATTERN</code> to a regular expression, and
+drift.py lists a workspace without a manifest under Unmanaged only when its
+whole name matches. This pattern matches every name the schema allows:</p>
+<pre><code class="language-bash">gh variable set DRIFT_UNMANAGED_PATTERN --body &#39;(prd|stg|dev|sbx)-.*&#39;
+</code></pre>
+<p>Workspaces whose names don&#39;t match drop out of the report, so they no longer
+make drift.py exit with code 2 or open an issue.</p>
+<p>The drift workflow also runs every day at 03:17 UTC. Each run that finds
+anything opens a new issue, and the workflow never closes one. Close all open
+drift issues:</p>
+<pre><code class="language-bash">for n in $(gh issue list --label drift --state open --json number --jq &#39;.[].number&#39;); do gh issue close &quot;$n&quot;; done
+</code></pre>
+<h3 id="task-6-retire-a-workspace">Task 6 — Retire a workspace</h3>
+<p>A workspace&#39;s retirement belongs in the same history as its creation. There are
+two ways to retire one:</p>
+<ul>
+<li><strong>Stop managing it.</strong> Delete the manifest in a pull request. The workspace
+stays, and drift.py lists it under Unmanaged.</li>
+<li><strong>Delete it.</strong> Delete the manifest in a pull request, merge it, and only then
+delete the workspace. In the other order, the next provision run creates the
+workspace again, because its manifest still exists.</li>
+</ul>
+<p>Either way, write the reason in the pull request description.</p>
+<p>A deleted workspace isn&#39;t gone at once. Fabric keeps it for the retention
+period, 7 days by default. A Fabric administrator can set 7 to 90 days under
+<strong>Define workspace retention period</strong>, in <strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt;
+<strong>Configurations</strong> &gt; <strong>Tenant settings</strong> &gt; <strong>Workspace settings</strong>. Lowering the
+period permanently deletes, at the next check, workspaces deleted longer ago
+than the new period. During retention, a Fabric administrator can restore a
+workspace in <strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt; <strong>Workspaces</strong>: filter the
+status to <strong>Deleted</strong>, select <strong>Restore</strong>, then name the workspace and choose
+at least one Admin. A workspace identity, with its service principal and app
+registration, stays until the workspace is permanently deleted.</p>
+<p>Practice on a throwaway workspace. Copy the playground manifest:</p>
+<pre><code class="language-bash">git switch -c add-decom-test
+cp workspaces/dev-plt-myteam-playground.yaml workspaces/dev-plt-decom-test.yaml
+</code></pre>
+<p>In the copy, set <code>name: dev-plt-decom-test</code> and
+<code>description: &quot;Throwaway workspace where the platform team practices retiring a managed workspace.&quot;</code>
+Then check it and open a pull request:</p>
+<pre><code class="language-bash">.venv/bin/python scripts/validate.py workspaces/dev-plt-decom-test.yaml
+git add workspaces/dev-plt-decom-test.yaml
+git commit -m &quot;Add dev-plt-decom-test&quot;
+git push -u origin add-decom-test
+gh pr create --fill
+sleep 15
+gh pr checks --watch
+</code></pre>
+<p>When the check passes, merge the pull request and open the provision run:</p>
+<pre><code class="language-bash">gh pr merge --merge --admin --delete-branch
+git switch main
+git pull
+sleep 15
+RUN_ID=$(gh run list --workflow provision.yml --limit 1 --json databaseId --jq &#39;.[0].databaseId&#39;)
+gh run view &quot;$RUN_ID&quot; --web
+</code></pre>
+<p>Approve the deployment as in Task 3. The log shows <code>creating workspace</code> for
+<code>dev-plt-decom-test</code> and <code>exists:</code> for the other two.</p>
+<p>Now retire it by deleting it. First remove the manifest in a pull request that
+says why:</p>
+<pre><code class="language-bash">git switch -c retire-decom-test
+git rm workspaces/dev-plt-decom-test.yaml
+git commit -m &quot;Retire dev-plt-decom-test&quot;
+git push -u origin retire-decom-test
+gh pr create --title &quot;Retire dev-plt-decom-test&quot; --body &quot;Delete the workspace after this merges. It&#39;s a practice workspace with no items.&quot;
+sleep 15
+gh pr checks --watch
+</code></pre>
+<p>The check passes, and its comment says that no workspace manifests changed:
+validate.py checks only the manifests that still exist. Merge the pull request
+and open the provision run:</p>
+<pre><code class="language-bash">gh pr merge --merge --admin --delete-branch
+git switch main
+git pull
+sleep 15
+RUN_ID=$(gh run list --workflow provision.yml --limit 1 --json databaseId --jq &#39;.[0].databaseId&#39;)
+gh run view &quot;$RUN_ID&quot; --web
+</code></pre>
+<p>The merge changed <code>workspaces/</code>, so provision runs again. Approve it: it
+updates the playground and the sample and deletes nothing.</p>
+<p>Then delete the workspace from chat. In a Copilot CLI session:</p>
+<pre><code class="language-text">Delete the Fabric workspace dev-plt-decom-test.
+</code></pre>
+<p>Copilot calls <code>delete_workspace</code> on the <code>fabric</code> server. The tool acts at once,
+so check the workspace name before you approve the call.</p>
+<p>Run the drift check once more:</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-28): List Workspace Access Details API — <a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspace-access-details" target="_blank" rel="noopener">Learn</a>. GA route: List Workspace Role Assignments (<a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspace-role-assignments" target="_blank" rel="noopener">Learn</a>), which needs Member or higher on each workspace.</p>
+</blockquote>
+<pre><code class="language-bash">gh workflow run drift.yml
+sleep 15
+RUN_ID=$(gh run list --workflow drift.yml --limit 1 --json databaseId --jq &#39;.[0].databaseId&#39;)
+gh run watch &quot;$RUN_ID&quot;
+</code></pre>
+<p><code>dev-plt-decom-test</code> is under neither Missing nor Unmanaged: it has no
+manifest, and drift.py counts only active workspaces, so a deleted one drops
+out. Close the drift issues as in Task 5.</p>
+<p>Don&#39;t retire the playground or the sample: challenges 03 and 04 use them.</p>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> One workspace you created via PR exists in the tenant and shows the
-<code>managed-by:</code> marker.</li>
-<li class="task"><input disabled="" type="checkbox"> You can reproduce a blocking policy failure on demand.</li>
-<li class="task"><input disabled="" type="checkbox"> You can detect injected drift via <code>drift.yml</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> You can describe what the SPN does on <code>validate</code> vs. <code>provision</code> vs. <code>drift</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>dev-plt-myteam-playground</code> and <code>dev-plt-sample-hello</code> exist, and their
+role assignments match their manifests.</li>
+<li class="task"><input disabled="" type="checkbox"> You reproduced a blocking rule locally and in a pull request, then
+reverted it.</li>
+<li class="task"><input disabled="" type="checkbox"> A drift report listed your three portal changes. After the fix, the
+playground wasn&#39;t under Drifted, and you closed the drift issues.</li>
+<li class="task"><input disabled="" type="checkbox"> You can explain what the SPN does in the validate, provision and drift
+workflows.</li>
+<li class="task"><input disabled="" type="checkbox"> A merged pull request records why <code>dev-plt-decom-test</code> was retired, and
+the workspace is deleted.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li><strong>New blocking rule.</strong> Add a rule to <code>rules/policy.yaml</code> (e.g., prd workspaces
-must reference a cost center starting <code>CC-9</code>). Implement it in <code>scripts/validate.py</code>,
-prove it fails then passes with a PR.</li>
-<li><strong>Adoption.</strong> Pick an existing tenant workspace (created outside the repo) and
-write an <code>adopt.py</code> that adds the manifest + writes the marker without
-re-creating the workspace.</li>
-<li><strong>PR template tweaks.</strong> Customize <code>.github/pull_request_template.md</code> to ask the
-requester for the business justification, expected lifespan, and data
-classification.</li>
+<li><p><strong>Add a rule.</strong> Require production workspaces to use a cost center that
+starts with <code>CC-9</code>. In <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/rules/policy.yaml" target="_blank" rel="noopener"><code>rules/policy.yaml</code></a>, add an
+entry under <code>rules:</code>, which lists every rule with its severity. In
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/rules_engine.py" target="_blank" rel="noopener"><code>scripts/rules_engine.py</code></a>, add the check to
+the <code>if env == &quot;prd&quot;:</code> block of <code>apply_rules</code>: a <code>block</code> finding when
+<code>cc and not cc.startswith(&quot;CC-9&quot;)</code>. The agent backend in <code>api/</code> keeps its own
+copies, and <a href="doc-governance-rules.html">Governance rules</a> asks you to
+keep them identical:</p>
+<pre><code class="language-bash">cp scripts/rules_engine.py rules/policy.yaml api/
+</code></pre>
+<p>Test the rule with a production manifest you don&#39;t commit, then open a pull
+request with your changes.</p>
+</li>
+<li><p><strong>Adopt an existing workspace.</strong> To manage a workspace someone created in the
+portal, first give the SPN the Admin role on it in <strong>Manage access</strong>, then
+add a manifest that matches it. provision.py logs <code>exists:</code> and adds any
+missing owners. Without the role, drift.py lists the workspace under Not
+visible. After adoption, drift.py reports any access the manifest doesn&#39;t
+list.</p>
+</li>
+<li><p><strong>Shape the pull request template.</strong> Change
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/pull_request_template.md" target="_blank" rel="noopener"><code>.github/pull_request_template.md</code></a>
+so its fields and checklist match what your reviewers check.</p>
+</li>
+<li><p><strong>Workspace identity.</strong> Manifests don&#39;t declare a workspace identity.
+<a href="challenge-04-access-rbac-lifecycle.html">Challenge 04</a> declares it with the
+workspace&#39;s access, in <code>access/&lt;workspace&gt;.yaml</code> (Task 7).</p>
+</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-28): Apply Workspace Tags API — <a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags" target="_blank" rel="noopener">Learn</a>. GA route: apply the tags in the Fabric portal, in the workspace settings under Tags.</p>
+</blockquote>
+<ul>
+<li><p><strong>Tag the playground.</strong> A manifest can list up to 10 tags, and provision.py
+applies the ones the workspace doesn&#39;t have yet. Each tag must already exist,
+as a tenant tag or a tag of the workspace&#39;s domain. Fabric administrators
+create tenant tags; Fabric administrators and domain admins create a domain&#39;s
+tags. provision.py doesn&#39;t assign domains, so the playground isn&#39;t in one
+until challenge 03. As a Fabric administrator, create a tenant tag named
+<code>playground</code>: in the admin portal, select <strong>Tags</strong>, then <strong>New tag</strong>. Add it
+to the playground&#39;s manifest in a pull request:</p>
+<pre><code class="language-yaml">tags:
+  - playground
+</code></pre>
+<p>If the tag is missing, the <code>validate</code> comment warns
+<code>tag &#39;playground&#39; doesn&#39;t exist in the tenant</code>. That live check reads tags
+with the core List Tags API, which needs no admin API setting. After you
+merge and approve the deployment, provision.py logs <code>applying 1 tag(s)</code>, and
+<code>ok: tags</code> on later runs. It skips a missing tag with a warning and never
+removes a tag.</p>
+<p>To see tag drift, remove the tag in the workspace settings under <strong>Tags</strong>.
+Only workspace Admins can change tags, and the admin group makes you one. The
+next drift report says <code>tag &#39;playground&#39; isn&#39;t applied</code>, and the next
+provision run applies it again. A tag someone adds in the portal shows up as
+<code>tag &#39;&lt;name&gt;&#39; is applied but isn&#39;t in the manifest</code> until you add it to the
+manifest or remove it.</p>
+</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li><code>list_workspaces</code> returns paginated results; for tenants with many workspaces,
-ask the agent to filter by display name prefix.</li>
-<li>The agent can call <code>delete_workspace</code> if you ask it to. <strong>Do not</strong> use
-chat to manage prod; use the workflow and environment gate.</li>
+<li><code>list_workspaces</code> has no name filter: it returns every workspace you can
+access, and Copilot picks the one you name.</li>
+<li>The role tools take object IDs, not names. Look them up with
+<code>az ad group show</code>, or with the Microsoft MCP Server for IT Admins from the
+challenge 00 stretch goals.</li>
+<li><code>delete_workspace</code> acts at once, as you.</li>
+<li>Don&#39;t change prd workspaces from chat. The change is drift, and it skips the
+review that production requests get.</li>
 </ul>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>Skills aren&#39;t required here. Challenge 02 uses <code>spark-authoring-cli</code> to scaffold
-notebook contents; if you have spare time, install it and ask for a Notebook template.</li>
+<li>The dataowner-audit mode of <code>/onelake-catalog-cli</code> reads the Core API as you
+and changes nothing.</li>
+<li>The dataowner-remediate mode changes workspaces as you. A tag it applies
+shows up as drift unless the manifest lists it, the next provision run
+reverts a capacity it changes, and drift.py doesn&#39;t compare the domain it
+assigns.</li>
 </ul>
 <h2 id="repository-files">Repository files</h2>
-<p>This challenge uses these files in the repo root:</p>
 <ul>
-<li><code>schemas/workspace.schema.json</code></li>
-<li><code>rules/policy.yaml</code></li>
-<li><code>scripts/validate.py</code>, <code>scripts/provision.py</code>, <code>scripts/drift.py</code>, <code>scripts/_fabric.py</code></li>
-<li><code>workspaces/pt-nlyt-sample-ndf-dev-hello1.yaml</code></li>
-<li><code>.github/workflows/validate.yml</code>, <code>provision.yml</code>, <code>drift.yml</code></li>
-<li><code>.github/CODEOWNERS</code>, <code>.github/pull_request_template.md</code></li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/validate.py" target="_blank" rel="noopener"><code>scripts/validate.py</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/rules_engine.py" target="_blank" rel="noopener"><code>scripts/rules_engine.py</code></a></li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/provision.py" target="_blank" rel="noopener"><code>scripts/provision.py</code></a>,
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/drift.py" target="_blank" rel="noopener"><code>scripts/drift.py</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/_fabric.py" target="_blank" rel="noopener"><code>scripts/_fabric.py</code></a></li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/rules/policy.yaml" target="_blank" rel="noopener"><code>rules/policy.yaml</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/schemas/workspace.schema.json" target="_blank" rel="noopener"><code>schemas/workspace.schema.json</code></a></li>
+<li><code>workspaces/dev-plt-sample-hello.yaml</code></li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/validate.yml" target="_blank" rel="noopener"><code>.github/workflows/validate.yml</code></a>,
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/provision.yml" target="_blank" rel="noopener"><code>provision.yml</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/drift.yml" target="_blank" rel="noopener"><code>drift.yml</code></a></li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/.github/CODEOWNERS" target="_blank" rel="noopener"><code>.github/CODEOWNERS</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/pull_request_template.md" target="_blank" rel="noopener"><code>.github/pull_request_template.md</code></a></li>
 </ul>
-<p>For the design walkthrough, see
-<a href="doc-workspace-approval-workflow.html"><code>docs/workspace-approval-workflow.md</code></a>.</p>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="doc-workspace-approval-workflow.html"><code>docs/workspace-approval-workflow.md</code></a></li>
-<li><a href="doc-setup.html"><code>docs/setup.md</code></a></li>
-<li><a href="doc-identity-model.html"><code>docs/identity-model.md</code></a></li>
-<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces" target="_blank" rel="noopener">Fabric REST API — workspaces</a></li>
+<li><a href="doc-governance-rules.html">Governance rules</a></li>
+<li><a href="doc-identity-model.html">Identity model</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces" target="_blank" rel="noopener">Workspaces - REST API (Core)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspace-role-assignments" target="_blank" rel="noopener">List Workspace Role Assignments</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/delete-workspace" target="_blank" rel="noopener">Delete Workspace</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspace-access-details" target="_blank" rel="noopener">List Workspace Access Details (Admin)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/roles-workspaces" target="_blank" rel="noopener">Roles in workspaces in Microsoft Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/give-access-workspaces" target="_blank" rel="noopener">Give users access to workspaces</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/workspace-retention" target="_blank" rel="noopener">Workspace retention</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/tags-overview" target="_blank" rel="noopener">Tags in Microsoft Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/tags-define" target="_blank" rel="noopener">Create and manage a set of tags</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags" target="_blank" rel="noopener">Apply Workspace Tags</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/tags/list-tags" target="_blank" rel="noopener">List Tags</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Fabric Core MCP Server tools</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments" target="_blank" rel="noopener">Reviewing deployments</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-reproduce-the-sample-manifest">Task 1 — Reproduce the sample manifest</a><a class="lvl-3" href="#task-2-get-a-deliberate-policy-failure-and-fix-it">Task 2 — Get a deliberate policy failure and fix it</a><a class="lvl-3" href="#task-3-merge-and-provision">Task 3 — Merge and provision</a><a class="lvl-3" href="#task-4-verify-via-the-fabric-core-mcp">Task 4 — Verify via the Fabric Core MCP</a><a class="lvl-3" href="#task-5-detect-drift">Task 5 — Detect drift</a><a class="lvl-3" href="#task-6-decommission">Task 6 — Decommission</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#repository-files">Repository files</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-declare-your-playground-workspace">Task 1 — Declare your playground workspace</a><a class="lvl-3" href="#task-2-see-the-rules-block-a-change">Task 2 — See the rules block a change</a><a class="lvl-3" href="#task-3-merge-and-provision">Task 3 — Merge and provision</a><a class="lvl-3" href="#task-4-check-the-result-from-chat">Task 4 — Check the result from chat</a><a class="lvl-3" href="#task-5-detect-and-fix-drift">Task 5 — Detect and fix drift</a><a class="lvl-3" href="#task-6-retire-a-workspace">Task 6 — Retire a workspace</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#repository-files">Repository files</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Challenge 07 — Audit &amp; observability · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: every governance event (PRs, workflow runs, Fabric activity, drift findings) lands in an Eventhouse, surfaces in a Power BI dashboard, and trips">
+  <meta name="description" content="Outcome: GitHub and Fabric governance events land in one Eventhouse, ehgovaudit. A Governance Health report shows pull request throughput, provisioning, drift, Fabric item…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -45,150 +45,1466 @@
     <h1 class="doc-h1">Challenge 07 — Audit &amp; observability</h1>
     <p class="doc-tagline">Collect governance events in Eventhouse, show them in Power BI, and configure Activator alerts.</p>
     <div class="doc-meta">
-      <span class="dm">⏱ <b>240–300 min</b></span>
-      <span class="dm">depends <b>00, 01, 02</b></span>
+      <span class="dm">⏱ <b>390–480 min</b></span>
+      <span class="dm">depends <b>00, 01</b></span>
     </div>
     <div class="doc-tags"><span class="tag">Eventhouse</span><span class="tag">KQL</span><span class="tag">Activator</span></div>
     <div class="hero-actions">
       <a class="btn btn-primary" href="builder.html#sel=07">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/07-audit-observability/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-06-data-agent-governance.html">← 06 · Data Agent Governance</a><a href="challenge-08-deployment-pipelines.html">08 · Deployment Pipelines →</a></div>
+    <div class="doc-nav"><a href="challenge-06-data-agent-governance.html">← 06 · Fabric data agent governance</a><a href="challenge-08-deployment-pipelines.html">08 · Deployment pipelines →</a></div>
   </header>
   <main>
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Outcome:</strong> every governance event (PRs, workflow runs, Fabric activity, drift
-findings) lands in an Eventhouse, surfaces in a Power BI dashboard, and trips
-Activator alerts when anomalies appear.</p>
+<p><strong>Outcome:</strong> GitHub and Fabric governance events land in one Eventhouse,
+<code>eh_gov_audit</code>. A Governance Health report shows pull request throughput,
+provisioning, drift, Fabric item changes and access. Activator emails the
+governance team when a control slips, a new external data share appears or
+a capacity becomes overloaded.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Track governance from PR through provisioning, audit, dashboards, alerts, and the
-next PR. Use four authoring skills from &quot;Skills for Fabric&quot; to build the audit
-store, ingestion, dashboard, and alerts.</p>
+<p>The earlier challenges put workspaces, items and access under Git. Nobody can
+see yet whether those controls hold: pull requests merged without review,
+provisioning runs that keep failing, drift left open for a week, items
+changed outside Git.</p>
+<p>The platform needs watching too. An external data share gives another
+tenant live, read-only access to your data, and your sensitivity labels and
+DLP policies don&#39;t apply in that tenant. An overloaded capacity delays or
+rejects work in every workspace it hosts.</p>
+<p>Two obvious shortcuts don&#39;t work:</p>
+<ul>
+<li>A GitHub webhook can&#39;t post straight into an Eventstream. A custom endpoint
+speaks the Event Hubs, AMQP or Kafka protocol, and the HTTP source only
+polls. An Azure Function relays the webhooks instead.</li>
+<li>Purview Audit has no Eventstream connector. Fabric audit data comes from
+Real-Time hub workspace item events, the activity log and OneLake
+diagnostics instead.</li>
+</ul>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Use <code>eventhouse-authoring-cli</code> to create a KQL database for governance audit.</li>
-<li>Use <code>eventstream-authoring-cli</code> to ingest GitHub webhook events and Fabric
-activity events into that KQL database in near real-time.</li>
-<li>Use <code>powerbi-authoring-cli</code> to publish a &quot;Governance Health&quot; dashboard.</li>
-<li>Use <code>activator-authoring-cli</code> to fire alerts when metrics breach thresholds.</li>
-<li>Use <code>eventhouse-consumption-cli</code> to answer governance questions ad-hoc from chat.</li>
+<li>Keep the audit store&#39;s schema in Git and apply it with the
+<code>eventhouse-cli</code> Skill.</li>
+<li>Relay GitHub webhooks into an Eventstream custom endpoint built with the
+<code>eventstream-cli</code> Skill.</li>
+<li>Collect Fabric audit events from workspace item events, the activity log
+and OneLake diagnostics.</li>
+<li>Build a Governance Health report with the <code>semantic-model-authoring</code> and
+<code>powerbi-report-cli</code> Skills.</li>
+<li>Alert when a control slips with the <code>activator-cli</code> Skill.</li>
+<li>Answer audit questions from chat with the Fabric Core MCP server and the
+<code>eventhouse-cli</code> Skill.</li>
+<li>Watch the platform itself: new external data shares, capacity state,
+usage by workspace and domain, and the Govern insights.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Challenges 00–02 complete (you need at least one provisioned workspace and the
-items machinery).</li>
-<li>Capacity F4+ recommended (Eventhouse + Power BI consume compute).</li>
-<li>Skills installed: <code>eventhouse-authoring-cli</code>, <code>eventhouse-consumption-cli</code>,
-<code>eventstream-authoring-cli</code>, <code>powerbi-authoring-cli</code>, <code>activator-authoring-cli</code>.</li>
+<li>Challenges 00 and 01 complete. You have the service principal (SPN) and its
+group, <code>sg-fabric-workspace-provisioner</code>, from
+<a href="challenge-00-setup.html">challenge 00</a>, and the <code>provision</code> and <code>drift</code>
+workflows and the <code>dev-plt-myteam-playground</code> workspace from
+<a href="challenge-01-workspace-as-code.html">challenge 01</a>.</li>
+<li><code>sg-fabric-workspace-provisioner</code> is allowed to use &quot;Service principals can
+access read-only admin APIs&quot;. Find the setting in OneLake catalog &gt;
+<strong>Govern</strong> &gt; <strong>Configurations</strong>, or in Admin portal &gt; <strong>Tenant settings</strong>
+if your tenant doesn&#39;t show it there yet.</li>
+<li>The SPN holds no Power BI API permissions that need admin consent. The
+read-only admin APIs reject a service principal that has them.</li>
+<li>You&#39;re Admin of <code>dev-plt-myteam-playground</code> (Task 6 needs it) and at least
+Viewer of every workspace you want to watch.</li>
+<li>For Tasks 10 and 11, a Fabric administrator and a capacity admin of
+<code>contosononprodf2</code>, who can be the same person. The Capacity Metrics app
+also needs a Power BI license (Pro, Premium Per User or an individual
+trial).</li>
+<li>For Task 10, the tenant setting &quot;External data sharing&quot;, in the Export and
+sharing settings section, is on for you. Task 10&#39;s test share needs it.</li>
+<li>An Azure subscription where you can create a resource group, a Function app
+and a key vault, plus Python 3.11, Azure Functions Core Tools 4.12 or later,
+Azure CLI 2.87.0 or later, and <code>gh</code> signed in with admin rights on your copy
+(to create the webhook and repository variables).</li>
 </ul>
+<p>To install the Core MCP server and the Skills, run from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+copilot plugin install powerbi-authoring@fabric-collection
+</code></pre>
+<p>In a Copilot CLI session, <code>/mcp add</code> adds the server too.</p>
 <h2 id="tasks">Tasks</h2>
-<h3 id="task-1-provision-the-audit-workspace-via-pr">Task 1 — Provision the audit workspace via PR</h3>
-<p>Add a workspace manifest <code>workspaces/dev-plt-gov-audit.yaml</code> with sensitivity
-<code>Confidential</code> and a <code>gov-audit</code> cost-center tag. Merge it (Challenge 01 flow).</p>
-<h3 id="task-2-create-the-eventhouse-and-kql-database">Task 2 — Create the Eventhouse and KQL database</h3>
-<p>From chat:</p>
-<pre><code>@eventhouse-authoring-cli In workspace &quot;dev-plt-gov-audit&quot;, create an Eventhouse
-&quot;eh_gov_audit&quot; with KQL database &quot;gov_audit&quot; and tables:
-  - pr_events(received_at:datetime, pr_id:long, action:string, repo:string,
-              author:string, labels:dynamic, payload:dynamic)
-  - workflow_runs(received_at:datetime, run_id:long, name:string, status:string,
-                  conclusion:string, repo:string, head_sha:string, payload:dynamic)
-  - fabric_activity(received_at:datetime, activity:string, user:string,
-                    workspaceId:string, itemId:string, payload:dynamic)
-Apply 90-day retention on all tables.
+<h3 id="task-1-create-the-audit-workspace">Task 1 — Create the audit workspace</h3>
+<p>Add this manifest as <code>workspaces/dev-plt-gov-audit.yaml</code> in a pull request.
+Replace the group&#39;s Object ID with your admin group&#39;s, and
+<code>workspace-owner@contoso.com</code> with your own UPN.</p>
+<pre><code class="language-yaml">name: dev-plt-gov-audit
+environment: dev
+team: plt
+domain: dom-grc-risk
+subDomain: sdm-grc-audit
+description: &quot;Governance audit store: GitHub and Fabric audit events, the Governance Health report and alerts.&quot;
+capacity: contosononprodf2
+region: northeurope
+sensitivityLabel: Confidential
+costCenter: CC-1001
+owners:
+  - principalType: Group
+    identifier: 44444444-4444-4444-4444-444444444444   # Object ID of grp_fabric_dev_plt_admin (replace with your group&#39;s)
+    role: Admin
+    groupName: grp_fabric_dev_plt_admin
+  - principalType: User
+    identifier: workspace-owner@contoso.com   # UPN or Object ID of a workspace owner
+    role: Member
 </code></pre>
-<p>Commit the Skill&#39;s output (KQL <code>.kql</code> files + Eventhouse definition) into
-<code>items/dev-plt-gov-audit/</code>.</p>
-<h3 id="task-3-ingest-github-webhook-events">Task 3 — Ingest GitHub webhook events</h3>
-<p>Use <strong>Eventstream</strong>:</p>
-<pre><code>@eventstream-authoring-cli In workspace &quot;dev-plt-gov-audit&quot;, create an Eventstream
-&quot;es_gh_audit&quot; with:
-  - Source: Custom App (HTTP) — used by a GitHub webhook
-  - Destinations: Eventhouse &quot;eh_gov_audit&quot;, tables &quot;pr_events&quot; and &quot;workflow_runs&quot;
+<p>The manifest puts the workspace in the domain <code>dom-grc-risk</code> and its
+subdomain <code>sdm-grc-audit</code>. If you did
+<a href="challenge-03-domains-capacities-sensitivity.html">challenge 03</a>, validation
+blocks this pull request until <code>domains/dom-grc-risk.yaml</code> exists and lists
+<code>sdm-grc-audit</code> under <code>subdomains</code>. Add that file first, in challenge 03&#39;s
+format, with display names such as &quot;Governance, risk and compliance&quot; and
+&quot;Audit&quot;. After it merges, copy the IDs that <code>apply_domains.py</code> prints into it
+as <code>id</code> in a follow-up pull request, because the provisioner assigns the
+workspace by the subdomain&#39;s <code>id</code>. Then open this pull request. Without
+challenge 03 the workspace gets no domain, and the Chargeback app in Task 11
+shows its usage under &quot;No domain&quot;.</p>
+<p>When the pull request merges, the <code>provision</code> workflow pauses at the
+<code>production</code> environment. Approve the run and it creates the workspace.</p>
+<p>Check the roles. In a Copilot CLI session with the Fabric Core MCP connected:</p>
+<pre><code class="language-text">List the role assignments of workspace &quot;dev-plt-gov-audit&quot;.
 </code></pre>
-<p>Configure a <strong>GitHub webhook</strong> on the repo pointing at the Eventstream&#39;s HTTP
-ingestion URL. Pick events: <code>pull_request</code>, <code>workflow_run</code>, <code>pull_request_review</code>.</p>
-<h3 id="task-4-ingest-fabric-activity-events">Task 4 — Ingest Fabric activity events</h3>
-<p>Two options; pick one:</p>
-<p><strong>Option A (admin API export).</strong> A scheduled workflow
-<code>.github/workflows/audit-export.yml</code> calls
-<code>GET /admin/activityevents</code> once per hour and posts events to the Eventstream HTTP
-source.</p>
-<p><strong>Option B (Purview audit pipe).</strong> Configure Purview Audit → Activity Explorer
-→ Eventstream connector (preview, where available).</p>
-<p>Confirm events arrive in <code>fabric_activity</code>.</p>
-<h3 id="task-5-build-the-governance-dashboard">Task 5 — Build the governance dashboard</h3>
-<p>From chat:</p>
-<pre><code>@powerbi-authoring-cli In workspace &quot;dev-plt-gov-audit&quot;, create a Power BI report
-&quot;Governance Health&quot; connected to KQL database &quot;gov_audit&quot; with pages:
-  - Workspaces: count by domain, label coverage %
-  - PR throughput: median time from PR open to merge, by week
-  - Provision outcomes: success / failure counts by week
-  - Drift: open drift issues by category
-  - Access: number of User Admin bindings on prd workspaces (target = 0)
+<p>The Core MCP <code>list_workspace_roles</code> tool answers. Expect your group as Admin,
+you as Member and the SPN as Admin, because the SPN created the workspace.
+Task 5 relies on that SPN role.</p>
+<h3 id="task-2-build-the-audit-store">Task 2 — Build the audit store</h3>
+<p>With the Core MCP <code>create_item</code> tool, create an Eventhouse named
+<code>eh_gov_audit</code> in <code>dev-plt-gov-audit</code>. It comes with a KQL database of the
+same name
+(<a href="https://learn.microsoft.com/fabric/real-time-intelligence/create-eventhouse" target="_blank" rel="noopener">Learn</a>).
+In a Copilot CLI session with the Fabric Core MCP connected:</p>
+<pre><code class="language-text">Create an Eventhouse named &quot;eh_gov_audit&quot; in workspace &quot;dev-plt-gov-audit&quot;, then list the items in the workspace with their IDs.
 </code></pre>
-<p>Commit the report definition into <code>items/dev-plt-gov-audit/</code>.</p>
-<h3 id="task-6-activator-alerts">Task 6 — Activator alerts</h3>
-<p>From chat:</p>
-<pre><code>@activator-authoring-cli In workspace &quot;dev-plt-gov-audit&quot;, create reflexes that fire when:
-  - More than 5 unmanaged workspaces are detected in a 24h window.
-  - Any User Admin appears on a prd-* workspace.
-  - A provision run fails 3+ times in a row.
-  - A drift issue stays open for more than 7 days.
+<p>Note the KQL database&#39;s item ID from the <code>list_items</code> answer. Tasks 3, 4, 8
+and 10 need it.</p>
+<p>Save the schema as <code>audit/dev-plt-gov-audit/eh_gov_audit.kql</code>, outside
+<code>items/</code>, which <a href="challenge-02-items-as-code.html">challenge 02</a> keeps for
+item manifests. The schema creates two raw tables, keeps 90 days of data and
+turns on streaming ingestion, then defines the functions that the report, the
+alerts and your questions use.
+<code>events()</code> keeps one row per source and delivery ID, so a redelivered webhook
+or a rerun export doesn&#39;t count twice.</p>
+<pre><code class="language-text">.create-merge table gov_events (
+    received_at: datetime, source: string, event: string,
+    delivery: string, repo: string, payload: dynamic)
+
+.create-merge table fabric_item_events (
+    id: string, source: string, subject: string, type: string,
+    [&#39;time&#39;]: datetime, specversion: string, dataschemaversion: string,
+    datacontenttype: string, data: dynamic)
+
+.alter-merge table gov_events policy retention softdelete = 90d
+
+.alter-merge table fabric_item_events policy retention softdelete = 90d
+
+.alter table gov_events policy streamingingestion enable
+
+.alter table fabric_item_events policy streamingingestion enable
+
+.create-or-alter function with (folder = &quot;gov&quot;) events() {
+    gov_events
+    | summarize arg_max(received_at, *) by source, delivery
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) pr_events() {
+    events()
+    | where source == &quot;github&quot; and event == &quot;pull_request&quot;
+    | project received_at, repo,
+        action = tostring(payload.action),
+        number = toint(payload.pull_request.number),
+        pr_title = tostring(payload.pull_request[&quot;title&quot;]),
+        author = tostring(payload.pull_request.user.login),
+        created_at = todatetime(payload.pull_request.created_at),
+        merged_at = todatetime(payload.pull_request.merged_at),
+        merged_by = tostring(payload.pull_request.merged_by.login),
+        merge_sha = tostring(payload.pull_request.merge_commit_sha),
+        labels = payload.pull_request.labels
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) pr_reviews() {
+    events()
+    | where source == &quot;github&quot; and event == &quot;pull_request_review&quot;
+    | project repo,
+        number = toint(payload.pull_request.number),
+        reviewer = tostring(payload.review.user.login),
+        state = tostring(payload.review.state),
+        submitted_at = todatetime(payload.review.submitted_at)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) merged_prs() {
+    pr_events()
+    | where action == &quot;closed&quot; and isnotnull(merged_at)
+    | summarize arg_max(received_at, *) by repo, number
+    | project repo, number, pr_title, author, merged_by, merged_at, merge_sha,
+        week = startofweek(merged_at),
+        hoursToMerge = round((merged_at - created_at) / 1h, 1)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) workflow_runs() {
+    events()
+    | where source == &quot;github&quot; and event == &quot;workflow_run&quot;
+        and tostring(payload.action) == &quot;completed&quot;
+    | project repo,
+        workflow = tostring(payload.workflow_run.name),
+        run_id = tolong(payload.workflow_run.id),
+        conclusion = tostring(payload.workflow_run.conclusion),
+        head_sha = tostring(payload.workflow_run.head_sha),
+        started_at = todatetime(payload.workflow_run.run_started_at),
+        updated_at = todatetime(payload.workflow_run.updated_at)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) provision_runs() {
+    workflow_runs()
+    | where workflow == &quot;provision&quot;
+    | summarize arg_max(updated_at, *) by repo, run_id
+    | project repo, run_id, conclusion, head_sha, started_at, updated_at,
+        week = startofweek(updated_at)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) provision_failure_streaks() {
+    provision_runs()
+    | order by repo asc, updated_at asc
+    | extend failed = conclusion == &quot;failure&quot;
+    | extend streak = row_cumsum(iff(failed, 1, 0), repo != prev(repo) or not(failed))
+    | summarize arg_max(updated_at, streak) by repo
+    | project repo, failureStreak = streak
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) drift_issues() {
+    events()
+    | where source == &quot;github&quot; and event == &quot;issues&quot;
+    | extend number = toint(payload.issue.number),
+        updated_at = todatetime(payload.issue.updated_at)
+    | mv-apply label = payload.issue.labels on (
+        extend name = tostring(label.name)
+        | summarize isDrift = countif(name == &quot;drift&quot;),
+            category = take_anyif(substring(name, 6), name startswith &quot;drift/&quot;))
+    | summarize arg_max(updated_at, payload), isDrift = max(isDrift),
+        category = take_anyif(category, isnotempty(category)) by repo, number
+    | where isDrift &gt; 0
+    | project repo, number,
+        issue_title = tostring(payload.issue[&quot;title&quot;]),
+        state = tostring(payload.issue.state),
+        created_at = todatetime(payload.issue.created_at),
+        closed_at = todatetime(payload.issue.closed_at),
+        category = iff(isempty(category), &quot;uncategorized&quot;, category)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) drift_issue_age() {
+    drift_issues()
+    | summarize
+        openIssues = countif(state == &quot;open&quot;),
+        oldestOpenDays = maxif(toint((now() - created_at) / 1d), state == &quot;open&quot;),
+        nightsWithDrift30d = dcountif(startofday(created_at), created_at &gt; ago(30d))
+        by repo
+    | extend oldestOpenDays = coalesce(oldestOpenDays, 0)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) activity() {
+    events()
+    | where source == &quot;fabric-activity&quot;
+    | project
+        CreationTime = todatetime(payload.CreationTime),
+        Operation = tostring(payload.Operation),
+        Activity = tostring(payload.Activity),
+        UserId = tostring(payload.UserId),
+        IsSuccess = tobool(payload.IsSuccess),
+        WorkspaceId = tostring(payload.WorkspaceId),
+        WorkSpaceName = tostring(payload.WorkSpaceName),
+        ItemName = tostring(payload.ItemName),
+        ArtifactId = tostring(payload.ArtifactId),
+        ArtifactKind = tostring(payload.ArtifactKind)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) workspace_snapshots() {
+    events()
+    | where source == &quot;fabric-snapshot&quot; and event == &quot;workspace_snapshot&quot;
+    | project
+        snapshotDate = todatetime(payload.snapshotDate),
+        workspaceId = tostring(payload.workspaceId),
+        name = tostring(payload.name),
+        capacityId = tostring(payload.capacityId),
+        domainId = tostring(payload.domainId),
+        managed = tobool(payload.managed),
+        environment = tostring(payload.environment),
+        roles = payload.roles
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) workspace_envs() {
+    let lastDate = toscalar(workspace_snapshots() | summarize max(snapshotDate));
+    workspace_snapshots()
+    | where snapshotDate == lastDate
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) role_assignments() {
+    workspace_envs()
+    | where managed
+    | mv-expand r = roles
+    | project workspaceId, name, environment,
+        principalType = tostring(r.principalType),
+        principalName = tostring(r.principalName),
+        principalId = tostring(r.principalId),
+        role = tostring(r.role)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) prd_user_admins() {
+    role_assignments()
+    | where environment == &quot;prd&quot; and principalType == &quot;User&quot; and role == &quot;Admin&quot;
+    | summarize userAdmins = count(), workspaces = make_set(name)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) unmanaged_new_last_day() {
+    let days = workspace_snapshots() | distinct snapshotDate | top 2 by snapshotDate desc;
+    let lastDate = toscalar(days | summarize max(snapshotDate));
+    let prevDate = toscalar(days | summarize min(snapshotDate));
+    workspace_snapshots()
+    | where snapshotDate == lastDate and not(managed)
+    | join kind=leftanti (
+        workspace_snapshots() | where snapshotDate == prevDate
+    ) on workspaceId
+    | summarize newUnmanaged = count(), workspaces = make_set(name)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) item_changes() {
+    fabric_item_events
+    | summarize arg_max([&#39;time&#39;], *) by id
+    | project [&#39;time&#39;],
+        change = extract(@&quot;^Microsoft\.Fabric\.Item(\w+?)(Succeeded|Failed)$&quot;, 1, type),
+        outcome = extract(@&quot;(Succeeded|Failed)$&quot;, 1, type),
+        itemKind = tostring(data.itemKind),
+        itemName = tostring(data.itemName),
+        workspaceId = tostring(data.workspaceId),
+        workspaceName = tostring(data.workspaceName),
+        principalId = tostring(data.executingPrincipalId),
+        principalType = tostring(data.executingPrincipalType)
+}
 </code></pre>
-<p>Wire reflex outputs to a Teams / email channel.</p>
-<h3 id="task-7-answer-questions-from-chat">Task 7 — Answer questions from chat</h3>
-<p>Use <code>eventhouse-consumption-cli</code> to validate:</p>
-<pre><code>@eventhouse-consumption-cli In gov_audit, how many PRs labelled &quot;break-glass&quot;
-were merged in the last 30 days, and who reviewed them?
+<p>Apply the script. In a Copilot CLI session:</p>
+<pre><code class="language-text">/eventhouse-cli In KQL database &quot;eh_gov_audit&quot; of workspace &quot;dev-plt-gov-audit&quot;, run the management script audit/dev-plt-gov-audit/eh_gov_audit.kql, then list the tables and functions.
 </code></pre>
-<pre><code>@eventhouse-consumption-cli In gov_audit, show median minutes from PR open to
-provision success per repo, weekly, last 8 weeks.
+<p>The script is safe to rerun: <code>.create-merge</code> and <code>.create-or-alter</code> change
+only what differs. To see what Fabric holds, ask the Core MCP for the KQL
+database&#39;s definition. <code>get_item_definition</code> returns its schema script, which
+you can compare with Git
+(<a href="https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/kql-database-definition" target="_blank" rel="noopener">Learn</a>).</p>
+<h3 id="task-3-relay-github-webhooks">Task 3 — Relay GitHub webhooks</h3>
+<p>An Eventstream custom endpoint accepts Event Hubs, AMQP and Kafka clients, not
+HTTP webhooks
+(<a href="https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-source-custom-app" target="_blank" rel="noopener">Learn</a>).
+An Azure Function receives each webhook, checks GitHub&#39;s signature and sends
+the payload to the custom endpoint with the Event Hubs SDK.</p>
+<p>Create the eventstream. In a Copilot CLI session:</p>
+<pre><code class="language-text">/eventstream-cli In workspace &quot;dev-plt-gov-audit&quot;, create an eventstream &quot;es_gov_audit&quot; with two custom endpoint sources, &quot;GitHubRelay&quot; and &quot;AuditExport&quot;, and an Eventhouse destination &quot;GovEvents&quot; that writes JSON events to table gov_events in KQL database &quot;eh_gov_audit&quot; (item ID &lt;kql-database-id&gt;) with event processing before ingestion.
 </code></pre>
+<p><code>GitHubRelay</code> takes the webhooks and <code>AuditExport</code> takes the Fabric export in
+Task 5. Open <code>GitHubRelay</code> in the eventstream, select
+<strong>SAS Key Authentication</strong> and copy <strong>Connection string-primary key</strong>. You
+paste it below.</p>
+<p>Create the Function project:</p>
+<pre><code class="language-bash">func init relay --python
+</code></pre>
+<p>Replace <code>relay/function_app.py</code> with:</p>
+<pre><code class="language-python">import hashlib
+import hmac
+import json
+import os
+from datetime import datetime, timezone
+
+import azure.functions as func
+from azure.eventhub import EventData, EventHubProducerClient
+
+app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
+producer = EventHubProducerClient.from_connection_string(os.environ[&quot;EVENTSTREAM_CONNECTION&quot;])
+
+
+@app.route(route=&quot;github&quot;, methods=[&quot;POST&quot;])
+def github(req: func.HttpRequest) -&gt; func.HttpResponse:
+    body = req.get_body()
+    secret = os.environ[&quot;GITHUB_WEBHOOK_SECRET&quot;].encode()
+    expected = &quot;sha256=&quot; + hmac.new(secret, body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, req.headers.get(&quot;X-Hub-Signature-256&quot;, &quot;&quot;)):
+        return func.HttpResponse(status_code=401)
+    event = req.headers.get(&quot;X-GitHub-Event&quot;, &quot;&quot;)
+    if event == &quot;ping&quot;:
+        return func.HttpResponse(status_code=204)
+    payload = json.loads(body)
+    record = {
+        &quot;received_at&quot;: datetime.now(timezone.utc).isoformat(),
+        &quot;source&quot;: &quot;github&quot;,
+        &quot;event&quot;: event,
+        &quot;delivery&quot;: req.headers.get(&quot;X-GitHub-Delivery&quot;, &quot;&quot;),
+        &quot;repo&quot;: payload.get(&quot;repository&quot;, {}).get(&quot;full_name&quot;, &quot;&quot;),
+        &quot;payload&quot;: payload,
+    }
+    batch = producer.create_batch()
+    try:
+        batch.add(EventData(json.dumps(record)))
+    except ValueError:
+        return func.HttpResponse(&quot;Payload too large for one event.&quot;, status_code=413)
+    producer.send_batch(batch)
+    return func.HttpResponse(status_code=202)
+</code></pre>
+<p>Replace <code>relay/requirements.txt</code> with:</p>
+<pre><code class="language-text">azure-functions
+azure-eventhub
+</code></pre>
+<p>The function rejects any delivery whose <code>X-Hub-Signature-256</code> header doesn&#39;t
+match an HMAC of the body with the webhook secret, as GitHub describes
+(<a href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries" target="_blank" rel="noopener">GitHub Docs</a>).
+The webhook sends four events:</p>
+<ul>
+<li><code>pull_request</code> for throughput and merges without review.</li>
+<li><code>pull_request_review</code> for who approved.</li>
+<li><code>workflow_run</code> for provisioning runs and their outcome.</li>
+<li><code>issues</code> for the issues the <code>drift</code> workflow opens.</li>
+</ul>
+<p>Create a resource group <code>rg-gov-audit</code> in <code>northeurope</code> and a Python 3.11
+Function app on the Flex Consumption plan, as the quickstart shows
+(<a href="https://learn.microsoft.com/azure/azure-functions/how-to-create-function-azure-cli?pivots=programming-language-python" target="_blank" rel="noopener">Learn</a>).
+Run the next blocks from the folder that holds <code>relay/</code>, in one shell.</p>
+<p>Create a key vault and give yourself the right to write secrets. Put your
+Function app&#39;s name in <code>APP</code>:</p>
+<pre><code class="language-bash">RG=rg-gov-audit
+APP=&quot;&lt;your-function-app&gt;&quot;
+VAULT=kv-gov-relay-$(openssl rand -hex 3)
+az keyvault create --name &quot;$VAULT&quot; --resource-group &quot;$RG&quot; --location northeurope --enable-rbac-authorization true
+VAULT_ID=$(az keyvault show --name &quot;$VAULT&quot; --query id -o tsv)
+ME=$(az ad signed-in-user show --query id -o tsv)
+az role assignment create --assignee-object-id &quot;$ME&quot; --assignee-principal-type User --role &quot;Key Vault Secrets Officer&quot; --scope &quot;$VAULT_ID&quot;
+</code></pre>
+<p>Run this command on its own, paste the <code>GitHubRelay</code> connection string and
+press Enter. Nothing echoes. Pasted together with other lines, <code>read</code> would
+take the next line as the value.</p>
+<pre><code class="language-bash">read -rs EVENTSTREAM_CONNECTION
+</code></pre>
+<p>Store both secrets, let the Function app read them through Key Vault
+references
+(<a href="https://learn.microsoft.com/azure/app-service/app-service-key-vault-references" target="_blank" rel="noopener">Learn</a>)
+and publish the function. If <code>secret set</code> returns 403, your role assignment
+hasn&#39;t applied yet; wait a minute and run the block again.</p>
+<pre><code class="language-bash">GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 32)
+az keyvault secret set --vault-name &quot;$VAULT&quot; --name eventstream-connection --value &quot;$EVENTSTREAM_CONNECTION&quot; --output none
+az keyvault secret set --vault-name &quot;$VAULT&quot; --name github-webhook-secret --value &quot;$GITHUB_WEBHOOK_SECRET&quot; --output none
+az functionapp identity assign --name &quot;$APP&quot; --resource-group &quot;$RG&quot;
+PRINCIPAL=$(az functionapp identity show --name &quot;$APP&quot; --resource-group &quot;$RG&quot; --query principalId -o tsv)
+az role assignment create --assignee-object-id &quot;$PRINCIPAL&quot; --assignee-principal-type ServicePrincipal --role &quot;Key Vault Secrets User&quot; --scope &quot;$VAULT_ID&quot;
+az functionapp config appsettings set --name &quot;$APP&quot; --resource-group &quot;$RG&quot; --settings &quot;EVENTSTREAM_CONNECTION=@Microsoft.KeyVault(VaultName=$VAULT;SecretName=eventstream-connection)&quot; &quot;GITHUB_WEBHOOK_SECRET=@Microsoft.KeyVault(VaultName=$VAULT;SecretName=github-webhook-secret)&quot;
+cd relay &amp;&amp; func azure functionapp publish &quot;$APP&quot; &amp;&amp; cd ..
+</code></pre>
+<p>Create the webhook on your copy, list it and post an unsigned request
+(<a href="https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks" target="_blank" rel="noopener">GitHub Docs</a>):</p>
+<pre><code class="language-bash">HOST=$(az functionapp show --name &quot;$APP&quot; --resource-group &quot;$RG&quot; --query defaultHostName -o tsv)
+gh api --method POST &#39;repos/{owner}/{repo}/hooks&#39; -f name=web -F active=true -f &#39;events[]=pull_request&#39; -f &#39;events[]=pull_request_review&#39; -f &#39;events[]=workflow_run&#39; -f &#39;events[]=issues&#39; -f &quot;config[url]=https://$HOST/api/github&quot; -f &#39;config[content_type]=json&#39; -f &quot;config[secret]=$GITHUB_WEBHOOK_SECRET&quot;
+gh api &#39;repos/{owner}/{repo}/hooks&#39; --jq &#39;.[] | {id, events, last_response}&#39;
+curl -s -o /dev/null -w &#39;%{http_code}\n&#39; -X POST &quot;https://$HOST/api/github&quot; -d &#39;{}&#39;
+</code></pre>
+<p>GitHub pings a new webhook, so <code>last_response</code> shows code 204 once the ping
+arrives. The unsigned post prints 401.</p>
+<p>Open a pull request in your copy, then check that its events arrived. In a
+Copilot CLI session:</p>
+<pre><code class="language-text">/eventhouse-cli In KQL database &quot;eh_gov_audit&quot; of workspace &quot;dev-plt-gov-audit&quot;, show the latest 10 rows of table gov_events with received_at, event, repo and delivery.
+</code></pre>
+<h3 id="task-4-capture-fabric-item-events">Task 4 — Capture Fabric item events</h3>
+<p>Fabric workspace item events report each Create, Update, Delete, SoftDelete
+and Recover of an item, as Succeeded or Failed. Each event names who acted in
+<code>executingPrincipalId</code> and <code>executingPrincipalType</code>, so you can tell a person
+from the SPN
+(<a href="https://learn.microsoft.com/fabric/real-time-hub/explore-fabric-workspace-item-events" target="_blank" rel="noopener">Learn</a>).
+Semantic models, paginated reports, reports, apps, dashboards and Dataflow
+Gen1 emit no item events; the activity log in Task 5 covers them.</p>
+<p>A workspace item events source watches one workspace and needs Viewer on it.
+A source for the whole tenant needs the Global Administrator role
+(<a href="https://learn.microsoft.com/fabric/real-time-hub/fabric-events-subscribe-permission" target="_blank" rel="noopener">Learn</a>),
+so add one source per workspace you watch.</p>
+<p>Create the eventstream. In a Copilot CLI session:</p>
+<pre><code class="language-text">/eventstream-cli In workspace &quot;dev-plt-gov-audit&quot;, create an eventstream &quot;es_fabric_items&quot; with two Fabric workspace item events sources, &quot;WorkspaceItemsAudit&quot; for workspace &quot;dev-plt-gov-audit&quot; and &quot;WorkspaceItemsPlayground&quot; for workspace &quot;dev-plt-myteam-playground&quot;, each subscribed to all item event types, and an Eventhouse destination &quot;ItemEvents&quot; that writes JSON events to table fabric_item_events in KQL database &quot;eh_gov_audit&quot; (item ID &lt;kql-database-id&gt;).
+</code></pre>
+<p>Test it: create a notebook in <code>dev-plt-myteam-playground</code>, delete it and wait
+a few minutes. Then, in a Copilot CLI session:</p>
+<pre><code class="language-text">/eventhouse-cli In KQL database &quot;eh_gov_audit&quot; of workspace &quot;dev-plt-gov-audit&quot;, run item_changes() | where [&#39;time&#39;] &gt; ago(1h) | order by [&#39;time&#39;] desc.
+</code></pre>
+<p>Expect the create and the delete, each with you as the principal.</p>
+<h3 id="task-5-export-the-activity-log-and-a-workspace-snapshot">Task 5 — Export the activity log and a workspace snapshot</h3>
+<p>The activity log records what people and service principals do across the
+tenant, including the semantic models and reports that item events skip
+(<a href="https://learn.microsoft.com/fabric/admin/track-user-activities" target="_blank" rel="noopener">Learn</a>). Its
+API serves only the last 28 days, so a nightly workflow copies it into the
+audit store. The same run takes a snapshot of every workspace: whether a
+manifest manages it, its environment and, for managed workspaces, its role
+assignments.</p>
+<p>The script reads the activity log with Get Activity Events
+(Power BI admin API; no Fabric API yet) and lists workspaces with the Fabric
+admin List Workspaces API
+(<a href="https://learn.microsoft.com/rest/api/power-bi/admin/get-activity-events" target="_blank" rel="noopener">Learn</a>,
+<a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspaces" target="_blank" rel="noopener">Learn</a>).
+Get Activity Events covers one UTC day per call, allows 200 requests an hour
+and pages with <code>continuationUri</code>, so the script asks for one day at a time.
+It goes back at most 27 days, the whole UTC days inside the 28-day window.
+The workflow calls REST because it runs unattended, and no Core MCP tool
+covers admin APIs.</p>
+<p>Role assignments come from List Workspace Role Assignments, which needs a role
+in the workspace. The SPN is Admin of every workspace it provisioned, so the
+script reads roles for managed workspaces only. A workspace counts as
+production when its manifest says <code>environment: prd</code>, never because of its
+name.</p>
+<p>Save the script as <code>scripts/audit_export.py</code>. On 401 or 403 it stops with
+exit code 3 and a hint, so a missing permission never looks like an empty
+tenant. With <code>--shares</code> it also lists external data shares, minus their
+invitation links; Task 10 turns that on.</p>
+<pre><code class="language-python">&quot;&quot;&quot;Send Fabric activity events and a workspace snapshot to the audit Eventstream.&quot;&quot;&quot;
+import argparse
+import datetime as dt
+import json
+import os
+import pathlib
+import sys
+import time
+
+import requests
+import yaml
+from azure.eventhub import EventData, EventHubProducerClient
+from azure.identity import DefaultAzureCredential
+
+sys.path.insert(0, os.path.dirname(__file__))
+import _fabric as fab  # noqa: E402
+
+ACTIVITY_URL = &quot;https://api.powerbi.com/v1.0/myorg/admin/activityevents&quot;
+HINT = (&quot;Check that sg-fabric-workspace-provisioner may use read-only admin APIs, &quot;
+        &quot;that the SPN holds no Power BI permissions that need admin consent, &quot;
+        &quot;and that it has a role in every managed workspace. With --shares, &quot;
+        &quot;the group must also be allowed to use external data sharing.&quot;)
+
+
+def get(url, scope, params=None):
+    &quot;&quot;&quot;GET a URL; retry on 429 and stop with exit code 3 on 401 or 403.&quot;&quot;&quot;
+    while True:
+        r = requests.get(url, params=params, timeout=60,
+                         headers={&quot;Authorization&quot;: f&quot;Bearer {fab.token(scope)}&quot;})
+        if r.status_code == 429:
+            time.sleep(int(r.headers.get(&quot;Retry-After&quot;, &quot;60&quot;)))
+            continue
+        if r.status_code in (401, 403):
+            print(f&quot;{r.status_code} from {url.split(&#39;?&#39;)[0]}. {HINT}&quot;, file=sys.stderr)
+            sys.exit(3)
+        r.raise_for_status()
+        return r.json()
+
+
+def activity(day):
+    &quot;&quot;&quot;Yield every activity event of one UTC day.&quot;&quot;&quot;
+    params = {&quot;startDateTime&quot;: f&quot;&#39;{day:%Y-%m-%d}T00:00:00.000Z&#39;&quot;,
+              &quot;endDateTime&quot;: f&quot;&#39;{day:%Y-%m-%d}T23:59:59.999Z&#39;&quot;}
+    page = get(ACTIVITY_URL, fab.PBI_SCOPE, params)
+    while True:
+        yield from page.get(&quot;activityEventEntities&quot;, [])
+        done = page.get(&quot;lastResultSet&quot;)
+        if done is None:
+            done = not page.get(&quot;activityEventEntities&quot;)
+        if done or not page.get(&quot;continuationUri&quot;):
+            return
+        page = get(page[&quot;continuationUri&quot;], fab.PBI_SCOPE)
+
+
+def paged(url, key, params=None):
+    &quot;&quot;&quot;Yield every entry of a paged Fabric API.&quot;&quot;&quot;
+    while url:
+        page = get(url, fab.FABRIC_SCOPE, params)
+        yield from page.get(key, [])
+        url, params = page.get(&quot;continuationUri&quot;), None
+
+
+def workspaces():
+    &quot;&quot;&quot;Yield every active workspace from the Fabric admin API.&quot;&quot;&quot;
+    yield from paged(f&quot;{fab.FABRIC_BASE}/admin/workspaces&quot;, &quot;workspaces&quot;,
+                     {&quot;type&quot;: &quot;Workspace&quot;, &quot;state&quot;: &quot;Active&quot;})
+
+
+def roles(workspace_id):
+    &quot;&quot;&quot;Yield the role assignments of a workspace where the SPN has a role.&quot;&quot;&quot;
+    yield from paged(f&quot;{fab.FABRIC_BASE}/workspaces/{workspace_id}/roleAssignments&quot;, &quot;value&quot;)
+
+
+def shares():
+    &quot;&quot;&quot;List external data shares, without their invitation links.&quot;&quot;&quot;
+    return [{k: v for k, v in s.items() if k != &quot;invitationUrl&quot;}
+            for s in paged(f&quot;{fab.FABRIC_BASE}/admin/items/externalDataShares&quot;, &quot;value&quot;)]
+
+
+def environments():
+    &quot;&quot;&quot;Map each manifest&#39;s workspace name to its environment.&quot;&quot;&quot;
+    envs = {}
+    for path in pathlib.Path(&quot;workspaces&quot;).glob(&quot;*.yaml&quot;):
+        manifest = yaml.safe_load(path.read_text())
+        envs[manifest[&quot;name&quot;]] = manifest[&quot;environment&quot;]
+    return envs
+
+
+def record(source, event, delivery, received_at, payload):
+    return {&quot;received_at&quot;: received_at, &quot;source&quot;: source, &quot;event&quot;: event,
+            &quot;delivery&quot;: delivery, &quot;repo&quot;: &quot;&quot;, &quot;payload&quot;: payload}
+
+
+def events(days, scan_shares=False):
+    found = shares() if scan_shares else []
+    scan = dt.datetime.now(dt.timezone.utc).strftime(&quot;%Y-%m-%dT%H:%M:%SZ&quot;)
+    today = dt.datetime.now(dt.timezone.utc).date()
+    for n in range(days, 0, -1):
+        for e in activity(today - dt.timedelta(days=n)):
+            yield record(&quot;fabric-activity&quot;, e.get(&quot;Operation&quot;, &quot;&quot;), e[&quot;Id&quot;],
+                         e.get(&quot;CreationTime&quot;), e)
+    envs, now = environments(), dt.datetime.now(dt.timezone.utc).isoformat()
+    for ws in workspaces():
+        env = envs.get(ws[&quot;name&quot;])
+        members = [] if env is None else [
+            {&quot;principalType&quot;: a[&quot;principal&quot;][&quot;type&quot;],
+             &quot;principalName&quot;: a[&quot;principal&quot;].get(&quot;displayName&quot;, &quot;&quot;),
+             &quot;principalId&quot;: a[&quot;principal&quot;][&quot;id&quot;], &quot;role&quot;: a[&quot;role&quot;]}
+            for a in roles(ws[&quot;id&quot;])]
+        yield record(&quot;fabric-snapshot&quot;, &quot;workspace_snapshot&quot;,
+                     f&quot;snapshot/{ws[&#39;id&#39;]}/{today}&quot;, now,
+                     {&quot;snapshotDate&quot;: str(today), &quot;workspaceId&quot;: ws[&quot;id&quot;],
+                      &quot;name&quot;: ws[&quot;name&quot;], &quot;capacityId&quot;: ws.get(&quot;capacityId&quot;, &quot;&quot;),
+                      &quot;domainId&quot;: ws.get(&quot;domainId&quot;, &quot;&quot;), &quot;managed&quot;: env is not None,
+                      &quot;environment&quot;: env or &quot;&quot;, &quot;roles&quot;: members})
+    if scan_shares:
+        for s in found:
+            yield record(&quot;fabric-snapshot&quot;, &quot;external_share&quot;,
+                         f&quot;share/{s[&#39;id&#39;]}/{scan}&quot;, now, {&quot;scanTime&quot;: scan, **s})
+        yield record(&quot;fabric-snapshot&quot;, &quot;share_scan&quot;, f&quot;shares/{scan}&quot;, now,
+                     {&quot;scanTime&quot;: scan, &quot;shareCount&quot;: len(found)})
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(&quot;--days&quot;, type=int, default=1, help=&quot;UTC days to export, 1-27&quot;)
+    parser.add_argument(&quot;--shares&quot;, action=&quot;store_true&quot;, help=&quot;also list external data shares&quot;)
+    args = parser.parse_args()
+    days = args.days
+    if not 1 &lt;= days &lt;= 27:
+        parser.error(&quot;--days must be between 1 and 27&quot;)
+    producer = EventHubProducerClient(
+        fully_qualified_namespace=os.environ[&quot;EVENTSTREAM_NAMESPACE&quot;],
+        eventhub_name=os.environ[&quot;EVENTSTREAM_HUB&quot;],
+        credential=DefaultAzureCredential())
+    sent = 0
+    with producer:
+        batch = producer.create_batch()
+        for item in events(days, args.shares):
+            data = EventData(json.dumps(item))
+            try:
+                batch.add(data)
+            except ValueError:
+                producer.send_batch(batch)
+                batch = producer.create_batch()
+                batch.add(data)
+            sent += 1
+        if len(batch):
+            producer.send_batch(batch)
+    print(f&quot;Sent {sent} events.&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    main()
+</code></pre>
+<p>Add the Event Hubs SDK to <code>scripts/requirements.txt</code>:</p>
+<pre><code class="language-text">azure-eventhub&gt;=5.11.0
+</code></pre>
+<p>The workflow signs in to the custom endpoint with its Entra token instead of
+a key, so it uses the Entra ID details of <code>AuditExport</code>
+(<a href="https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/custom-endpoint-entra-id-auth" target="_blank" rel="noopener">Learn</a>).
+The SPN needs Contributor or higher on the eventstream&#39;s workspace; it&#39;s
+already Admin. Open <code>AuditExport</code>, show its Entra ID details and store the
+event hub namespace and name as repository variables:</p>
+<pre><code class="language-bash">gh variable set EVENTSTREAM_NAMESPACE --body &quot;&lt;your-namespace&gt;.servicebus.windows.net&quot;
+gh variable set EVENTSTREAM_HUB --body &quot;&lt;your-event-hub&gt;&quot;
+</code></pre>
+<p>Save the workflow as <code>.github/workflows/audit-export.yml</code>. It runs daily at
+02:41 UTC and exports the previous UTC day.</p>
+<pre><code class="language-yaml">name: audit-export
+
+# ── Blueprint reference workflow — dormant in the canonical public repo ──────────────
+# Sends Fabric activity events and a daily workspace snapshot to the audit Eventstream
+# from a customer-provided [self-hosted, fabric-gov] runner via Azure OIDC (no
+# long-lived secrets). Enable it once your copy has the runner and repo variables.
+# ─────────────────────────────────────────────────────────────────────────────────────
+
+on:
+  schedule:
+    - cron: &#39;41 2 * * *&#39;
+  workflow_dispatch:
+    inputs:
+      days:
+        description: &#39;UTC days to export (1-27)&#39;
+        default: &#39;1&#39;
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  export:
+    runs-on: [self-hosted, fabric-gov]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python venv
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --upgrade pip
+          .venv/bin/pip install --quiet -r scripts/requirements.txt
+          echo &quot;$GITHUB_WORKSPACE/.venv/bin&quot; &gt;&gt; $GITHUB_PATH
+
+      - uses: azure/login@7ddb5af1ef8758cf1353cf3b42f940aee27ba21c # v3.0.2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Export audit events
+        env:
+          DAYS: ${{ inputs.days || &#39;1&#39; }}
+          EVENTSTREAM_NAMESPACE: ${{ vars.EVENTSTREAM_NAMESPACE }}
+          EVENTSTREAM_HUB: ${{ vars.EVENTSTREAM_HUB }}
+        run: python scripts/audit_export.py --days &quot;$DAYS&quot;
+</code></pre>
+<p>Merge these files in a pull request. The merge changes <code>scripts/</code>, so the
+<code>provision</code> workflow runs too; approve it at <code>production</code>. Then backfill the
+last seven days:</p>
+<pre><code class="language-bash">gh workflow run audit-export.yml -f days=7
+</code></pre>
+<p>When the run finishes, <code>activity()</code> and <code>workspace_snapshots()</code> return rows.</p>
+<h3 id="task-6-turn-on-onelake-diagnostics">Task 6 — Turn on OneLake diagnostics</h3>
+<p>The activity log doesn&#39;t record every OneLake read and write
+(<a href="https://learn.microsoft.com/fabric/admin/operation-list" target="_blank" rel="noopener">Learn</a>). OneLake
+diagnostics do: they write each read, write and delete in a workspace as JSON
+files to a lakehouse you choose
+(<a href="https://learn.microsoft.com/fabric/onelake/onelake-diagnostics-overview" target="_blank" rel="noopener">Learn</a>).
+The lakehouse must be on the same capacity as the watched workspace. You need
+Admin on the watched workspace and Contributor on the lakehouse&#39;s workspace.</p>
+<p>In a Copilot CLI session with the Fabric Core MCP connected:</p>
+<pre><code class="language-text">Create a Lakehouse named &quot;lh_gov_diag&quot; in workspace &quot;dev-plt-gov-audit&quot;.
+Turn on OneLake diagnostics for workspace &quot;dev-plt-myteam-playground&quot; and send the logs to lakehouse &quot;lh_gov_diag&quot; in workspace &quot;dev-plt-gov-audit&quot;.
+Show the OneLake settings of workspace &quot;dev-plt-myteam-playground&quot;.
+</code></pre>
+<p>The Core MCP answers with <code>create_item</code>, <code>onelake_modify_diagnostics</code> and
+<code>onelake_get_settings</code>. Logs arrive within about an hour, under
+<code>Files/DiagnosticLogs/OneLake/Workspaces/&lt;workspace-id&gt;/y=YYYY/m=MM/d=DD/h=HH/m=00/PT1H.json</code>.</p>
+<p>The tenant setting &quot;Include end-user identifiers in OneLake diagnostic logs&quot;
+decides whether <code>executingUPN</code> and <code>callerIPAddress</code> are filled. Find it in
+OneLake catalog &gt; <strong>Govern</strong> &gt; <strong>Configurations</strong>, or in Admin portal &gt;
+<strong>Tenant settings</strong>. Moving the watched workspace to another capacity turns
+diagnostics off, so turn them on again after a move.</p>
+<p>Append this external table to <code>audit/dev-plt-gov-audit/eh_gov_audit.kql</code>,
+replace the two IDs and rerun the Task 2 prompt. Both IDs are in the
+lakehouse&#39;s address in the browser:
+<code>…/groups/&lt;audit-workspace-id&gt;/lakehouses/&lt;lh_gov_diag-id&gt;</code>.</p>
+<pre><code class="language-text">.create-or-alter external table onelake_access (
+    workspaceId: string, itemId: string, itemType: string,
+    executingPrincipalId: string, executingUPN: string,
+    executingPrincipalType: string, operationName: string,
+    operationCategory: string, originatingApp: string, Resource: string,
+    accessStartTime: datetime, httpStatusCode: int, isShortcut: bool,
+    callerIPAddress: string)
+kind = storage
+dataformat = multijson
+(
+    h@&#39;https://onelake.dfs.fabric.microsoft.com/&lt;audit-workspace-id&gt;/&lt;lh_gov_diag-id&gt;/Files/DiagnosticLogs/OneLake/Workspaces;impersonate&#39;
+)
+with (fileExtension = &quot;.json&quot;)
+</code></pre>
+<p><code>;impersonate</code> reads the files as the person who runs the query
+(<a href="https://learn.microsoft.com/kusto/management/external-tables-azure-storage?view=microsoft-fabric" target="_blank" rel="noopener">Learn</a>),
+so query <code>onelake_access</code> from chat (Task 9), not from Activator.</p>
+<h3 id="task-7-build-the-governance-health-report">Task 7 — Build the Governance Health report</h3>
+<p>The report reads the KQL functions through a semantic model in DirectQuery
+mode, so it always shows current data and needs no refresh schedule. The
+model and the report live in Git as a Power BI project (PBIP)
+(<a href="https://learn.microsoft.com/power-bi/developer/projects/projects-overview" target="_blank" rel="noopener">Learn</a>).</p>
+<p>Open <code>eh_gov_audit</code> in Fabric and copy the <strong>Query URI</strong> from the
+<strong>Database details</strong> card
+(<a href="https://learn.microsoft.com/fabric/real-time-intelligence/access-database-copy-uri" target="_blank" rel="noopener">Learn</a>).
+It replaces <code>&lt;kql-query-uri&gt;</code> below.</p>
+<p>Create the model. Ask for DirectQuery by name; otherwise the Skill builds an
+Import model. In a Copilot CLI session:</p>
+<pre><code class="language-text">/semantic-model-authoring Create a semantic model &quot;sm_governance_health&quot; in DirectQuery mode on KQL database &quot;eh_gov_audit&quot; at &lt;kql-query-uri&gt;, with one table per function: merged_prs(), provision_runs(), provision_failure_streaks(), drift_issues(), drift_issue_age(), item_changes(), role_assignments() and prd_user_admins(). Save it as a PBIP project in audit/dev-plt-gov-audit/ and deploy it to workspace &quot;dev-plt-gov-audit&quot;.
+</code></pre>
+<p>The deploy isn&#39;t idempotent. If you see &quot;There are multiple datasets named&quot;,
+a retry created a second model; delete the extra copies so one remains. If
+the model can&#39;t reach the database, open the model&#39;s settings in the
+workspace and sign in under <strong>Data source credentials</strong>
+(<a href="https://learn.microsoft.com/power-bi/connect-data/refresh-scheduled-refresh" target="_blank" rel="noopener">Learn</a>).</p>
+<p>Saving as PBIP also writes a placeholder report next to the model. Delete it;
+the next prompt builds the real one:</p>
+<pre><code class="language-bash">rm -rf audit/dev-plt-gov-audit/sm_governance_health.Report audit/dev-plt-gov-audit/sm_governance_health.pbip
+</code></pre>
+<p>Build the report on the local model. In a Copilot CLI session:</p>
+<pre><code class="language-text">/powerbi-report-cli Create report &quot;rpt_governance_health&quot; on the local semantic model audit/dev-plt-gov-audit/sm_governance_health.SemanticModel, saved in audit/dev-plt-gov-audit/, with five pages. PR throughput: merged PRs per week and average hoursToMerge. Provisioning: runs per week by conclusion, and failureStreak by repo. Drift: open drift issues by repo and category, with openIssues, oldestOpenDays and nightsWithDrift30d. Fabric changes: item changes by principalType and workspaceName. Access: userAdmins against a target of 0, and the role_assignments() rows where environment is prd, principalType is User and role is Admin.
+</code></pre>
+<p>The Skill writes its plan to <code>_brief/report-spec.md</code> in the current folder
+and waits. Read the plan and reply to approve it. The Skill then builds the
+pages and screenshots each one in a preview host: Power BI Desktop on
+Windows, otherwise the Power BI service against the published model. For the
+service it asks for the workspace ID, <code>&lt;audit-workspace-id&gt;</code> from Task 6,
+and the model&#39;s item ID. To get the item ID, in a Copilot CLI session with
+the Fabric Core MCP connected:</p>
+<pre><code class="language-text">List the items in workspace &quot;dev-plt-gov-audit&quot; with their IDs.
+</code></pre>
+<p>Publish the report and connect it to the deployed model. In a Copilot CLI
+session:</p>
+<pre><code class="language-text">/powerbi-report-cli Publish audit/dev-plt-gov-audit/rpt_governance_health.pbip to workspace &quot;dev-plt-gov-audit&quot; and connect it to the existing semantic model &quot;sm_governance_health&quot;.
+</code></pre>
+<p>When the Skill asks, choose to connect to the existing model and keep the
+default name. Publishing rewrites <code>definition.pbir</code> to point at the published
+model&#39;s ID. If a visual comes up empty, ask the Skill to check its field
+bindings.</p>
+<p>Commit the project in a pull request. Keep Power BI Desktop&#39;s local settings
+and cache out of Git, and stage only these paths, so <code>_brief/</code> stays out:</p>
+<pre><code class="language-bash">printf &#39;%s\n&#39; &#39;**/.pbi/localSettings.json&#39; &#39;**/.pbi/cache.abf&#39; &gt;&gt; .gitignore
+git add .gitignore audit/dev-plt-gov-audit/
+</code></pre>
+<p>The Drift page reads the issues that challenge 01&#39;s <code>drift</code> workflow opens.
+The workflow runs daily at 03:17 UTC and on demand. Each run that finds
+drift opens a new &quot;Fabric workspace drift detected&quot; issue labeled <code>drift</code>
+and <code>governance</code>. It doesn&#39;t update or close earlier issues, so drift that
+lasts several nights opens one issue a night; close them after a clean run.
+An issue&#39;s category comes from a <code>drift/&lt;category&gt;</code> label if your
+<code>drift.yml</code> adds one; an issue without one counts as <code>uncategorized</code>.
+<code>nightsWithDrift30d</code> counts the UTC days in the last 30 that opened a drift
+issue, on-demand runs included.</p>
+<h3 id="task-8-alert-with-activator">Task 8 — Alert with Activator</h3>
+<p>Activator runs a KQL query against the database on a schedule, and its rules
+check each result
+(<a href="https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/ingestion/ingestion-kql-querysets" target="_blank" rel="noopener">Learn</a>).
+These sources return current state with no time column, so they run in
+snapshot mode.</p>
+<p>The Skill checks that each source returns rows before it builds the rules.
+<code>unmanaged_new_last_day()</code> and <code>prd_user_admins()</code> always return one row,
+and <code>provision_failure_streaks()</code> has the run from Task 5.
+<code>drift_issue_age()</code> has no rows until a drift issue event arrives, so open
+one:</p>
+<pre><code class="language-bash">gh label create drift --force
+gh issue create --title &quot;Drift alert seed&quot; --label drift --body &quot;Seed for the drift alert. Close it after Task 8.&quot;
+</code></pre>
+<p>The seed counts as a night with drift for the next 30 days.</p>
+<p>Create the activator. Use your team&#39;s address instead of
+<code>governance@contoso.com</code>. In a Copilot CLI session:</p>
+<pre><code class="language-text">/activator-cli In workspace &quot;dev-plt-gov-audit&quot; (workspace ID &lt;audit-workspace-id&gt;), create an activator &quot;act_gov_alerts&quot; with four KQL sources on KQL database &quot;eh_gov_audit&quot; (item ID &lt;kql-database-id&gt;), each in snapshot mode and queried every 3600 seconds: unmanaged_new_last_day(), prd_user_admins(), provision_failure_streaks() and drift_issue_age(). Add one rule per source that emails governance@contoso.com when the value becomes greater than its threshold: newUnmanaged above 5, userAdmins above 0, failureStreak above 2 and oldestOpenDays above 7.
+</code></pre>
+<p>Each rule uses a change condition, so it fires when the value rises past the
+threshold. A state condition such as <strong>Is greater than</strong> fires on every
+result where it holds, which here means an email an hour
+(<a href="https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/activator-detection-conditions" target="_blank" rel="noopener">Learn</a>).
+New drift issues don&#39;t reset the age of the oldest open one, so drift that
+persists fires the drift rule once, when the oldest open issue passes
+7 days, not once a night. The rules assume one watched repo; for several,
+ask the Skill to track each repo as its own object.</p>
+<p>Test the provisioning rule. Start three <code>provision</code> runs:</p>
+<pre><code class="language-bash">gh workflow run provision.yml
+gh workflow run provision.yml
+gh workflow run provision.yml
+</code></pre>
+<p>Reject each one at the gate: open the run, select <strong>Review deployments</strong>,
+select <code>production</code> and then <strong>Reject</strong>. A rejected job fails the run
+(<a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments" target="_blank" rel="noopener">GitHub Docs</a>).
+Check that all three failed:</p>
+<pre><code class="language-bash">gh run list --workflow provision.yml --limit 3
+</code></pre>
+<p>The email arrives after the next hourly query. To reset the streak, start
+one more run and approve it. If <code>production</code> has <strong>Prevent self-review</strong>
+turned on, someone else must approve a run you started
+(<a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments" target="_blank" rel="noopener">GitHub Docs</a>).
+Then close the seed issue.</p>
+<h3 id="task-9-answer-audit-questions-from-chat">Task 9 — Answer audit questions from chat</h3>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/eventhouse-cli In KQL database &quot;eh_gov_audit&quot; of workspace &quot;dev-plt-gov-audit&quot;, which pull requests merged in the last 30 days had no approving review, and who merged them?
+</code></pre>
+<p>Expect an anti-join: the <code>merged_prs()</code> rows with no <code>pr_reviews()</code> row in
+state <code>approved</code> for the same repo and number. Then ask in the same session:</p>
+<ul>
+<li>What&#39;s the weekly median, in hours, from a pull request opening to the
+successful <code>provision</code> run on its merge commit? <code>pr_events()</code> has
+<code>created_at</code> and <code>merge_sha</code>, and <code>provision_runs()</code> has <code>head_sha</code>.</li>
+<li>Which items did a person, not a service principal, change in the last
+7 days, and in which environment? Join <code>item_changes()</code> to
+<code>workspace_envs()</code> on <code>workspaceId</code>. Production items change through the
+promotion workflow, so a person&#39;s change in a <code>prd</code> workspace deserves a
+look once <code>es_fabric_items</code> watches one.</li>
+<li>Who read files in <code>dev-plt-myteam-playground</code> in the last 7 days? Query
+<code>external_table(&#39;onelake_access&#39;)</code> for <code>operationCategory</code> Read, join it
+to <code>workspace_envs()</code> on <code>workspaceId</code> and group by <code>executingUPN</code> and
+<code>operationName</code>.</li>
+</ul>
+<p>A <code>FabricWorkloadAccess</code> row records only that a Fabric engine was granted
+temporary access. What the engine read is in its own logs
+(<a href="https://learn.microsoft.com/fabric/onelake/onelake-diagnostics-overview" target="_blank" rel="noopener">Learn</a>).</p>
+<p>Compare live roles with the snapshot. In a Copilot CLI session with the
+Fabric Core MCP connected:</p>
+<pre><code class="language-text">List the role assignments of workspace &quot;dev-plt-myteam-playground&quot;.
+</code></pre>
+<p>Then, in a Copilot CLI session:</p>
+<pre><code class="language-text">/eventhouse-cli In KQL database &quot;eh_gov_audit&quot; of workspace &quot;dev-plt-gov-audit&quot;, run role_assignments() | where name == &quot;dev-plt-myteam-playground&quot;.
+</code></pre>
+<p>The snapshot is up to a day old, so a role changed since the last export
+shows up only in the live answer.</p>
+<h3 id="task-10-audit-external-data-shares">Task 10 — Audit external data shares</h3>
+<p>An external data share gives users in another Fabric tenant read-only access
+to tables or files in a lakehouse, a warehouse, or a KQL, SQL or mirrored
+database. Nothing is copied: the recipient reads the data in place through a
+OneLake shortcut. Once the share is accepted, any user in the invited user&#39;s
+home tenant can read it, and you can&#39;t control who
+(<a href="https://learn.microsoft.com/fabric/governance/external-data-sharing-overview" target="_blank" rel="noopener">Learn</a>).
+Anyone allowed to create shares can share an item they have Read and Reshare
+on. Workspace Admins and Members can reshare items, and Contributors and
+Viewers can if they have Reshare
+(<a href="https://learn.microsoft.com/fabric/fundamentals/roles-workspaces" target="_blank" rel="noopener">Learn</a>).
+A share is Pending until it&#39;s accepted, then Active until someone revokes
+it. One not accepted within 90 days expires, which the API reports as
+<code>InvitationExpired</code>
+(<a href="https://learn.microsoft.com/fabric/governance/external-data-sharing-manage" target="_blank" rel="noopener">Learn</a>).
+<a href="challenge-11-network-exfiltration-guardrails.html">Challenge 11</a> Task 6
+checks shares against an approved list; this task keeps their history and
+alerts on new ones.</p>
+<p>The script reads shares with the admin List External Data Shares API, which
+answers only callers that the <strong>External data sharing</strong> tenant setting
+covers
+(<a href="https://learn.microsoft.com/rest/api/fabric/admin/external-data-shares-provider/list-external-data-shares" target="_blank" rel="noopener">Learn</a>).
+As a Fabric admin, open OneLake catalog &gt; <strong>Govern</strong> &gt; <strong>Configurations</strong> &gt;
+<strong>Tenant settings</strong>, or Admin portal &gt; <strong>Tenant settings</strong>. Expand
+<strong>External data sharing</strong> under <strong>Export and sharing settings</strong> and add
+<code>sg-fabric-workspace-provisioner</code> to the groups that can create shares
+(<a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-export-sharing" target="_blank" rel="noopener">Learn</a>).
+Don&#39;t confuse it with
+<strong>Allow specific users to turn on external data sharing</strong>, which covers
+semantic models shared through Entra B2B.</p>
+<p>The same setting lets the SPN create shares of any item it has Read and
+Reshare on, which includes the items in every workspace it provisioned as
+Admin. If you don&#39;t want that, skip <code>--shares</code> and the alert, and track
+shares through <code>activity()</code> only. Challenge 11 Task 6 adds the same group.</p>
+<p>Workspace outbound access protection &quot;isn&#39;t currently compatible with Fabric
+external data sharing&quot;
+(<a href="https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview" target="_blank" rel="noopener">Learn</a>).
+Private Link has a similar limit: &quot;Cross-tenant access to OneLake data
+through shortcuts or OneLake data sharing isn&#39;t supported over Private Link&quot;
+(<a href="https://learn.microsoft.com/fabric/security/security-private-links-overview" target="_blank" rel="noopener">Learn</a>).
+Decide for each workspace whether it needs outbound access protection or
+external shares.</p>
+<p>Turn on the share scan in a pull request. In
+<code>.github/workflows/audit-export.yml</code>, add <code>--shares</code> to the export step:</p>
+<pre><code class="language-yaml">      - name: Export audit events
+        env:
+          DAYS: ${{ inputs.days || &#39;1&#39; }}
+          EVENTSTREAM_NAMESPACE: ${{ vars.EVENTSTREAM_NAMESPACE }}
+          EVENTSTREAM_HUB: ${{ vars.EVENTSTREAM_HUB }}
+        run: python scripts/audit_export.py --days &quot;$DAYS&quot; --shares
+</code></pre>
+<p>Each run then records every share as an <code>external_share</code> event, and the
+scan itself as a <code>share_scan</code> event with its time and share count, so a scan
+that finds no shares still counts. In the same pull request, append these
+functions to <code>audit/dev-plt-gov-audit/eh_gov_audit.kql</code>:</p>
+<pre><code class="language-text">.create-or-alter function with (folder = &quot;gov&quot;) share_scans() {
+    events()
+    | where source == &quot;fabric-snapshot&quot; and event == &quot;share_scan&quot;
+    | project scanTime = todatetime(payload.scanTime),
+        shareCount = toint(payload.shareCount)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) share_snapshots() {
+    events()
+    | where source == &quot;fabric-snapshot&quot; and event == &quot;external_share&quot;
+    | project
+        scanTime = todatetime(payload.scanTime),
+        shareId = tostring(payload.id),
+        status = tostring(payload.status),
+        workspaceId = tostring(payload.workspaceId),
+        itemId = tostring(payload.itemId),
+        paths = payload.paths,
+        creator = coalesce(
+            tostring(payload.creatorPrincipal.userDetails.userPrincipalName),
+            tostring(payload.creatorPrincipal.displayName)),
+        recipient = coalesce(tostring(payload.recipient.userPrincipalName),
+            tostring(payload.recipient.principalId)),
+        recipientTenantId = tostring(payload.recipient.tenantId),
+        acceptedByTenantId = tostring(payload.acceptedByTenantId),
+        expirationTimeUtc = todatetime(payload.expirationTimeUtc)
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) external_shares() {
+    let lastScan = toscalar(share_scans() | summarize max(scanTime));
+    share_snapshots()
+    | where scanTime == lastScan
+    | lookup kind=leftouter (
+        workspace_envs() | project workspaceId, workspaceName = name, environment
+    ) on workspaceId
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) new_external_shares() {
+    share_scans()
+    | order by scanTime asc
+    | extend prevScan = prev(scanTime)
+    | where isnotnull(prevScan)
+    | join kind=inner share_snapshots() on scanTime
+    | join kind=leftanti (
+        share_snapshots() | project prevScan = scanTime, shareId
+    ) on prevScan, shareId
+    | project scanTime, shareId, status, workspaceId, itemId, creator, recipient
+}
+
+.create-or-alter function with (folder = &quot;gov&quot;) new_share_alert() {
+    new_external_shares()
+    | summarize newShares = count(), creators = strcat_array(make_set(creator), &quot;, &quot;)
+        by scanTime
+    | union (print scanTime = datetime(null), newShares = 0, creators = &quot;&quot;)
+    | top 1 by scanTime desc nulls last
+    | project scope = &quot;tenant&quot;,
+        lastNewShareScan = iff(isnull(scanTime), long(0),
+            tolong(format_datetime(scanTime, &quot;yyyyMMddHHmm&quot;))),
+        newShares, creators
+}
+</code></pre>
+<p><code>external_shares()</code> returns the shares from the latest scan, with each
+share&#39;s workspace name and environment. <code>new_external_shares()</code> returns the
+shares missing from the previous scan, so the first scan is the baseline and
+reports nothing. <code>new_share_alert()</code> returns one row: <code>lastNewShareScan</code> is
+the time of the latest scan that found a new share, as a number such as
+<code>202612010241</code>, or 0 until one does, next to <code>newShares</code> and <code>creators</code>.</p>
+<p>The pull request changes nothing under <code>workspaces/</code>, <code>rules/</code> or
+<code>scripts/</code>, so <code>provision</code> doesn&#39;t run. After the merge, rerun the Task 2
+prompt and start an export:</p>
+<pre><code class="language-bash">gh workflow run audit-export.yml
+</code></pre>
+<p>The run exports yesterday&#39;s activity again, which <code>events()</code> counts once.
+Wait for it to finish before you create the test share, or the share lands
+in the baseline.</p>
+<p>Add the alert. In a Copilot CLI session:</p>
+<pre><code class="language-text">/activator-cli In workspace &quot;dev-plt-gov-audit&quot; (workspace ID &lt;audit-workspace-id&gt;), add a KQL source to the activator &quot;act_gov_alerts&quot; on KQL database &quot;eh_gov_audit&quot; (item ID &lt;kql-database-id&gt;): new_share_alert(), in snapshot mode and queried every 3600 seconds. Add a rule that emails governance@contoso.com when lastNewShareScan changes, and put newShares and creators in the email.
+</code></pre>
+<p>The value has no threshold, so the rule fires when it changes: once for each
+scan that finds a new share. Revoked and expired shares send no email. A
+share created and revoked between two scans is in neither scan, but
+<code>activity()</code> has it. The audit store keeps 90 days of events, so about
+90 days after the last new share the value falls back to 0 and one email
+arrives with <code>newShares</code> 0. Ignore it.</p>
+<p>Test the alert. No Core MCP tool or Skill creates external data shares, so
+create the share in the Fabric UI. First, in a Copilot CLI session with the
+Fabric Core MCP connected:</p>
+<pre><code class="language-text">Create a Lakehouse named &quot;lh_share_test&quot; in workspace &quot;dev-plt-myteam-playground&quot;.
+</code></pre>
+<p>A share needs at least one folder or table, so in the lakehouse explorer
+create a subfolder <code>share-test</code> under <strong>Files</strong>
+(<a href="https://learn.microsoft.com/fabric/data-engineering/navigate-lakehouse-explorer" target="_blank" rel="noopener">Learn</a>).
+In the workspace, open the lakehouse&#39;s context menu and choose
+<strong>External data share</strong>. In the <strong>New external data share</strong> dialog, select
+<code>share-test</code> and <strong>Save and continue</strong>. Enter <code>partner@example.com</code> and
+select <strong>Copy link</strong> instead of <strong>Send</strong>. Don&#39;t paste the link anywhere
+(<a href="https://learn.microsoft.com/fabric/governance/external-data-sharing-create" target="_blank" rel="noopener">Learn</a>).
+Then start an export:</p>
+<pre><code class="language-bash">gh workflow run audit-export.yml
+</code></pre>
+<p>When the run finishes, in a Copilot CLI session:</p>
+<pre><code class="language-text">/eventhouse-cli In KQL database &quot;eh_gov_audit&quot; of workspace &quot;dev-plt-gov-audit&quot;, run new_external_shares() | where scanTime &gt; ago(1d).
+</code></pre>
+<p>Expect the share as Pending, with you as the creator. The email arrives
+after the next hourly query. Then ask in the same session:</p>
+<ul>
+<li>How many shares does each environment have, by status? Use
+<code>external_shares()</code>.</li>
+<li>Which tenants accepted the active shares? Group the Active rows of
+<code>external_shares()</code> by <code>acceptedByTenantId</code>.</li>
+<li>Who created, changed, accepted or revoked a share in the last 30 days?
+Filter <code>activity()</code> on <code>Operation</code> in <code>CreateExternalDataShare</code>,
+<code>CreateDataSharing</code>, <code>UpdateDataSharing</code>, <code>AcceptExternalDataShare</code> and
+<code>RevokeExternalDataShare</code>, the operations Learn lists for external data
+shares (<a href="https://learn.microsoft.com/fabric/admin/operation-list" target="_blank" rel="noopener">Learn</a>).</li>
+</ul>
+<p>The test share&#39;s own events reach <code>activity()</code> after the nightly export that
+covers the day you created it.</p>
+<p>Revoke the share: open the lakehouse&#39;s options menu, select
+<strong>Manage permissions</strong> and the <strong>External data shares</strong> tab, hover over the
+share&#39;s <strong>Link name</strong> and select <strong>Revoke share</strong>
+(<a href="https://learn.microsoft.com/fabric/governance/external-data-sharing-manage" target="_blank" rel="noopener">Learn</a>).
+Then, in a Copilot CLI session with the Fabric Core MCP connected:</p>
+<pre><code class="language-text">Delete the Lakehouse &quot;lh_share_test&quot; in workspace &quot;dev-plt-myteam-playground&quot;.
+</code></pre>
+<p>The Core MCP answers with <code>create_item</code> and <code>delete_item</code>.</p>
+<h3 id="task-11-watch-capacity-and-usage">Task 11 — Watch capacity and usage</h3>
+<p>When a capacity&#39;s operations use more capacity unit (CU) seconds than its
+SKU allows, Fabric throttles it. It first delays new interactive operations,
+then rejects them, and finally rejects all requests
+(<a href="https://learn.microsoft.com/fabric/enterprise/throttling" target="_blank" rel="noopener">Learn</a>). Start
+with the capacities you can see. In a Copilot CLI session with the Fabric
+Core MCP connected:</p>
+<pre><code class="language-text">List the capacities I can access with their SKU, region and state.
+</code></pre>
+<p>The Core MCP <code>list_capacities</code> tool answers.</p>
+<p>Fabric sends capacity overview events to Real-Time hub
+(<a href="https://learn.microsoft.com/fabric/real-time-hub/explore-fabric-capacity-overview-events" target="_blank" rel="noopener">Learn</a>).
+<code>Microsoft.Fabric.Capacity.Summary</code> arrives every 30 seconds with the usage
+in that interval. <code>Microsoft.Fabric.Capacity.State</code> arrives only when the
+state changes, for example when a capacity becomes overloaded or is paused;
+scaling or renaming a capacity doesn&#39;t count. To use them you need capacity
+admin on the capacity, and Contributor or higher on a workspace in Fabric
+capacity or Trial license mode
+(<a href="https://learn.microsoft.com/fabric/real-time-hub/create-streams-fabric-capacity-overview-events" target="_blank" rel="noopener">Learn</a>).
+The SPN is never a capacity admin, and the <code>activator-cli</code> Skill&#39;s Real-Time
+hub source covers workspace events only, so a capacity admin creates the
+alert in the Fabric UI from Real-Time hub&#39;s template.</p>
+<p>As a capacity admin of <code>contosononprodf2</code>, open Real-Time hub, select
+<strong>Fabric events</strong>, hover over <strong>Capacity overview events</strong> and select
+<strong>Alert</strong>. In <strong>Set capacity alert</strong>, select
+<strong>Alert when a capacity changes state</strong>, set <strong>Capacity</strong> to
+<code>contosononprodf2</code> and <strong>Alert when the state changes to</strong> to
+<strong>Overloaded</strong>, and select <strong>Continue</strong>. Send an email to
+<a href="mailto:governance@contoso.com" target="_blank" rel="noopener">governance@contoso.com</a>, save the rule in workspace <code>dev-plt-gov-audit</code> in a
+new activator named <code>act_capacity_alerts</code>, then select <strong>Create</strong> and
+<strong>Done</strong>
+(<a href="https://learn.microsoft.com/fabric/real-time-hub/set-alerts-fabric-capacity-overview-events" target="_blank" rel="noopener">Learn</a>).
+For an early warning, add a second alert with
+<strong>Alert when capacity usage % exceeds a threshold</strong>. It tracks
+<code>interactiveDelayThresholdPercentage</code>, the closest signal to overall usage,
+and <strong>Threshold (% usage)</strong> defaults to 80. Its rule uses a change condition
+grouped by <code>capacityId</code>, so it alerts once when usage crosses the threshold,
+not for as long as usage stays above it.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Workspace outbound access protection for Azure, Fabric and Business events — <a href="https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-real-time-events" target="_blank" rel="noopener">Learn</a>. GA route: keep outbound access protection off on dev-plt-gov-audit.</p>
+</blockquote>
+<p>With outbound access protection on <code>dev-plt-gov-audit</code>, its eventstreams and
+activators can&#39;t consume events from other workspaces by default, such as
+Task 4&#39;s item events from <code>dev-plt-myteam-playground</code>. Learn&#39;s capacity alert
+page carries the same note, so it may apply to <code>act_capacity_alerts</code> too. To
+allow them, add a data connection rule for the <strong>Real-Time Events</strong>
+connector. Events from the same workspace always flow, and a rule change
+takes up to 30 minutes. If you turn protection on after a consumer exists,
+Fabric pauses it; once you allow the connector it resumes on its own, which
+can take a couple of hours. Decide whether <code>dev-plt-gov-audit</code> needs
+outbound access protection, and if it does, add the connector rule as soon
+as you turn it on.</p>
+<p>The Microsoft Fabric Capacity Metrics app shows usage for every capacity
+you&#39;re admin of: <strong>Health</strong> gives the overview and <strong>Compute</strong> the last
+14 days. It &quot;doesn&#39;t support alerts or notifications&quot;; capacity events do
+(<a href="https://learn.microsoft.com/fabric/enterprise/metrics-app" target="_blank" rel="noopener">Learn</a>). You
+need capacity admin and a Power BI license. No Core MCP tool or Skill
+installs apps, so use the Fabric UI: select <strong>Apps</strong> &gt; <strong>Get apps</strong>, search
+for <strong>Microsoft Fabric</strong>, select <strong>Microsoft Fabric Capacity Metrics</strong>, then
+<strong>Get it now</strong> and <strong>Install</strong>. The first time you open it, select
+<strong>Connect</strong>, enter your <strong>UTC_offset</strong> and select <strong>Next</strong>, choose
+<strong>OAuth2</strong> and <strong>Organizational</strong>, and select <strong>Sign in and continue</strong>
+(<a href="https://learn.microsoft.com/fabric/enterprise/metrics-app-install" target="_blank" rel="noopener">Learn</a>).
+To avoid throttling when the capacity is overused, Learn advises installing
+the app in a workspace with a Pro license. Check that the workspace the app
+creates is in Pro license mode.</p>
+<p>The tenant setting
+<strong>Show user data in the Microsoft Fabric Capacity Metrics app and reports</strong>
+is on by default and shows the names and email addresses of the people
+behind each operation
+(<a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-audit-usage" target="_blank" rel="noopener">Learn</a>).
+Decide whether capacity admins should see them.</p>
+<p>The Chargeback app splits capacity usage on <strong>Workspace</strong>, <strong>Item</strong> and
+<strong>Domain</strong> tabs and refreshes daily
+(<a href="https://learn.microsoft.com/fabric/enterprise/chargeback-app" target="_blank" rel="noopener">Learn</a>). It
+needs admin of at least one capacity. Install it the same way, selecting
+<strong>Microsoft Fabric Chargeback</strong>, and check that its workspace is in Pro
+license mode too. The first time you open it, select <strong>Connect your data</strong>,
+enter <strong>UTC Offset</strong> and <strong>Days Ago to Start</strong> (<code>14</code> or <code>30</code>) and select
+<strong>Next</strong>, choose <strong>OAuth2</strong> and <strong>Organizational</strong>, and select
+<strong>Sign in and continue</strong>
+(<a href="https://learn.microsoft.com/fabric/enterprise/chargeback-app-install" target="_blank" rel="noopener">Learn</a>).
+Operations a service principal ran, or that have no user, show as &quot;Power BI
+Service&quot;, and people show as &quot;Masked user&quot; when the Show user data setting
+is off. <code>dev-plt-gov-audit</code> appears under the domain and subdomain from
+Task 1, or under &quot;No domain&quot; if you skipped challenge 03.</p>
+<p>Each app installs into a workspace of its own, with no manifest. Check the
+next drift report: if it lists the app workspaces as unmanaged, every
+nightly run finds drift and opens a new issue, and the Task 8 drift rule
+fires once the oldest open issue passes 7 days. A manifest can&#39;t fix that,
+because the app workspace names don&#39;t follow the naming rules. Either
+delete the apps and their workspaces when you finish, or set the repository
+variable <code>DRIFT_UNMANAGED_PATTERN</code> to a regular expression that your
+workspace names match, such as <code>(prd|stg|dev|sbx)-.*</code>
+(<a href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables" target="_blank" rel="noopener">GitHub Docs</a>).
+<code>scripts/drift.py</code> then counts a workspace as unmanaged only when its whole
+name matches, so drift also stops reporting workspaces that people create
+under other names. The Task 5 snapshot ignores the variable, so
+<code>unmanaged_new_last_day()</code> and the Task 8 <code>newUnmanaged</code> rule still count
+them.</p>
+<p>As a Fabric admin, open OneLake catalog &gt; <strong>Govern</strong> for tenant-wide
+insights. They come from admin monitoring storage, which Fabric creates the
+first time someone opens the page and refreshes daily. <strong>View more</strong> opens
+the full report, and the domain selector scopes it to your Task 1 domain. To
+customize it, copy the report or build a new one on its semantic model
+(<a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-govern" target="_blank" rel="noopener">Learn</a>).
+The daily refresh fails if the admin whose first visit created the storage
+has the role through a group, or through a PIM assignment that isn&#39;t active
+at refresh time
+(<a href="https://learn.microsoft.com/fabric/admin/monitoring-workspace" target="_blank" rel="noopener">Learn</a>).</p>
+<p>Check these tools against your network design. The Govern insights aren&#39;t
+available with Private Link
+(<a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-govern" target="_blank" rel="noopener">Learn</a>),
+and Chargeback doesn&#39;t support private links
+(<a href="https://learn.microsoft.com/fabric/enterprise/chargeback-app-install" target="_blank" rel="noopener">Learn</a>).
+Learn disagrees about the Metrics app: its overview says it supports
+tenant-level private links
+(<a href="https://learn.microsoft.com/fabric/enterprise/metrics-app" target="_blank" rel="noopener">Learn</a>), and
+the Private Link overview says it doesn&#39;t
+(<a href="https://learn.microsoft.com/fabric/security/security-private-links-overview" target="_blank" rel="noopener">Learn</a>),
+so test it. If you did challenge 11, list this challenge under Affected
+challenges in its Task 7 decision record.</p>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> PR open / merge events appear in <code>pr_events</code> within 60 seconds.</li>
-<li class="task"><input disabled="" type="checkbox"> Workflow run completions appear in <code>workflow_runs</code> within 60 seconds.</li>
-<li class="task"><input disabled="" type="checkbox"> Fabric activity events appear hourly (Option A) or live (Option B).</li>
-<li class="task"><input disabled="" type="checkbox"> The Power BI report renders all five pages with real data.</li>
-<li class="task"><input disabled="" type="checkbox"> At least one Activator reflex has fired and notified a channel.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>dev-plt-gov-audit</code> exists from a merged pull request, with your group
+as Admin, you as Member and the SPN as Admin.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>audit/dev-plt-gov-audit/eh_gov_audit.kql</code> is in Git, and rerunning it
+succeeds.</li>
+<li class="task"><input disabled="" type="checkbox"> A pull request in your copy shows up in <code>pr_events()</code>, and an unsigned
+post to the relay returns 401.</li>
+<li class="task"><input disabled="" type="checkbox"> The notebook you created and deleted in Task 4 shows up in
+<code>item_changes()</code> as a create and a delete.</li>
+<li class="task"><input disabled="" type="checkbox"> After an <code>audit-export</code> run, <code>activity()</code> and <code>workspace_snapshots()</code>
+return rows, and <code>workspace_envs()</code> shows each managed workspace with
+its manifest&#39;s environment.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>onelake_access</code> returns reads from <code>dev-plt-myteam-playground</code> within
+about an hour.</li>
+<li class="task"><input disabled="" type="checkbox"> The model and the report are in Git as a PBIP project, the report has
+five pages, and its Drift page shows open issues, the oldest open age
+and nights with drift.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>act_gov_alerts</code> has four rules, five with the Task 10 share alert,
+and the three rejected <code>provision</code> runs sent an email within the hour.</li>
+<li class="task"><input disabled="" type="checkbox"> You answered the Task 9 questions from chat, and the Core MCP&#39;s roles
+for <code>dev-plt-myteam-playground</code> match <code>role_assignments()</code> as of the
+last export.</li>
+<li class="task"><input disabled="" type="checkbox"> The test share showed up in <code>new_external_shares()</code> with you as the
+creator, and an email followed; if you skipped <code>--shares</code>, it showed
+up in <code>activity()</code>. You revoked it.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>act_capacity_alerts</code> has a rule that emails <a href="mailto:governance@contoso.com" target="_blank" rel="noopener">governance@contoso.com</a>
+when <code>contosononprodf2</code> changes state to Overloaded.</li>
+<li class="task"><input disabled="" type="checkbox"> The Capacity Metrics and Chargeback apps show <code>contosononprodf2</code>, each
+from a workspace in Pro license mode, and the Govern insights open
+scoped to your Task 1 domain.</li>
+<li class="task"><input disabled="" type="checkbox"> The next drift report doesn&#39;t list the app workspaces as unmanaged.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li><strong>Cross-tenant audit.</strong> Add a second tenant&#39;s activity feed via OneLake external
-sharing; show a unified dashboard.</li>
-<li><strong>Anomaly detection.</strong> Add a KQL query using <code>series_decompose_anomalies</code> on
-PR throughput and feed it to the Activator.</li>
-<li><strong>Skill catalog usage telemetry.</strong> Track which Skills your teams call and how
-often; surface as a fifth dashboard page.</li>
+<li><strong>Search Purview Audit.</strong> Audit (Standard) keeps Fabric activity for
+180 days; the activity events API serves only 28. Searching needs the
+Audit Logs role in Exchange Online, which the Compliance Management and
+Organization Management role groups have by default
+(<a href="https://learn.microsoft.com/fabric/admin/track-user-activities" target="_blank" rel="noopener">Learn</a>,
+<a href="https://learn.microsoft.com/purview/audit-solutions-overview" target="_blank" rel="noopener">Learn</a>).</li>
+<li><strong>Query the audit log with Microsoft Graph.</strong>
+<code>POST /security/auditLog/queries</code> (v1.0) runs the same search from code.
+Filter on the record type <code>powerBIAudit</code> and grant
+<code>AuditLogsQuery.Read.All</code>; no Power BI-specific permission exists
+(<a href="https://learn.microsoft.com/graph/api/security-auditcoreroot-post-auditlogqueries?view=graph-rest-1.0" target="_blank" rel="noopener">Learn</a>).</li>
+<li><strong>Make the diagnostic logs immutable.</strong> The Core MCP
+<code>onelake_modify_immutability_policy</code> tool sets how long OneLake diagnostic
+files can&#39;t be changed or deleted. The policy can&#39;t be changed once set,
+and deleting a file inside the period fails with HTTP 409. Storage keeps
+growing, so plan a cleanup that skips files still in their period.
+Immutability doesn&#39;t stop an admin from deleting the lakehouse or its
+workspace, and deleting a watched workspace deletes its diagnostics, so
+keep both admin lists short. Changes to the diagnostic settings are
+audited as <code>ModifyOneLakeDiagnosticSettings</code>
+(<a href="https://learn.microsoft.com/fabric/onelake/onelake-diagnostics-overview" target="_blank" rel="noopener">Learn</a>).</li>
+<li><strong>Spot unusual activity.</strong> Count <code>activity()</code> events per day and flag
+outliers with <code>series_decompose_anomalies</code>
+(<a href="https://learn.microsoft.com/kusto/query/series-decompose-anomalies-function?view=microsoft-fabric" target="_blank" rel="noopener">Learn</a>).</li>
+<li><strong>Trace a data agent.</strong> Find who created, changed or shared
+<code>agent-finance-revenue-qa</code> in <code>prd-fin-revenue</code> in the last 30 days.
+Learn&#39;s operation list names no data agent operation (checked
+2026-12-01), so look for generic ones such as <code>CreateArtifact</code>,
+<code>UpdateArtifact</code> and <code>ShareArtifact</code>
+(<a href="https://learn.microsoft.com/fabric/admin/operation-list" target="_blank" rel="noopener">Learn</a>). Get
+the agent&#39;s <code>ArtifactId</code> from <code>activity()</code> by its <code>ItemName</code> and
+<code>WorkSpaceName</code>, then query on that ID, which stays the same if someone
+renames the agent. List the distinct <code>Operation</code> and <code>ArtifactKind</code>
+values before you filter on them.
+Sharing an agent doesn&#39;t give access to its data, which is shared
+separately
+(<a href="https://learn.microsoft.com/fabric/data-science/data-agent-sharing" target="_blank" rel="noopener">Learn</a>).
+For the questions people ask an agent, see the Copilot Interaction
+records in the &quot;Review data agent use in Microsoft Purview&quot; stretch goal
+of <a href="challenge-06-data-agent-governance.html">challenge 06</a>.</li>
+<li><strong>Snapshot network posture.</strong> Add each workspace&#39;s network policy to the
+nightly snapshot as a <code>fabric-snapshot</code> event, from
+<code>GET https://api.fabric.microsoft.com/v1/admin/workspaces/networking/communicationpolicies</code>
+(<a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-networking-communication-policies" target="_blank" rel="noopener">Learn</a>),
+and add a report tile by outbound default action.
+<a href="challenge-11-network-exfiltration-guardrails.html">Challenge 11</a> Task 6
+reads the same API.</li>
+<li><strong>Share the audit store with an external auditor.</strong> Create an external
+data share of tables in the KQL database <code>eh_gov_audit</code>. Any user in the
+auditor&#39;s tenant can read the data, and the auditor can give access to
+anyone, guests included. Outbound access protection must be off on
+<code>dev-plt-gov-audit</code>, and Task 10&#39;s alert, if you set it up, fires for the
+share
+(<a href="https://learn.microsoft.com/fabric/governance/external-data-sharing-overview" target="_blank" rel="noopener">Learn</a>,
+<a href="https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview" target="_blank" rel="noopener">Learn</a>).</li>
+<li><strong>Feed Fabric activity to insider risk.</strong> In Insider Risk Management,
+select <strong>Settings</strong> &gt; <strong>Policy indicators</strong> and turn on the Microsoft
+Fabric indicators. They need pay-as-you-go billing in your organization
+(<a href="https://learn.microsoft.com/purview/insider-risk-management-settings-policy-indicators#microsoft-fabric-indicators" target="_blank" rel="noopener">Learn</a>).</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Admin monitoring workspace — <a href="https://learn.microsoft.com/fabric/admin/monitoring-workspace" target="_blank" rel="noopener">Learn</a>. GA route: share the Task 7 report with your governance team.</p>
+</blockquote>
+<ul>
+<li><strong>Share Govern data with people who aren&#39;t admins.</strong> The admin monitoring
+workspace holds the estate report that <strong>View more</strong> opens in Task 11.
+Give your governance team its Viewer role, or share single reports or
+semantic models with them. Except for sharing links, you can&#39;t remove that
+access without reinitializing the workspace. Viewers need a Power BI Pro
+license unless the workspace is on a capacity
+(<a href="https://learn.microsoft.com/fabric/admin/monitoring-workspace" target="_blank" rel="noopener">Learn</a>,
+<a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-govern" target="_blank" rel="noopener">Learn</a>).</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Workspace monitoring — <a href="https://learn.microsoft.com/fabric/fundamentals/workspace-monitoring-overview" target="_blank" rel="noopener">Learn</a>. GA route: the item events and activity log in Tasks 4 and 5.</p>
+</blockquote>
+<ul>
+<li><strong>Turn on workspace monitoring for <code>dev-plt-myteam-playground</code>.</strong> In its
+<strong>Workspace settings</strong> &gt; <strong>Monitoring</strong>, choose
+<strong>Send data to Eventhouse in this Monitoring Item</strong>, which creates an
+Eventhouse with a read-only KQL database, an Eventstream and an Activator,
+then turn on data collection
+(<a href="https://learn.microsoft.com/fabric/fundamentals/enable-workspace-monitoring" target="_blank" rel="noopener">Learn</a>).
+Logs start then, are kept 30 days by default and use capacity. If you add
+the optional Operations Agent, you can&#39;t turn it off later. You need
+workspace Admin, a Fabric or Power BI Premium capacity, and the tenant
+settings <strong>Workspace admins can turn on monitoring for their workspaces</strong>
+and <strong>Users can create Fabric items</strong>. Then query its KQL database with
+<code>ItemJobEventLogs | top 100 by Timestamp desc</code>.</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li>The local MCP&#39;s <code>docs_best-practices</code> tool has a &quot;real-time intelligence&quot; topic
-that catalogs the patterns the Eventhouse + Eventstream skills follow.</li>
+<li>The Core MCP tools in this challenge are <code>list_workspace_roles</code> (Tasks 1
+and 9), <code>create_item</code> (Tasks 2, 6 and 10), <code>delete_item</code> (Task 10),
+<code>list_items</code> (Tasks 2 and 7), <code>get_item_definition</code> (Task 2),
+<code>onelake_modify_diagnostics</code> and <code>onelake_get_settings</code> (Task 6), and
+<code>list_capacities</code> (Task 11)
+(<a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Learn</a>).</li>
+<li>No Core MCP tool covers admin APIs, so <code>audit_export.py</code> calls them as the
+SPN.</li>
+<li>No Core MCP tool or Skill creates or revokes external data shares or
+installs apps, so Tasks 10 and 11 use the Fabric UI. The Core MCP&#39;s
+<code>create_folder</code> makes workspace folders, not folders in a lakehouse.</li>
+<li><code>get_item_definition</code> shows what Fabric holds. Compare it with Git to find
+changes made outside a pull request.</li>
+<li>Use chat to look, and pull requests to change.</li>
 </ul>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>The four authoring skills (Eventhouse, Eventstream, Power BI, Activator) run as
-separate processes. The agent sequences them; call them individually when debugging.</li>
+<li><code>/eventhouse-cli</code> runs management scripts and queries in an existing KQL
+database. It doesn&#39;t create the Eventhouse; Task 2 uses the Core MCP.</li>
+<li><code>/eventstream-cli</code> needs the KQL database&#39;s item ID for an Eventhouse
+destination.</li>
+<li><code>/semantic-model-authoring</code> builds Import models unless you ask for
+DirectQuery. Without the Power BI modeling MCP server it writes TMDL and
+deploys over REST. Its deploy isn&#39;t idempotent, so deploy once. It stops on
+a credentials error for you to fix in the service. Saving as PBIP also
+writes a placeholder report.</li>
+<li><code>/powerbi-report-cli</code> works on a local model. It writes its plan to
+<code>_brief/report-spec.md</code> and waits for approval, screenshots every page and
+publishes only when you ask. At publish it asks whether to publish the
+model too or connect to an existing one, and it rewrites <code>definition.pbir</code>.</li>
+<li><code>/activator-cli</code> needs the workspace ID and the KQL database&#39;s item ID, and
+checks that each source returns rows. It uses a time axis when the rows
+have a timestamp; ask for snapshot mode when they hold current state. It
+builds one stream unless you ask for objects, and it prefers change
+conditions, which fire on a crossing. For a value with no threshold, such
+as Task 10&#39;s <code>lastNewShareScan</code>, ask for a rule that fires when the value
+changes. Its Real-Time hub source covers workspace events only, so Task 11
+creates the capacity alert from Real-Time hub&#39;s template.</li>
+</ul>
+<h2 id="repository-files">Repository files</h2>
+<ul>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/provision.yml" target="_blank" rel="noopener"><code>.github/workflows/provision.yml</code></a>:
+you approve its runs in Tasks 1 and 5, and in Task 8 you reject three and
+approve one.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/drift.yml" target="_blank" rel="noopener"><code>.github/workflows/drift.yml</code></a>: opens
+the drift issues on the Task 7 Drift page.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/drift.py" target="_blank" rel="noopener"><code>scripts/drift.py</code></a>: reports the Task 11 app
+workspaces as unmanaged unless you delete them or set
+<code>DRIFT_UNMANAGED_PATTERN</code>.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/_fabric.py" target="_blank" rel="noopener"><code>scripts/_fabric.py</code></a>: the token helper that
+<code>audit_export.py</code> imports in Task 5.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/requirements.txt" target="_blank" rel="noopener"><code>scripts/requirements.txt</code></a>: Task 5 adds
+<code>azure-eventhub</code>.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.gitignore" target="_blank" rel="noopener"><code>.gitignore</code></a>: Task 7 adds the PBIP local files.</li>
+<li>New in this challenge: <code>workspaces/dev-plt-gov-audit.yaml</code>,
+<code>audit/dev-plt-gov-audit/eh_gov_audit.kql</code>, the PBIP project in
+<code>audit/dev-plt-gov-audit/</code>, <code>relay/function_app.py</code>,
+<code>relay/requirements.txt</code>, <code>scripts/audit_export.py</code> and
+<code>.github/workflows/audit-export.yml</code>.</li>
 </ul>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/eventhouse" target="_blank" rel="noopener">Eventhouse in Fabric</a></li>
-<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/overview" target="_blank" rel="noopener">Eventstream sources &amp; destinations</a></li>
-<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/activator-introduction" target="_blank" rel="noopener">Activator (Reflex) overview</a></li>
-<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/eventhouse-authoring-cli" target="_blank" rel="noopener">Skills for Fabric — Eventhouse authoring CLI</a></li>
-<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/eventstream-authoring-cli" target="_blank" rel="noopener">Skills for Fabric — Eventstream authoring CLI</a></li>
-<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/powerbi-authoring-cli" target="_blank" rel="noopener">Skills for Fabric — Power BI authoring CLI</a></li>
-<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/activator-authoring-cli" target="_blank" rel="noopener">Skills for Fabric — Activator authoring CLI</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/create-eventhouse" target="_blank" rel="noopener">Create an eventhouse</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-source-custom-app" target="_blank" rel="noopener">Add a custom endpoint or custom app source to an eventstream</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/custom-endpoint-entra-id-auth" target="_blank" rel="noopener">Connect to Eventstream using Microsoft Entra ID authentication</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-hub/explore-fabric-workspace-item-events" target="_blank" rel="noopener">Explore Fabric workspace item events in Real-Time hub</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-hub/fabric-events-subscribe-permission" target="_blank" rel="noopener">Subscribe permission for Azure and Fabric events</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/track-user-activities" target="_blank" rel="noopener">Track user activities in Microsoft Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/operation-list" target="_blank" rel="noopener">Operation list</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/power-bi/admin/get-activity-events" target="_blank" rel="noopener">Get Activity Events (REST)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspaces" target="_blank" rel="noopener">List Workspaces (admin REST)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/onelake-diagnostics-overview" target="_blank" rel="noopener">OneLake diagnostics</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/kql-database-definition" target="_blank" rel="noopener">KQL Database item definition</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/access-database-copy-uri" target="_blank" rel="noopener">Access an existing KQL database</a></li>
+<li><a href="https://learn.microsoft.com/kusto/management/external-tables-azure-storage?view=microsoft-fabric" target="_blank" rel="noopener">Create and alter Azure Storage external tables</a></li>
+<li><a href="https://learn.microsoft.com/power-bi/developer/projects/projects-overview" target="_blank" rel="noopener">Power BI Desktop projects (PBIP)</a></li>
+<li><a href="https://learn.microsoft.com/power-bi/connect-data/refresh-scheduled-refresh" target="_blank" rel="noopener">Configure scheduled refresh</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/activator-introduction" target="_blank" rel="noopener">What is Fabric Activator?</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/ingestion/ingestion-kql-querysets" target="_blank" rel="noopener">Activator ingestion from KQL Querysets</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/activator-detection-conditions" target="_blank" rel="noopener">Detection settings in Activator</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Core MCP server tools</a></li>
+<li><a href="https://learn.microsoft.com/purview/audit-solutions-overview" target="_blank" rel="noopener">Learn about auditing solutions in Microsoft Purview</a></li>
+<li><a href="https://learn.microsoft.com/graph/api/security-auditcoreroot-post-auditlogqueries?view=graph-rest-1.0" target="_blank" rel="noopener">Create auditLogQuery (Microsoft Graph)</a></li>
+<li><a href="https://learn.microsoft.com/kusto/query/series-decompose-anomalies-function?view=microsoft-fabric" target="_blank" rel="noopener">series_decompose_anomalies()</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/external-data-sharing-overview" target="_blank" rel="noopener">External data sharing in Microsoft Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/roles-workspaces" target="_blank" rel="noopener">Roles in workspaces in Microsoft Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/external-data-sharing-manage" target="_blank" rel="noopener">Manage external data shares</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/external-data-shares-provider/list-external-data-shares" target="_blank" rel="noopener">List External Data Shares (admin REST)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-export-sharing" target="_blank" rel="noopener">Export and sharing tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview" target="_blank" rel="noopener">Workspace outbound access protection overview</a></li>
+<li><a href="https://learn.microsoft.com/fabric/security/security-private-links-overview" target="_blank" rel="noopener">About private links for secure access to Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/navigate-lakehouse-explorer" target="_blank" rel="noopener">Navigate the Fabric Lakehouse explorer</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/external-data-sharing-create" target="_blank" rel="noopener">Create an external data share</a></li>
+<li><a href="https://learn.microsoft.com/fabric/enterprise/throttling" target="_blank" rel="noopener">Understand capacity throttling and smoothing</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-hub/explore-fabric-capacity-overview-events" target="_blank" rel="noopener">Explore Fabric capacity overview events in Real-Time hub</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-hub/create-streams-fabric-capacity-overview-events" target="_blank" rel="noopener">Capacity overview events in Fabric Real-Time hub</a></li>
+<li><a href="https://learn.microsoft.com/fabric/real-time-hub/set-alerts-fabric-capacity-overview-events" target="_blank" rel="noopener">Set alerts on Fabric capacity overview events in Real-Time hub</a></li>
+<li><a href="https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-real-time-events" target="_blank" rel="noopener">Workspace outbound access protection for Azure, Fabric and Business events</a></li>
+<li><a href="https://learn.microsoft.com/fabric/enterprise/metrics-app" target="_blank" rel="noopener">What is the Microsoft Fabric Capacity Metrics app?</a></li>
+<li><a href="https://learn.microsoft.com/fabric/enterprise/metrics-app-install" target="_blank" rel="noopener">Install the Microsoft Fabric Capacity Metrics app</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-audit-usage" target="_blank" rel="noopener">Audit and usage admin settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/enterprise/chargeback-app" target="_blank" rel="noopener">What is the Chargeback app?</a></li>
+<li><a href="https://learn.microsoft.com/fabric/enterprise/chargeback-app-install" target="_blank" rel="noopener">Install the Chargeback app</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-govern" target="_blank" rel="noopener">Govern and manage your Fabric data with the OneLake catalog</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/monitoring-workspace" target="_blank" rel="noopener">What is the admin monitoring workspace?</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/workspace-monitoring-overview" target="_blank" rel="noopener">What is workspace monitoring?</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/enable-workspace-monitoring" target="_blank" rel="noopener">Configure workspace monitoring</a></li>
+<li><a href="https://learn.microsoft.com/purview/insider-risk-management-settings-policy-indicators" target="_blank" rel="noopener">Configure policy indicators in Insider Risk Management</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-networking-communication-policies" target="_blank" rel="noopener">List Networking Communication Policies (admin REST)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-sharing" target="_blank" rel="noopener">Fabric data agent sharing and permission management</a></li>
+<li><a href="https://learn.microsoft.com/azure/azure-functions/how-to-create-function-azure-cli?pivots=programming-language-python" target="_blank" rel="noopener">Create a function in Azure from the command line</a></li>
+<li><a href="https://learn.microsoft.com/azure/app-service/app-service-key-vault-references" target="_blank" rel="noopener">Use Key Vault references as app settings</a></li>
+<li><a href="https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries" target="_blank" rel="noopener">Validating webhook deliveries</a></li>
+<li><a href="https://docs.github.com/en/webhooks/using-webhooks/creating-webhooks" target="_blank" rel="noopener">Creating webhooks</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments" target="_blank" rel="noopener">Reviewing deployments</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments" target="_blank" rel="noopener">Managing environments for deployment</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-provision-the-audit-workspace-via-pr">Task 1 — Provision the audit workspace via PR</a><a class="lvl-3" href="#task-2-create-the-eventhouse-and-kql-database">Task 2 — Create the Eventhouse and KQL database</a><a class="lvl-3" href="#task-3-ingest-github-webhook-events">Task 3 — Ingest GitHub webhook events</a><a class="lvl-3" href="#task-4-ingest-fabric-activity-events">Task 4 — Ingest Fabric activity events</a><a class="lvl-3" href="#task-5-build-the-governance-dashboard">Task 5 — Build the governance dashboard</a><a class="lvl-3" href="#task-6-activator-alerts">Task 6 — Activator alerts</a><a class="lvl-3" href="#task-7-answer-questions-from-chat">Task 7 — Answer questions from chat</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-create-the-audit-workspace">Task 1 — Create the audit workspace</a><a class="lvl-3" href="#task-2-build-the-audit-store">Task 2 — Build the audit store</a><a class="lvl-3" href="#task-3-relay-github-webhooks">Task 3 — Relay GitHub webhooks</a><a class="lvl-3" href="#task-4-capture-fabric-item-events">Task 4 — Capture Fabric item events</a><a class="lvl-3" href="#task-5-export-the-activity-log-and-a-workspace-snapshot">Task 5 — Export the activity log and a workspace snapshot</a><a class="lvl-3" href="#task-6-turn-on-onelake-diagnostics">Task 6 — Turn on OneLake diagnostics</a><a class="lvl-3" href="#task-7-build-the-governance-health-report">Task 7 — Build the Governance Health report</a><a class="lvl-3" href="#task-8-alert-with-activator">Task 8 — Alert with Activator</a><a class="lvl-3" href="#task-9-answer-audit-questions-from-chat">Task 9 — Answer audit questions from chat</a><a class="lvl-3" href="#task-10-audit-external-data-shares">Task 10 — Audit external data shares</a><a class="lvl-3" href="#task-11-watch-capacity-and-usage">Task 11 — Watch capacity and usage</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#repository-files">Repository files</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>

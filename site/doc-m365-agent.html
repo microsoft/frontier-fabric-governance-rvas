@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Fabric Workspace Provisioner — Microsoft 365 Declarative Agent · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Status: legacy. This option (Option A in the top-level README) requires the Azure Functions backend in api/ and the IaC in infra/. A simpler, Function-App-free alternative…">
+  <title>Fabric Workspace Provisioner — Microsoft 365 declarative agent · Agentic Governance Blueprint for Fabric</title>
+  <meta name="description" content="Status: legacy. This option needs the Azure Functions backend in api/ and the infrastructure in infra/. The Copilot Studio agent opens the same pull request">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -42,8 +42,8 @@
 
   <header class="container hero hero-compact" data-stage="core">
     <div class="eyebrow"><span class="eyebrow-line"></span>Guides &amp; reference</div>
-    <h1 class="doc-h1">Fabric Workspace Provisioner — Microsoft 365 Declarative Agent</h1>
-    <p class="doc-tagline">Status: legacy. This option (Option A in the top-level README) requires the Azure Functions backend in api/ and the IaC in infra/. A simpler, Function-App-free alternative…</p>
+    <h1 class="doc-h1">Fabric Workspace Provisioner — Microsoft 365 declarative agent</h1>
+    <p class="doc-tagline">Status: legacy. This option needs the Azure Functions backend in api/ and the infrastructure in infra/. The Copilot Studio agent opens the same pull request</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/docs/m365-agent.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -54,20 +54,18 @@
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Status: legacy.</strong> This option (Option A in the top-level README) requires
-the Azure Functions backend in <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/api" target="_blank" rel="noopener"><code>api/</code></a> and the IaC in
-<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/infra" target="_blank" rel="noopener"><code>infra/</code></a>. A simpler, <strong>Function-App-free</strong> alternative now
-lives in <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/agent/copilotstudio" target="_blank" rel="noopener"><code>agent/copilotstudio/</code></a> (Option A2):
-a Copilot Studio agent that uses Power Automate cloud flows + the GitHub
-connector to open the same pull request, with no Azure compute. Keep this
-path if you specifically need the M365 Copilot surface; otherwise prefer
-Option A2 and run <code>terraform destroy</code> in <code>infra/terraform/</code> once you have
-piloted the Copilot Studio agent.</p>
+<p><strong>Status: legacy.</strong> This option needs the Azure Functions backend in
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/api" target="_blank" rel="noopener"><code>api/</code></a> and the infrastructure in <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/infra" target="_blank" rel="noopener"><code>infra/</code></a>. The
+<a href="doc-copilot-studio-agent.html">Copilot Studio agent</a> opens the same pull request
+through agent flows that call the GitHub REST API, with no Azure compute.
+Keep this option if you need a declarative agent in Microsoft 365 Copilot.
+Otherwise use the Copilot Studio agent and, after a pilot, follow its
+<a href="doc-copilot-studio-agent.html#decommission-the-function-app-when-ready">decommission steps</a>.</p>
 </blockquote>
 <p>A Microsoft 365 Copilot <strong>declarative agent</strong> that lets employees request a new
-Microsoft Fabric workspace through chat. The agent collects the answers, runs
-them through the same governance rule engine that gates the repository,
-and opens a pull request in this GitHub repo on the user&#39;s behalf.</p>
+Microsoft Fabric workspace through chat. The agent collects the answers, checks
+them with the same rule engine that gates pull requests in this repository,
+and opens a pull request on the user&#39;s behalf.</p>
 <h2 id="why-this-design">Why this design</h2>
 <ol>
 <li><p><strong>Declarative agent (manifest v1.6) — not a custom engine agent.</strong></p>
@@ -81,8 +79,7 @@ and opens a pull request in this GitHub repo on the user&#39;s behalf.</p>
 OpenAPI 3.0 spec (<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/agent/appPackage/openapi.yaml" target="_blank" rel="noopener"><code>openapi.yaml</code></a>).</li>
 </ul>
 </li>
-<li><p><strong>GitHub App + Azure Functions Python v2 backend — not a SPFx web part
-and not a Power Automate flow.</strong></p>
+<li><p><strong>GitHub App + Azure Functions Python v2 backend.</strong></p>
 <ul>
 <li>Stateless backend with Managed Identity for Key Vault access.</li>
 <li>GitHub App auth (JWT → installation token) gives auditable,
@@ -105,22 +102,28 @@ which is the single source of truth shared with the existing
 </li>
 </ol>
 <h2 id="repository-layout">Repository layout</h2>
-<pre><code>frontier-fabric-governance-rvas/
+<pre><code class="language-text">frontier-fabric-governance-rvas/
+├── .github/workflows/agent-build.yml  # Builds the agent package as a run artifact
 ├── agent/appPackage/             # M365 declarative agent package
 │   ├── manifest.json             # Teams app manifest (wraps the agent)
 │   ├── declarativeAgent.json     # v1.6 declarative agent manifest
 │   ├── instructions.md           # Agent system prompt
 │   ├── plugin.json               # v2.4 API plugin manifest
 │   ├── openapi.yaml              # OpenAPI 3.0 spec for the backend
-│   └── ICONS.md                  # How to add color.png / outline.png
+│   ├── color.png                 # 192×192 color icon
+│   ├── outline.png               # 32×32 outline icon
+│   └── ICONS.md                  # Icon requirements
 ├── api/                          # Azure Functions Python v2 backend
 │   ├── function_app.py           # /validate /submit /policy /healthz
 │   ├── shared/github_app.py      # GitHub App JWT + PR helpers
+│   ├── rules_engine.py           # Copy of scripts/rules_engine.py
+│   ├── policy.yaml               # Copy of rules/policy.yaml
+│   ├── workspace.schema.json     # Copy of schemas/workspace.schema.json
 │   ├── host.json
 │   ├── requirements.txt
 │   └── local.settings.sample.json
-├── infra/main.bicep              # Function App + Storage + KV + UAMI + RBAC
-├── infra/main.parameters.json
+├── infra/terraform/              # Function App, Storage, Key Vault, identity, RBAC (azd uses this)
+├── infra/bicep/                  # Bicep equivalent, kept for reference
 ├── azure.yaml                    # azd up / azd deploy
 ├── rules/policy.yaml             # Allow-lists, capacities, quotas
 ├── schemas/workspace.schema.json # JSON Schema for manifests
@@ -131,10 +134,10 @@ which is the single source of truth shared with the existing
 │   ├── drift.py
 │   └── _fabric.py
 └── workspaces/                   # Manifest files PR&#39;d by the agent
-    └── pt-nlyt-sample-ndf-dev-hello1.yaml
+    └── dev-plt-sample-hello.yaml
 </code></pre>
 <h2 id="end-to-end-flow">End-to-end flow</h2>
-<pre><code>Employee chats with Copilot
+<pre><code class="language-text">Employee chats with Copilot
         │
         ▼
 M365 declarative agent (instructions.md)
@@ -157,91 +160,125 @@ Reviewer approves and merges  →  Workspace gets provisioned downstream
 </code></pre>
 <h2 id="setting-up-the-github-app-one-time">Setting up the GitHub App (one-time)</h2>
 <ol>
-<li><strong>Create the App.</strong> GitHub → Settings → Developer settings → GitHub Apps → New.<ul>
+<li><strong>Create the App.</strong> In GitHub, go to <strong>Settings</strong> &gt; <strong>Developer settings</strong> &gt;
+<strong>GitHub Apps</strong> &gt; <strong>New GitHub App</strong>.<ul>
 <li>Repository permissions: <code>Contents: Read and write</code>, <code>Pull requests: Read and write</code>, <code>Metadata: Read-only</code>.</li>
 <li>No webhooks needed.</li>
 <li>Generate and download the <strong>private key</strong> (<code>.pem</code>).</li>
 </ul>
 </li>
 <li><strong>Install it on this repo only.</strong></li>
-<li>Note the <strong>App ID</strong> and the <strong>Installation ID</strong>
-(<code>https://github.com/organizations/&lt;org&gt;/settings/installations</code> →
-<em>Configure</em> → URL ends with the installation id).</li>
+<li>Note the <strong>App ID</strong> and the <strong>Installation ID</strong>. To find the installation
+ID, open your organization&#39;s <strong>Settings</strong>, select <strong>GitHub Apps</strong> under
+<strong>Third-party Access</strong>, and select <strong>Configure</strong> next to the app. The page
+URL ends with the ID.</li>
 </ol>
 <h2 id="deploying-the-backend">Deploying the backend</h2>
-<p>Prereqs: Azure CLI, <a href="https://aka.ms/azd" target="_blank" rel="noopener"><code>azd</code></a>, Python 3.11.</p>
-<pre><code class="language-bash">cd frontier-fabric-governance-rvas
+<p>You need the Azure CLI, the
+<a href="https://learn.microsoft.com/azure/developer/azure-developer-cli/install-azd" target="_blank" rel="noopener">Azure Developer CLI (azd)</a>,
+the <a href="https://developer.hashicorp.com/terraform/install" target="_blank" rel="noopener">Terraform CLI</a> and
+Python 3.11. azd deploys <code>infra/terraform/</code>; its
+<a href="https://learn.microsoft.com/azure/developer/azure-developer-cli/use-terraform-for-azd" target="_blank" rel="noopener">Terraform support</a>
+is in beta and needs no feature flag.</p>
+<p>The Terraform module reads the resource group <code>rg-&lt;environment name&gt;</code> but
+doesn&#39;t create it, so create it before the first <code>azd up</code>, in the same
+subscription and region as the azd environment. Run these commands from the
+repository root. The example uses the environment name <code>fwg-dev</code>.</p>
+<pre><code class="language-bash">az login
 azd auth login
-
-azd env new fwg-dev
-azd env set GITHUB_APP_ID            &lt;app-id&gt;
-azd env set GITHUB_INSTALLATION_ID   &lt;installation-id&gt;
-azd env set GITHUB_OWNER             &lt;org&gt;
-azd env set GITHUB_REPO              frontier-fabric-governance-rvas
-
-azd up   # provisions infra + deploys api/
+azd env new fwg-dev --subscription &lt;your-subscription-id&gt; --location northeurope
+az group create --subscription &lt;your-subscription-id&gt; --name rg-fwg-dev --location northeurope
+azd env set GITHUB_APP_ID &lt;app-id&gt;
+azd env set GITHUB_INSTALLATION_ID &lt;installation-id&gt;
+azd env set GITHUB_OWNER &lt;org&gt;
+azd env set GITHUB_REPO frontier-fabric-governance-rvas
+azd up
 </code></pre>
-<p>After the first <code>azd up</code>:</p>
+<p><code>azd up</code> provisions the infrastructure and deploys <code>api/</code>.</p>
+<p>Store the GitHub App private key in Key Vault:</p>
 <pre><code class="language-bash">az keyvault secret set \
-  --vault-name &quot;$(azd env get-values | grep AZURE_KEY_VAULT_NAME | cut -d= -f2 | tr -d &#39;\&quot;&#39;)&quot; \
+  --vault-name &quot;$(azd env get-value AZURE_KEY_VAULT_NAME)&quot; \
   --name github-app-private-key \
-  --file /path/to/your-app.private-key.pem
-
-# Flip out of dry-run so /submit actually opens PRs
-az functionapp config appsettings set \
-  --name &quot;$(azd env get-values | grep AZURE_FUNCTION_APP_NAME | cut -d= -f2 | tr -d &#39;\&quot;&#39;)&quot; \
-  --resource-group &quot;$(azd env get-values | grep AZURE_RESOURCE_GROUP | cut -d= -f2 | tr -d &#39;\&quot;&#39;)&quot; \
+  --file &lt;your-private-key&gt;.pem
+</code></pre>
+<p>Then turn off dry-run mode so <code>/submit</code> opens pull requests. Each
+<code>azd provision</code> or <code>azd up</code> sets <code>DRY_RUN</code> back to <code>true</code>, so repeat this step
+after them.</p>
+<pre><code class="language-bash">az functionapp config appsettings set \
+  --name &quot;$(azd env get-value AZURE_FUNCTION_APP_NAME)&quot; \
+  --resource-group &quot;$(azd env get-value AZURE_RESOURCE_GROUP)&quot; \
   --settings DRY_RUN=false
 </code></pre>
-<p>Sanity check:</p>
-<pre><code class="language-bash">HOST=$(azd env get-values | grep AZURE_FUNCTION_APP_HOSTNAME | cut -d= -f2 | tr -d &#39;&quot;&#39;)
-curl https://$HOST/api/healthz
-curl https://$HOST/api/policy
+<p>Check that the backend answers:</p>
+<pre><code class="language-bash">HOST=$(azd env get-value AZURE_FUNCTION_APP_HOSTNAME)
+curl &quot;https://$HOST/api/healthz&quot;
+curl &quot;https://$HOST/api/policy&quot;
 </code></pre>
-<h2 id="packaging-the-m365-agent">Packaging the M365 agent</h2>
+<h2 id="building-the-agent-package">Building the agent package</h2>
+<p>The <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/agent-build.yml" target="_blank" rel="noopener">Agent build</a> workflow builds
+<code>fabric-workspace-provisioner.zip</code> from <code>agent/appPackage/</code> and attaches it to
+the run. The committed files keep placeholders: <code>openapi.yaml</code> points at
+<code>https://&lt;your-function-app&gt;.azurewebsites.net/api</code>, and <code>manifest.json</code> has
+the app ID <code>55555555-5555-5555-5555-555555555555</code>. The workflow fills in the
+real values.</p>
 <ol>
-<li>Drop <code>color.png</code> (192×192) and <code>outline.png</code> (32×32) into <code>agent/appPackage/</code>
-(see <a href="page-agent-apppackage-icons.html"><code>ICONS.md</code></a>).</li>
-<li>Edit <code>agent/appPackage/openapi.yaml</code> and replace the <code>servers[0].url</code> with
-<code>https://&lt;your-function-host&gt;/api</code>.</li>
-<li>Edit <code>agent/appPackage/manifest.json</code> and replace the <code>id</code> with a new GUID
-(<code>uuidgen</code>).</li>
-<li>Zip the <code>appPackage/</code> folder contents (not the folder itself):<pre><code class="language-bash">cd agent/appPackage
-zip ../fabric-workspace-provisioner.zip ./*
-</code></pre>
+<li>Under <strong>Settings</strong> &gt; <strong>Secrets and variables</strong> &gt; <strong>Actions</strong> &gt; <strong>Variables</strong>,
+add two repository variables:<ul>
+<li><code>FUNCTION_APP_HOST</code>: the output of
+<code>azd env get-value AZURE_FUNCTION_APP_HOSTNAME</code>, a host name without
+<code>https://</code>.</li>
+<li><code>M365_APP_ID</code>: a new GUID, for example from <code>uuidgen</code>. Keep the same
+value for every build, because the ID identifies the app in your tenant.</li>
+</ul>
 </li>
-<li>Upload the zip in <strong>Microsoft 365 Admin Center → Integrated apps → Upload
-custom apps</strong>, or sideload via the Teams Toolkit for VS Code while testing.</li>
+<li>On the <strong>Actions</strong> tab, open <strong>Agent build</strong> and select <strong>Run workflow</strong>.
+You can enter the host and app ID as run inputs instead of setting the
+variables.</li>
+<li>Download <code>fabric-workspace-provisioner.zip</code> from the run&#39;s artifacts.</li>
+<li>In the Microsoft 365 admin center, go to <strong>Agents</strong> &gt; <strong>All agents</strong> &gt;
+<strong>Add agent</strong> and choose the ZIP file. Under <strong>Publish</strong>, select <strong>Just me</strong>
+or a test group while you try it out. See
+<a href="https://learn.microsoft.com/microsoft-agent-365/admin/agent-registry-overview#upload-custom-agent" target="_blank" rel="noopener">Upload custom agent</a>.</li>
 </ol>
+<p>The workflow also runs on pushes to <code>main</code> that change <code>agent/appPackage/</code>.
+Without a host, it checks the files and uploads no package. Without an app
+ID, it keeps the placeholder and warns. The icons are committed;
+<a href="page-agent-apppackage-icons.html"><code>ICONS.md</code></a> explains how to replace them.</p>
 <h2 id="running-the-backend-locally">Running the backend locally</h2>
+<p>The sample settings file sets <code>DRY_RUN=true</code>, so <code>/submit</code> skips the GitHub
+call and reports the pull request it would have opened. Use it to test the
+agent against a local tunnel without touching the repository.</p>
 <pre><code class="language-bash">cd api
-cp local.settings.sample.json local.settings.json   # set DRY_RUN=true while developing
+cp local.settings.sample.json local.settings.json
 pip install -r requirements.txt
 func start
 </code></pre>
-<p><code>DRY_RUN=true</code> makes <code>/submit</code> skip the GitHub call and report the PR it
-<em>would</em> have opened — useful for testing the agent against a local tunnel
-without touching the repo.</p>
 <h2 id="verifying-that-the-agent-and-the-pr-check-stay-in-sync">Verifying that the agent and the PR check stay in sync</h2>
-<p>Both call <code>apply_rules()</code> and <code>validate_schema()</code> from
-<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/rules_engine.py" target="_blank" rel="noopener"><code>scripts/rules_engine.py</code></a>. The <code>azure.yaml</code>
-prepackage hook copies <code>rules_engine.py</code>, <code>workspace.schema.json</code> and
-<code>policy.yaml</code> into the Function deployment package. When the hook runs, it
-packages <strong>byte-identical</strong> rule code. Deploy after changes to keep the
-backend aligned with the CLI. Compare results for the same input:</p>
-<pre><code class="language-bash">python scripts/validate.py                     # PR-check CLI
-curl -X POST https://$HOST/api/validate \      # M365 agent backend
-  -H &#39;content-type: application/json&#39; \
-  --data @workspaces/pt-nlyt-sample-ndf-dev-hello1.yaml
+<p>Both run <code>validate_schema()</code> and <code>apply_rules()</code> from
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/rules_engine.py" target="_blank" rel="noopener"><code>scripts/rules_engine.py</code></a>. The <code>prepackage</code> hook
+in <code>azure.yaml</code> copies <code>rules_engine.py</code>, <code>workspace.schema.json</code> and
+<code>policy.yaml</code> into <code>api/</code> before each deploy, so the Function runs
+byte-identical rule code. Deploy after rule changes to keep the backend
+aligned with the CLI.</p>
+<p>To compare, run both on the same manifest:</p>
+<pre><code class="language-bash">HOST=$(azd env get-value AZURE_FUNCTION_APP_HOSTNAME)
+python scripts/validate.py workspaces/dev-plt-sample-hello.yaml
+curl -X POST &quot;https://$HOST/api/validate&quot; \
+  -H &#39;content-type: application/yaml&#39; \
+  --data-binary @workspaces/dev-plt-sample-hello.yaml
 </code></pre>
-<p>The <code>findings</code> list must be identical for the same input.</p>
+<p>Both must report the same findings, except <code>manifest-filename</code>: only
+<code>validate.py</code> checks it, because the backend never sees a file name.</p>
 <h2 id="updating-governance-rules">Updating governance rules</h2>
-<p>Change <code>rules/policy.yaml</code> or <code>schemas/workspace.schema.json</code> in a PR. The PR
-check enforces the new rules immediately. Run <code>azd deploy api</code> to ship the
-same rules to the M365 agent backend. There is no separate rule store.</p>
+<p>Change <code>rules/policy.yaml</code>, <code>schemas/workspace.schema.json</code> or
+<code>scripts/rules_engine.py</code> in a pull request, and copy the changed file into
+<code>api/</code> in the same pull request so the committed copies stay byte-identical.
+The PR check enforces the new rules immediately. Run <code>azd deploy api</code> to ship
+them to the Microsoft 365 agent backend; the <code>prepackage</code> hook copies the
+files again before packaging. There is no separate rule store.</p>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-design">Why this design</a><a class="lvl-2" href="#repository-layout">Repository layout</a><a class="lvl-2" href="#end-to-end-flow">End-to-end flow</a><a class="lvl-2" href="#setting-up-the-github-app-one-time">Setting up the GitHub App (one-time)</a><a class="lvl-2" href="#deploying-the-backend">Deploying the backend</a><a class="lvl-2" href="#packaging-the-m365-agent">Packaging the M365 agent</a><a class="lvl-2" href="#running-the-backend-locally">Running the backend locally</a><a class="lvl-2" href="#verifying-that-the-agent-and-the-pr-check-stay-in-sync">Verifying that the agent and the PR check stay in sync</a><a class="lvl-2" href="#updating-governance-rules">Updating governance rules</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-design">Why this design</a><a class="lvl-2" href="#repository-layout">Repository layout</a><a class="lvl-2" href="#end-to-end-flow">End-to-end flow</a><a class="lvl-2" href="#setting-up-the-github-app-one-time">Setting up the GitHub App (one-time)</a><a class="lvl-2" href="#deploying-the-backend">Deploying the backend</a><a class="lvl-2" href="#building-the-agent-package">Building the agent package</a><a class="lvl-2" href="#running-the-backend-locally">Running the backend locally</a><a class="lvl-2" href="#verifying-that-the-agent-and-the-pr-check-stay-in-sync">Verifying that the agent and the PR check stay in sync</a><a class="lvl-2" href="#updating-governance-rules">Updating governance rules</a></nav></aside>
       </div>
     </div>
   </main>

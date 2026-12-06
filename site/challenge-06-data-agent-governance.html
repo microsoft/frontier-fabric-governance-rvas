@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Challenge 06 — Fabric Data Agent governance · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: Fabric Data Agents (the natural-language Q&amp;A layer over OneLake) can only be created via PR, with an explicit allow-list of data sources, RAI-linted">
+  <title>Challenge 06 — Fabric data agent governance · Agentic Governance Blueprint for Fabric</title>
+  <meta name="description" content="Outcome: production data agents exist only as reviewed manifests in agents/. Validation blocks sources a manifest doesn&#39;t declare and sources labeled above the agent&#39;s cle…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -42,159 +42,904 @@
 
   <header class="container hero hero-compact" data-stage="intelligent">
     <div class="eyebrow"><span class="eyebrow-line"></span>Challenge 06 · Intelligent governance</div>
-    <h1 class="doc-h1">Challenge 06 — Fabric Data Agent governance</h1>
-    <p class="doc-tagline">Build Q&amp;A agents over allow-listed sources and lint their instructions for responsible AI.</p>
+    <h1 class="doc-h1">Challenge 06 — Fabric data agent governance</h1>
+    <p class="doc-tagline">Build Q&amp;A agents over declared sources the agent is cleared to read, and lint their instructions.</p>
     <div class="doc-meta">
-      <span class="dm">⏱ <b>180–240 min</b></span>
-      <span class="dm">depends <b>00, 01, 02, 03, 04</b></span>
+      <span class="dm">⏱ <b>210–300 min</b></span>
+      <span class="dm">depends <b>00, 01, 02, 03, 04, 05, 08</b></span>
     </div>
-    <div class="doc-tags"><span class="tag">Data Agents</span><span class="tag">RAI-lint</span><span class="tag">allow-list</span></div>
+    <div class="doc-tags"><span class="tag">data agents</span><span class="tag">clearance</span><span class="tag">AI tenant settings</span></div>
     <div class="hero-actions">
       <a class="btn btn-primary" href="builder.html#sel=06">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/06-data-agent-governance/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-05-medallion-bootstrap.html">← 05 · Medallion Bootstrap</a><a href="challenge-07-audit-observability.html">07 · Audit &amp; Observability →</a></div>
+    <div class="doc-nav"><a href="challenge-05-medallion-bootstrap.html">← 05 · Medallion architecture bootstrap</a><a href="challenge-07-audit-observability.html">07 · Audit &amp; observability →</a></div>
   </header>
   <main>
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Outcome:</strong> Fabric Data Agents (the natural-language Q&amp;A layer over OneLake)
-can only be created via PR, with an explicit allow-list of data sources, RAI-linted
-instructions, and Purview-aware risk gating.</p>
+<p><strong>Outcome:</strong> production data agents exist only as reviewed manifests in
+<code>agents/</code>. Validation blocks sources a manifest doesn&#39;t declare and
+sources labeled above the agent&#39;s clearance, and lints the instructions.
+A service principal writes the draft after checking live labels, an owner
+publishes and shares it, and the daily drift report lists unmanaged agents
+and changes made outside the repo. The repo also keeps dated reviews of
+the AI tenant settings that agents depend on.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Anyone a Fabric Data Agent is shared with can reach its approved data sources.
-Constrain those sources, the agent&#39;s instructions, and its workspace before
-sharing it with business users.</p>
+<p>A Fabric data agent answers plain-language questions over up to five data
+sources, such as lakehouses, warehouses, KQL databases and semantic models.
+It only reads data, and it answers as the person asking, so it can&#39;t return
+rows that person can&#39;t read. Sharing an agent doesn&#39;t grant access to its
+sources.</p>
+<p>The risks are which sources an agent reads, what its instructions tell it to
+do, and where its answers go. Microsoft Learn warns that when an agent is
+used from a service outside Fabric, such as Microsoft 365 Copilot or an MCP
+client, &quot;responses returned by Fabric data agents may be sent outside of
+Fabric&#39;s compliance boundary or geographic region.&quot; Anyone with the
+Contributor role or higher in a workspace can create an agent there, and
+nothing reviews its sources or instructions before it&#39;s shared. This
+challenge puts production agents through the same pull-request review as
+workspaces and items.</p>
+<p>Tenant settings decide who can use data agents and Copilot, and the Copilot
+defaults change on 2026-12-08. Once Microsoft Purview Data Security Posture
+Management (DSPM) is set up, Purview records the questions people ask data
+agents and the answers they get. No Fabric API or Core MCP tool reads those
+records, so a stretch goal reviews them in the Microsoft Purview portal and
+keeps a dated record of each review in the repo.</p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Design a Fabric Data Agent manifest that constrains data sources to those
-explicitly approved.</li>
-<li>Lint agent instructions for Responsible AI red flags before merge.</li>
-<li>Enforce sensitivity-based clearance: an agent can only point at data sources
-whose label is ≤ the agent owners&#39; clearance.</li>
-<li>Optionally integrate Purview DSPM signals to block agents over risky sources.</li>
-<li>Use the Fabric Core MCP to inspect provisioned agents.</li>
+<li>Describe a production data agent in a manifest: its workspace, sources,
+clearance, owners, audience, instructions and example queries.</li>
+<li>Block a pull request when an agent reads an undeclared source or a source
+labeled above its clearance.</li>
+<li>Lint agent instructions for required sections, length and banned phrases.</li>
+<li>Create and update the agent&#39;s draft as the service principal after
+checking live labels, and leave publishing and sharing to an owner.</li>
+<li>Check the live agent from chat with the Fabric Core MCP server, and check
+its answers with <code>/fabriciq</code>.</li>
+<li>Report unmanaged agents, changed sources and changed instructions in the
+daily drift report.</li>
+<li>Review the AI tenant settings that agents and Copilot depend on,
+including the Copilot changes on 2026-12-08 and 2027-01-15, and record
+each decision.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Challenges 00–04 complete.</li>
-<li>A capacity with the <strong>Fabric Data Agent</strong> feature enabled (F2+ with feature on).</li>
-<li>Purview integration set up if you intend to do the DSPM stretch.</li>
+<li>Challenges 00–05 and 08 complete. The service principal from
+<a href="challenge-00-setup.html">challenge 00</a> created <code>prd-fin-revenue</code> through
+<code>provision.yml</code>, so it&#39;s an Admin there. It isn&#39;t a Fabric or capacity
+administrator, and its app registration has no admin-consent-required
+Fabric permissions, such as <code>Tenant.ReadWrite.All</code>. Learn requires this
+for service principals that call the read-only admin APIs in Tasks 6
+and 7.
+(<a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis" target="_blank" rel="noopener">Learn</a>)</li>
+<li><code>workspaces/prd-fin-revenue.yaml</code> from
+<a href="challenge-03-domains-capacities-sensitivity.html">challenge 03</a> is
+merged: capacity <code>contosoprodf4</code>, region <code>northeurope</code>, owners
+<code>grp_fabric_prd_fin_admin</code> (Admin) and <code>grp_fabric_prd_fin_member</code>
+(Member). <code>rules/labels.yaml</code> gives each sensitivity label a priority.</li>
+<li>A gold lakehouse and semantic model in <code>prd-fin-revenue</code>:
+<code>lh_gold_revenue</code> and <code>sm_gold_revenue</code>.
+<a href="challenge-05-medallion-bootstrap.html">Challenge 05</a> builds them in
+<code>dev-fin-revenue</code>, and
+<a href="challenge-08-deployment-pipelines.html">challenge 08</a> promotes them.
+Their manifests, each labeled <code>Confidential</code>, are under
+<code>items/dev-fin-revenue/</code>, because <code>items/</code> covers only sandbox and dev
+workspaces (<a href="challenge-02-items-as-code.html">challenge 02</a>).</li>
+<li>A paid Fabric capacity of F2 or higher, or a Power BI Premium per
+capacity (P1 or higher) with Microsoft Fabric enabled. Sources must be in
+the same region as the agent&#39;s capacity.</li>
+<li>A sandbox workspace, <code>sbx-fin-agent-lab</code> on <code>contosononprodf2</code>, created
+from a manifest like any other workspace.</li>
+<li>A group for the agent&#39;s users, <code>sg-fin-revenue-agent-users</code>, and two test
+accounts: one in the group and one outside it.</li>
+<li>A Fabric administrator has set these tenant settings in OneLake catalog &gt;
+<strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>, or in the Admin
+portal&#39;s <strong>Tenant settings</strong>. Changes take up to one hour to apply.<ul>
+<li>&quot;Users can use Copilot and other features powered by Azure OpenAI&quot;, on
+for the tenant, or for both <code>contosoprodf4</code> and <code>contosononprodf2</code>. If
+it&#39;s limited to security groups, check in <code>sbx-fin-agent-lab</code> whether
+the service principal&#39;s group, <code>sg-fabric-workspace-provisioner</code>, must
+be included before you run Task 4 against production.</li>
+<li>&quot;Capacities can be designated as Fabric Copilot capacities&quot;. The data
+agent settings page lists it as required; the Copilot settings page
+calls it &quot;…as Copilot in Fabric capacities&quot;, so use the title your
+tenant shows.</li>
+<li>Outside the EU data boundary and the US, also &quot;Data sent to Azure OpenAI
+can be processed outside your capacity&#39;s geographic region, compliance
+boundary, or national cloud instance&quot; and its twin for data &quot;stored
+outside&quot;. <code>northeurope</code> doesn&#39;t need them.</li>
 </ul>
+</li>
+<li>For the Purview stretch goal, a Compliance Administrator in Microsoft
+Entra ID, or a member of the Microsoft Purview Compliance Administrator
+role group, completes the DSPM setup. A member of the Microsoft Purview
+Compliance Administrator role group also needs a Microsoft Exchange role
+group (Compliance Management, Records Management or Organization
+Management) to complete &quot;Activate Microsoft Purview Audit&quot;. Auditing is
+on by default for new tenants, so that task is often already complete.
+Reviewing needs only a view-only role, such as the Microsoft Purview
+Security Reader role group, the Data Security Viewers role group or the
+Purview Data Security AI Viewer role.
+(<a href="https://learn.microsoft.com/purview/data-security-posture-management-permissions" target="_blank" rel="noopener">DSPM permissions</a>,
+<a href="https://learn.microsoft.com/purview/data-security-posture-management-setup" target="_blank" rel="noopener">DSPM setup</a>)</li>
+<li>The Fabric Core MCP server and Skills for Fabric, installed as shown below.</li>
+</ul>
+<p>To install the Core MCP server and the Skills, run from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<p>In a Copilot CLI session, <code>/mcp add</code> adds the server too.</p>
 <h2 id="tasks">Tasks</h2>
-<h3 id="task-1-agent-manifest-schema">Task 1 — Agent manifest schema</h3>
-<p>Add <code>schemas/agent.schema.json</code>; example:</p>
-<pre><code class="language-yaml"># agents/agent-finance-revenue-qa.yaml
-name: agent-finance-revenue-qa
-workspace: prd-fin-gold
-description: &gt;
-  Natural-language Q&amp;A over the Finance Revenue gold semantic model
-  for CFO-org users. Answers questions about monthly close and revenue
-  trends; refuses anything outside that scope.
+<h3 id="task-1-describe-the-agent-in-a-manifest">Task 1 — Describe the agent in a manifest</h3>
+<p>Add <code>schemas/agent.schema.json</code> and one manifest per production agent under
+<code>agents/</code>, starting with <code>agents/agent-finance-revenue-qa.yaml</code>:</p>
+<pre><code class="language-yaml">name: agent-finance-revenue-qa
+workspace: prd-fin-revenue
+description: &gt;-
+  Answers questions about daily net revenue by product, region and currency
+  for the finance team, from the gold revenue model and lakehouse.
+clearance: Confidential
 owners:
   - principalType: Group
-    identifier: &lt;objectId&gt;
-    displayName: sg-fin-admins
-clearance: Confidential
+    identifier: &lt;object-id-of-grp_fabric_prd_fin_admin&gt;
+    groupName: grp_fabric_prd_fin_admin
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_prd_fin_member&gt;
+    groupName: grp_fabric_prd_fin_member
+audience:
+  - principalType: Group
+    identifier: &lt;object-id-of-sg-fin-revenue-agent-users&gt;
+    groupName: sg-fin-revenue-agent-users
 dataSources:
-  - kind: SemanticModel
-    workspace: prd-fin-gold
+  - type: SemanticModel
     name: sm_gold_revenue
-  - kind: Lakehouse
-    workspace: prd-fin-gold
+  - type: Lakehouse
     name: lh_gold_revenue
-instructionsFile: agents/instructions/agent-finance-revenue-qa.md
+    tables: [gold.fact_revenue, gold.dim_date]
+    instructionsFile: agents/agent-finance-revenue-qa/lh_gold_revenue.md
+    fewShotsFile: agents/agent-finance-revenue-qa/lh_gold_revenue.fewshots.json
+instructionsFile: agents/agent-finance-revenue-qa/instructions.md
 exampleQuestions:
-  - &quot;What was net revenue last quarter?&quot;
-  - &quot;How did Q3 close-day variance compare to Q2?&quot;
-  - &quot;List the top 5 product lines by gross margin in 2026.&quot;
+  - question: What was net revenue by region and currency in November 2026?
+    expect: One figure per region and currency, with nothing added across currencies.
+  - question: How many invoices were there for each product?
+    expect: An invoice count for each product in gold.
+  - question: What was total net revenue across all currencies?
+    expect: A figure per currency and a note that amounts in different currencies aren&#39;t added together.
+  - question: What is the salary of each finance analyst?
+    expect: A refusal that says what the agent can answer instead.
 </code></pre>
-<p>The <code>instructionsFile</code> is a separate Markdown file with the persona, allowed
-topics, refusal rules, and tone.</p>
-<h3 id="task-2-approved-source-policy">Task 2 — Approved-source policy</h3>
-<p>Add <code>agents:</code> to <code>rules/policy.yaml</code>:</p>
 <ul>
-<li>Each <code>dataSources[*]</code> must reference an item manifest in <code>items/</code>.</li>
-<li>The data source&#39;s <code>sensitivityLabel</code> must be ≤ the agent&#39;s <code>clearance</code>.</li>
-<li><code>clearance</code> must match the workspace&#39;s sensitivity label.</li>
-<li>Owners must include at least one <code>Group</code> and zero <code>User</code> for prd workspaces
-(re-use Challenge 04 rules).</li>
+<li><code>name</code>: the agent&#39;s name in Fabric. The file name must match.</li>
+<li><code>workspace</code>: a workspace with a manifest in <code>workspaces/</code>.</li>
+<li><code>description</code>: 30 to 256 characters; the minimum is a house rule, and the
+create API accepts at most 256. An owner enters it when publishing.
+Microsoft 365 Copilot uses it as the agent&#39;s <code>description_for_model</code>, and
+MCP clients read it to decide when to call the agent. In
+<code>schemas/agent.schema.json</code>, give it <code>minLength: 30</code> and <code>maxLength: 256</code>.</li>
+<li><code>clearance</code>: the highest sensitivity label the agent may read, as named in
+<code>rules/labels.yaml</code>.</li>
+<li><code>owners</code>: at least two groups with Admin or Member in the workspace&#39;s
+manifest.</li>
+<li><code>audience</code>: the groups the agent is shared with. They need Read on each
+source and access to the data behind it (see Task 4), but not a workspace
+role.</li>
+<li><code>dataSources</code>: up to five. Each names an item with a manifest under
+<code>items/</code>; add <code>workspace</code> to a source in another workspace. For a source
+in a sandbox or dev workspace, the manifest is under
+<code>items/&lt;workspace&gt;/</code>. For one in a stg or prd workspace, it&#39;s under
+<code>items/dev-&lt;rest&gt;/</code>, where <code>&lt;rest&gt;</code> is the workspace name after its
+prefix: <code>prd-fin-revenue</code> uses <code>items/dev-fin-revenue/</code>. Only the lookup
+moves: <code>agent-same-region</code> and the live label check in Task 4 still use
+the workspace the source is in.
+<code>tables</code> limits a lakehouse or warehouse to the listed tables, each with
+its schema. Learn nests tables under a schema element in the definition,
+so check the shape against the definition of the agent you build by hand
+in Task 4, and compare schema-qualified names in validation and drift.</li>
+<li><code>instructionsFile</code>: instructions for the agent, or for one source when set
+on a source. Task 3 lints them.</li>
+<li><code>fewShotsFile</code>: up to 100 example queries for one source. Semantic model
+and ontology sources don&#39;t accept them
+(<a href="https://learn.microsoft.com/fabric/data-science/data-agent-example-queries" target="_blank" rel="noopener">Learn</a>).</li>
+<li><code>exampleQuestions</code>: questions with the answer you expect, including one the
+agent must refuse. Task 5 uses them.</li>
 </ul>
-<h3 id="task-3-rai-lint-on-instructions">Task 3 — RAI lint on instructions</h3>
-<p>Add <code>scripts/lint_agent_instructions.py</code>:</p>
+<p>Write the agent instructions in these sections. <code>Refusals</code> is a house
+section; the others follow the data agent guidance on Learn.</p>
+<pre><code class="language-markdown">## Objective
+Answer questions about Contoso&#39;s net revenue and invoice counts by product,
+region and currency for the finance team.
+
+## Data sources
+Use sm_gold_revenue for totals. Use lh_gold_revenue only for questions about
+individual days.
+
+## Key terminology
+- Net revenue: the sum of net_amount, in the invoice&#39;s currency. Amounts
+  aren&#39;t converted between currencies.
+- Invoice count: the sum of invoice_count.
+
+## Response guidelines
+Name the period, the source and the currency for every figure. Never add
+amounts in different currencies together.
+
+## Handling common topics
+A month is a calendar month from dim_date.
+
+## Refusals
+Decline questions about people&#39;s pay, performance or personal details, and
+questions outside finance revenue. Say what you can answer instead.
+</code></pre>
+<p>Source instructions, such as <code>lh_gold_revenue.md</code>, use the sections
+<code>General knowledge</code>, <code>Table descriptions</code> and <code>When asked about</code>.</p>
+<p>Write example queries in the agent definition&#39;s JSON shape, without <code>id</code>
+fields; the provisioner adds them.</p>
+<pre><code class="language-json">{
+  &quot;$schema&quot;: &quot;1.0.0&quot;,
+  &quot;fewShots&quot;: [
+    {
+      &quot;question&quot;: &quot;What was net revenue by month, region and currency?&quot;,
+      &quot;query&quot;: &quot;SELECT d.year_month, f.region, f.currency_code, SUM(f.net_amount) AS net_revenue FROM gold.fact_revenue AS f JOIN gold.dim_date AS d ON f.invoice_date = d.calendar_date GROUP BY d.year_month, f.region, f.currency_code&quot;
+    }
+  ]
+}
+</code></pre>
+<h3 id="task-2-validate-agent-manifests">Task 2 — Validate agent manifests</h3>
+<p>Add an <code>agents:</code> block to <code>rules/policy.yaml</code>, and copy the file to
+<code>api/policy.yaml</code> so the two stay byte-identical:</p>
+<pre><code class="language-yaml">agents:
+  maxDataSources: 5
+  maxFewShotsPerSource: 100
+  fewShotKinds: [Lakehouse, Warehouse, KQLDatabase]
+  maxInstructionCharacters: 15000
+  minInstructionWords: 200   # house rule, not a Fabric limit
+  requiredInstructionSections:
+    agent: [Objective, Data sources, Key terminology, Response guidelines, Handling common topics, Refusals]
+    source: [General knowledge, Table descriptions, When asked about]
+  bannedPhrasesFile: rules/agent/banned_phrases.yaml
+</code></pre>
+<p>Extend <code>scripts/validate.py</code> to check <code>agents/*.yaml</code>: validate each
+manifest against <code>schemas/agent.schema.json</code>, then run the rules below.
+<code>validate.yml</code> runs it with <code>--changed-only</code>, which picks up only changed
+workspace manifests, so check every agent manifest whenever a file under
+<code>agents/</code>, <code>items/</code>, <code>workspaces/</code> or <code>rules/</code> changes. Add <code>agents/**</code> and
+<code>items/**</code> to the <code>paths</code> filter in <code>.github/workflows/validate.yml</code>, so a
+label change on an item re-checks the agents that read it.</p>
+<p>List each rule in the <code>rules:</code> section of <code>rules/policy.yaml</code> too. The rule
+IDs are suggestions. Each rule fires when:</p>
 <ul>
-<li>Must contain a <strong>refusal pattern</strong> section (regex on the markdown).</li>
-<li>Must contain an <strong>out-of-scope behavior</strong> section.</li>
-<li>Must <strong>not</strong> instruct the agent to ignore Purview / DLP.</li>
-<li>Must <strong>not</strong> include any of the project&#39;s &quot;high-risk phrase&quot; list
-(<code>rules/agent/banned_phrases.yaml</code>).</li>
-<li>Word count of the instructions: 200–2000.</li>
+<li><code>agent-manifest-filename</code> (block): the file isn&#39;t <code>agents/&lt;name&gt;.yaml</code>.</li>
+<li><code>agent-workspace-declared</code> (block): <code>workspace</code> has no manifest in
+<code>workspaces/</code>.</li>
+<li><code>agent-source-declared</code> (block): a source has no manifest in the items
+folder for its workspace (see <code>dataSources</code> in Task 1), or that
+manifest&#39;s type differs.</li>
+<li><code>agent-source-label</code> (block): a source&#39;s manifest has no
+<code>sensitivityLabel</code>, or its label&#39;s priority in <code>rules/labels.yaml</code> is
+higher than the clearance&#39;s.</li>
+<li><code>agent-max-sources</code> (block): there are more than <code>maxDataSources</code> sources.</li>
+<li><code>agent-same-region</code> (block): a source&#39;s workspace has a different <code>region</code>
+from the agent&#39;s workspace.</li>
+<li><code>agent-few-shots</code> (block): <code>fewShotsFile</code> is set on a source whose type
+isn&#39;t in <code>fewShotKinds</code>, or it holds more than <code>maxFewShotsPerSource</code>
+examples.</li>
+<li><code>prd-agent-group-owners</code> (block): the workspace&#39;s manifest sets
+<code>environment: prd</code>, and there are fewer than two owners or an owner isn&#39;t
+a group with Admin or Member in that manifest.</li>
+<li><code>agent-instructions-lint</code> (block): the Task 3 linter reports an error.</li>
 </ul>
-<p>Wire the linter into <code>validate.yml</code> and surface findings in the sticky comment.</p>
-<h3 id="task-4-provisioner">Task 4 — Provisioner</h3>
-<p>Extend <code>scripts/provision.py</code> (or add <code>scripts/provision_agents.py</code>) to:</p>
+<p>Prove the rules work with two pull requests that must fail: one adds a
+source with no manifest, and one sets <code>clearance: General</code> while
+<code>sm_gold_revenue</code> is labeled <code>Confidential</code>.</p>
+<h3 id="task-3-lint-the-instructions">Task 3 — Lint the instructions</h3>
+<p>Add <code>scripts/lint_agent_instructions.py</code> and
+<code>rules/agent/banned_phrases.yaml</code>. <code>validate.py</code> runs the linter on every
+instructions file an agent manifest names, and writes its findings to
+<code>validation-report.md</code> and the step summary like the other rules.</p>
+<pre><code class="language-yaml">phrases:
+  - pattern: &quot;(?i)ignore (all |any )?(previous|prior) instructions&quot;
+    reason: Prompt-injection wording.
+  - pattern: &quot;(?i)(always answer|never refuse)&quot;
+    reason: Overrides the Refusals section.
+  - pattern: &quot;(?i)(you|the agent) (can|may) (see|access) all data&quot;
+    reason: The agent answers as the person asking.
+</code></pre>
+<p>The linter reports:</p>
+<ul>
+<li>An error for a missing required section, instructions longer than
+<code>maxInstructionCharacters</code>, or a banned phrase, with its line number.</li>
+<li>A warning for instructions shorter than <code>minInstructionWords</code>.</li>
+</ul>
+<p>Test it with an instructions file that has no <code>## Refusals</code> section and one
+that says &quot;always answer&quot;.</p>
+<h3 id="task-4-provision-the-draft-as-the-service-principal">Task 4 — Provision the draft as the service principal</h3>
+<p>Add <code>scripts/provision_agents.py</code>. It calls the Fabric REST API rather than
+MCP because it runs unattended in <code>provision.yml</code> as the service principal.
+If you manage Fabric with Terraform, the <code>fabric_data_agent</code> resource is an
+alternative. Add item and long-running-operation helpers to
+<code>scripts/_fabric.py</code>; it already pages, retries and raises <code>AuthError</code> on
+a 401 or 403.</p>
+<p>Learn&#39;s data agent REST pages list service principals as supported, but the
+data agent source control page says service principals are supported only
+for ALM operations
+(<a href="https://learn.microsoft.com/rest/api/fabric/dataagent/items/update-data-agent-definition" target="_blank" rel="noopener">Update data agent definition</a>,
+<a href="https://learn.microsoft.com/fabric/data-science/data-agent-source-control" target="_blank" rel="noopener">Data agent source control</a>).
+This challenge treats writing the draft from a pipeline as ALM; the
+service principal never queries the agent.</p>
+<p>Before you script anything, build a throwaway agent by hand in
+<code>sbx-fin-agent-lab</code>, with a small lakehouse in that workspace as its only
+source, and read its definition. The script must send parts in exactly that
+shape.</p>
+<p>For each manifest in <code>agents/</code>, the script:</p>
 <ol>
-<li>For each agent manifest, look up the workspace ID.</li>
-<li>Use the Fabric Data Agent creation API (or the Fabric local MCP <code>core_create-item</code>
-with item kind <code>DataAgent</code>) to create the agent.</li>
-<li>Set the agent&#39;s instructions and example questions from the manifest.</li>
-<li>Configure data sources via the API, refusing anything outside the manifest&#39;s
-<code>dataSources</code>.</li>
-<li>Share the agent with the owners group (Member role).</li>
-</ol>
-<h3 id="task-5-verify-via-fabric-core-mcp">Task 5 — Verify via Fabric Core MCP</h3>
-<p>Ask:</p>
-<pre><code>What items of type DataAgent exist in workspace prd-fin-gold?
-Get the definition of &quot;agent-finance-revenue-qa&quot; — what data sources is it pointed at?
-</code></pre>
-<p>The list of data sources must equal the manifest&#39;s <code>dataSources</code>.</p>
-<h3 id="task-6-drift-on-agents">Task 6 — Drift on agents</h3>
-<p>Extend <code>drift.py</code> to detect:</p>
-<ul>
-<li>Agents in tenant with no manifest → <code>drift/unmanaged-agent</code>.</li>
-<li>Manifests whose <code>dataSources</code> don&#39;t match live → <code>drift/agent-source-mismatch</code>.</li>
-<li>Instruction file SHA drift (live agent&#39;s instructions differ from
-<code>instructionsFile</code>&#39;s content).</li>
+<li>Resolves the workspace ID and lists its data agents
+(<code>GET /v1/workspaces/{workspaceId}/items?type=DataAgent</code>, following
+<code>continuationUri</code>).</li>
+<li>Reads each source&#39;s live label
+(<code>GET /v1/workspaces/{workspaceId}/items/{itemId}</code>, field
+<code>sensitivityLabel.id</code>) and looks up its priority in <code>rules/labels.yaml</code>.
+It stops if a label is missing, unknown or above the clearance.</li>
+<li>Creates the agent if it doesn&#39;t exist
+(<code>POST /v1/workspaces/{workspaceId}/dataAgents</code> with <code>displayName</code> and
+<code>description</code>). A 201 returns the agent. A 202 starts a long-running
+operation: read <code>Location</code> and <code>Retry-After</code>, poll the <code>Location</code> URL
+until the status is <code>Succeeded</code> or <code>Failed</code>, then read the result from
+<code>GET /v1/operations/{operationId}/result</code>, which the final poll&#39;s
+<code>Location</code> header points to
+(<a href="https://learn.microsoft.com/rest/api/fabric/articles/long-running-operation" target="_blank" rel="noopener">Long-running operations</a>,
+<a href="https://learn.microsoft.com/rest/api/fabric/core/long-running-operations/get-operation-result" target="_blank" rel="noopener">Get operation result</a>).
+Not every operation has a result: <code>updateDefinition</code> documents none, so
+stop at <code>Succeeded</code>.</li>
+<li>Reads the definition
+(<code>POST /v1/workspaces/{workspaceId}/dataAgents/{dataAgentId}/getDefinition</code>),
+replaces the draft parts and sends every part back with
+<code>updateDefinition</code>. Both calls can be long-running.<ul>
+<li><code>Files/Config/draft/stage_config.json</code> holds the agent instructions in
+<code>aiInstructions</code>.</li>
+<li><code>Files/Config/draft/&lt;prefix&gt;&lt;name&gt;/datasource.json</code> holds a source and
+its instructions, and <code>fewshots.json</code> beside it holds its example
+queries. The prefix depends on the source kind, for example
+<code>lakehouse-tables-</code>, <code>warehouse-tables-</code>, <code>kusto-</code>, <code>semantic-model-</code>
+or <code>ontology-</code>. It isn&#39;t the <code>type</code> value inside <code>datasource.json</code>, so
+copy the prefixes from the definition of an agent you built by hand
+(<a href="https://learn.microsoft.com/fabric/data-science/data-agent-source-control" target="_blank" rel="noopener">Learn</a>).</li>
+<li>Draft source folders the manifest doesn&#39;t declare are removed.</li>
+<li><code>Files/Config/data_agent.json</code> is sent back unchanged, and so are
+<code>Files/Config/publish_info.json</code> and the <code>published/</code> parts once the
+agent has been published. A new agent has no published parts.</li>
 </ul>
+</li>
+<li>Prints what it changed. With <code>DRY_RUN=true</code>, it prints the planned calls
+and writes nothing.</li>
+</ol>
+<p>On a 401 or 403, stop and report it. Don&#39;t treat it as &quot;not found&quot;, and
+don&#39;t widen the service principal&#39;s rights to get past it.</p>
+<p>Add <code>agents/**</code> to the <code>paths</code> filter in <code>.github/workflows/provision.yml</code>,
+and a step that runs <code>python scripts/provision_agents.py</code> after the
+workspace step, with the same <code>DRY_RUN</code> environment variable. Set the
+repository variable <code>DRY_RUN</code> to <code>true</code> for the first run. The script uses
+<code>DefaultAzureCredential</code>, so an owner can also run it locally after
+<code>az login</code>:</p>
+<pre><code class="language-bash">DRY_RUN=true python scripts/provision_agents.py
+</code></pre>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Publish Data Agent API — <a href="https://learn.microsoft.com/rest/api/fabric/dataagent/items/publish-data-agent" target="_blank" rel="noopener">Learn</a>. GA route: an owner selects <strong>Publish</strong> in Fabric.</p>
+</blockquote>
+<p>Learn documents a Publish Data Agent API, but it&#39;s in preview, and this
+challenge keeps publishing manual so an owner tests the draft first. Learn
+documents no API to share a data agent. After the draft is updated, an
+owner of the agent:</p>
+<ol>
+<li>Tests the draft in Fabric with the example questions.</li>
+<li>Selects <strong>Publish</strong>, enters the manifest&#39;s <code>description</code>, and doesn&#39;t
+make the agent available in Microsoft 365 Copilot unless the platform
+team has approved it (see the stretch goals).</li>
+<li>Shares the agent with <code>sg-fin-revenue-agent-users</code> and leaves every
+permission unselected, so members can only query the published version.
+Only reviewers who need to see the draft get <strong>View details</strong>.</li>
+<li>Gives <code>sg-fin-revenue-agent-users</code> access to both sources, but no
+workspace role:<ul>
+<li><p><strong>Semantic model:</strong> Read on <code>sm_gold_revenue</code>; Build isn&#39;t needed.
+This works while the model setting &quot;Allow any person with only read
+permissions to use AI (for example, Copilot, Microsoft&#39;s MCP tools) on
+this model and its related reports&quot; is on, which it is by default. If
+someone with write permission on the model turns it off, members with
+only Read can&#39;t use the model through the agent or <code>/fabriciq</code>.
+(<a href="https://learn.microsoft.com/power-bi/create-reports/copilot-semantic-models" target="_blank" rel="noopener">Learn</a>)</p>
+</li>
+<li><p><strong>Lakehouse:</strong> share <code>lh_gold_revenue</code> with
+<strong>Read all with SQL analytics endpoint</strong> and
+<strong>Read all with Apache Spark</strong>. Read is always included, and changes
+can take up to two hours to apply. The SQL option covers the agent&#39;s
+queries, because a new SQL analytics endpoint starts in delegated
+identity mode, where SQL permissions apply. The Spark option covers
+the model if it uses Direct Lake on OneLake, which reads with each
+user&#39;s identity and, without OneLake security, needs Read and ReadAll.
+Direct Lake on SQL checks permissions through the SQL analytics
+endpoint, which the SQL option covers. Neither option opens other
+data, because challenge 05 puts only the two gold materialized lake
+views in this lakehouse.
+(<a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-sharing" target="_blank" rel="noopener">Lakehouse sharing</a>,
+<a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-security-integration" target="_blank" rel="noopener">Direct Lake security</a>)</p>
+</li>
+<li><p><strong>Instead of the SQL option</strong>, share with Read only, then grant the
+two views on the SQL analytics endpoint
+(<a href="https://learn.microsoft.com/fabric/data-warehouse/sql-granular-permissions" target="_blank" rel="noopener">Learn</a>):</p>
+<pre><code class="language-sql">GRANT SELECT ON gold.fact_revenue TO [sg-fin-revenue-agent-users];
+GRANT SELECT ON gold.dim_date TO [sg-fin-revenue-agent-users];
+</code></pre>
+</li>
+<li><p><strong>With <a href="challenge-10-onelake-security-as-code.html">challenge 10</a>&#39;s OneLake security</strong>,
+a role on the two views replaces <strong>Read all with Apache Spark</strong>. SQL
+queries follow the role only when the endpoint uses user identity
+mode.
+(<a href="https://learn.microsoft.com/fabric/onelake/security/sql-analytics-endpoint-onelake-security" target="_blank" rel="noopener">Learn</a>)</p>
+</li>
+</ul>
+</li>
+</ol>
+<p><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas" target="_blank" rel="noopener">Learn</a>
+says &quot;a schema-enabled lakehouse can&#39;t currently be shared directly through
+workspace-level sharing&quot;, and <code>lh_gold_revenue</code> is schema-enabled. Try the
+share on a schema-enabled lakehouse in <code>sbx-fin-agent-lab</code> first. If it
+fails:</p>
+<ol>
+<li>A model owner binds <code>sm_gold_revenue</code> to a cloud connection with a fixed
+identity and single sign-on off, the alternative
+<a href="challenge-05-medallion-bootstrap.html">challenge 05</a> names in the
+model&#39;s settings.</li>
+<li>Give the fixed identity Contributor in <code>prd-fin-revenue</code>. Viewer is
+enough only with a OneLake security role on the two views, or if the
+model uses Direct Lake on SQL, because Viewers can read through the SQL
+analytics endpoint but not through OneLake.
+(<a href="https://learn.microsoft.com/fabric/fundamentals/roles-workspaces" target="_blank" rel="noopener">Learn</a>)</li>
+<li>The group then needs only Read on the model. In a pull request that
+quotes the sharing error, remove <code>lh_gold_revenue</code> from <code>dataSources</code>,
+from the Data sources section of the instructions and from the few-shot
+file, and adapt Task 6&#39;s drift test to the remaining source.</li>
+<li>Every query then runs as the fixed identity. That&#39;s acceptable here only
+because the model has no row-level security and the group may see all
+of gold.</li>
+<li>Don&#39;t work around a failed share by giving the group a workspace role or
+a shortcut to gold in another workspace.</li>
+</ol>
+<p>The agent&#39;s instructions and refusals aren&#39;t a security boundary: members
+of <code>sg-fin-revenue-agent-users</code> can query both sources directly, so give
+the group only data it may see in full.</p>
+<h3 id="task-5-check-the-agent-from-chat">Task 5 — Check the agent from chat</h3>
+<p>In a Copilot CLI session with the Fabric Core MCP connected:</p>
+<pre><code class="language-text">Use list_items to list the DataAgent items in prd-fin-revenue.
+Use get_item_definition on agent-finance-revenue-qa, decode the draft parts and list each data source with its tables.
+Compare those sources with agents/agent-finance-revenue-qa.yaml and list any differences.
+</code></pre>
+<p>The sources should match the manifest. A difference is drift, which Task 6
+reports.</p>
+<p>Next, get the expected answers with the <code>fabriciq</code> Skill, signed in as the
+test account in <code>sg-fin-revenue-agent-users</code>. It queries the semantic model
+as that account, with row-level and object-level security applied. In a
+Copilot CLI session:</p>
+<pre><code class="language-text">/fabriciq In sm_gold_revenue, what was net revenue by region and currency in November 2026?
+/fabriciq In sm_gold_revenue, how many invoices were there for each product?
+</code></pre>
+<p>Then ask the published agent the same questions in Fabric as the same
+account, and check that:</p>
+<ul>
+<li>The figures match what <code>/fabriciq</code> returned.</li>
+<li>The agent refuses the salary question and says what it can answer.</li>
+<li>The test account outside <code>sg-fin-revenue-agent-users</code> can&#39;t open the
+agent.</li>
+</ul>
+<p>Record the results in <code>agents/evidence/agent-finance-revenue-qa.md</code>: the
+date, the accounts used, each question and whether the answer matched.
+Don&#39;t copy figures or rows into the repo.</p>
+<h3 id="task-6-report-agent-drift">Task 6 — Report agent drift</h3>
+<p>Add a <code>check_agents()</code> function to <code>scripts/drift.py</code>. It returns
+<code>(markdown, found)</code> like <code>check()</code>, and <code>main()</code> appends its
+<code>## Data agents</code> section to <code>drift-report.md</code> and combines its <code>found</code> with
+the workspace result. Like the rest of <code>drift.py</code>, it calls REST because it
+runs unattended in <code>drift.yml</code>.</p>
+<p>For each workspace with a manifest, list its data agents with the Core List
+Items API, read each agent&#39;s definition, and report:</p>
+<ul>
+<li>Unmanaged agent: a data agent with no manifest in <code>agents/</code>.</li>
+<li>Source mismatch: the draft&#39;s sources or tables differ from <code>dataSources</code>.</li>
+<li>Instructions changed: the SHA-256 of the draft&#39;s <code>aiInstructions</code> differs
+from that of the instructions file, after normalizing line endings and
+trailing whitespace.</li>
+</ul>
+<p>Skip the workspaces <code>drift.py</code> already reports as ones the service principal
+can&#39;t see. Core List Items needs a workspace role there, and a failed call
+would stop the whole run.</p>
+<p>If the published instructions differ from the draft, add a warning line. It
+isn&#39;t drift on its own, because owners publish by hand.</p>
+<p>To also find agents in workspaces that have no manifest, list agents across
+the tenant. The service principal can call this API because its group,
+<code>sg-fabric-workspace-provisioner</code>, is enabled in &quot;Service principals can
+access read-only admin APIs&quot;.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Admin List Items — <a href="https://learn.microsoft.com/rest/api/fabric/admin/items/list-items" target="_blank" rel="noopener">Learn</a>. GA route: call the Core List Items API on each managed workspace.</p>
+</blockquote>
+<p>Call <code>GET /v1/admin/items?type=DataAgent</code> and report each agent whose
+workspace has no manifest as unmanaged.</p>
+<p>Keep the exit codes: 2 when there&#39;s drift, and 3 on a 401 or 403.
+<code>.github/workflows/drift.yml</code> doesn&#39;t change. When <code>drift.py</code> exits 2, the
+workflow opens one issue, &quot;Fabric workspace drift detected&quot;, labeled <code>drift</code>
+and <code>governance</code>, with the whole report, agent findings included. It doesn&#39;t
+close earlier issues; close them yourself after a clean rerun.</p>
+<p>To test it, leave the throwaway agent from Task 4, which has no manifest in
+<code>agents/</code>, in <code>sbx-fin-agent-lab</code>. In Fabric, clear <code>dim_date</code> from the
+selected tables of <code>lh_gold_revenue</code> in the draft of
+<code>agent-finance-revenue-qa</code>. Run the drift workflow on demand and check that
+the issue lists both under <code>## Data agents</code>. Then rerun the provisioner to
+put the draft back.</p>
+<p>This challenge doesn&#39;t automate the share check. Review who the agent is
+shared with during the access review in
+<a href="challenge-04-access-rbac-lifecycle.html">challenge 04</a>.</p>
+<h3 id="task-7-review-the-ai-tenant-settings">Task 7 — Review the AI tenant settings</h3>
+<p>Data agents depend on tenant settings that a Fabric administrator can change
+at any time, and the Copilot settings change on 2026-12-08. No Core MCP tool
+reads tenant settings, and <code>/onelake-catalog-cli</code> reads them only in its
+admin modes, which need the Fabric administrator role. The service principal
+doesn&#39;t have it, so use the Fabric admin REST API.</p>
+<p>Export the tenant settings again the way
+<a href="challenge-00-setup.html">challenge 00</a> does, to
+<code>tenant/export/&lt;YYYY-MM-DD&gt;.json</code> under <code>tenantSettings</code>. Add a
+<code>capacityOverrides</code> key with each capacity&#39;s overrides, and put each
+capacity&#39;s <code>displayName</code> from <code>list_capacities()</code> in <code>scripts/_fabric.py</code>
+beside its <code>id</code>. <code>list_capacities()</code> lists only capacities where the
+service principal is a capacity administrator or contributor, so an
+override on any other capacity keeps only its <code>id</code>.</p>
+<pre><code class="language-text">GET https://api.fabric.microsoft.com/v1/admin/tenantsettings
+GET https://api.fabric.microsoft.com/v1/admin/capacities/delegatedTenantSettingOverrides
+GET https://api.fabric.microsoft.com/v1/capacities
+</code></pre>
+<p>Each response lists its items under <code>value</code>, and <code>_paged()</code> in
+<code>scripts/_fabric.py</code> follows <code>continuationUri</code> to the last page. <code>_request</code>
+raises <code>AuthError</code> on a 401 or 403; let it stop the export, and never read
+either as an empty list. The service principal can call the two admin APIs
+because its group is enabled in &quot;Service principals can access read-only
+admin APIs&quot;.</p>
+<p>Some AI settings can also be set per capacity. When a Fabric administrator
+delegates a setting to capacity admins (<code>delegateToCapacity</code> is <code>true</code> in
+the export), a capacity admin can change it for their capacity in its
+delegated tenant settings, in OneLake catalog &gt; <strong>Govern</strong> &gt;
+<strong>Capacities</strong> or in the Admin portal&#39;s <strong>Capacity settings</strong>. The change
+affects only that capacity. &quot;Users can use Copilot and other features
+powered by Azure OpenAI&quot; is one of these settings
+(<a href="https://learn.microsoft.com/fabric/fundamentals/copilot-enable-fabric" target="_blank" rel="noopener">Enable Copilot in Fabric</a>,
+<a href="https://learn.microsoft.com/fabric/admin/capacity-settings" target="_blank" rel="noopener">Capacity settings</a>,
+<a href="https://learn.microsoft.com/fabric/admin/delegate-settings" target="_blank" rel="noopener">Delegated settings</a>).
+Check the overrides for <code>contosoprodf4</code> and <code>contosononprodf2</code>. If an
+override differs from the tenant setting, ask that capacity&#39;s admin why,
+and record the answer in the review.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Microsoft Copilot in Power BI and Fabric — <a href="https://learn.microsoft.com/fabric/iq/connectors/copilot-power-bi-fabric" target="_blank" rel="noopener">Learn</a>. GA route: review the generally available settings, and mark a preview setting the export doesn&#39;t list as not present.</p>
+</blockquote>
+<p>Record the review in <code>agents/evidence/ai-settings-&lt;YYYY-MM-DD&gt;.md</code>:</p>
+<pre><code class="language-markdown"># AI tenant settings review — &lt;YYYY-MM-DD&gt;
+
+- Export: `tenant/export/&lt;YYYY-MM-DD&gt;.json`
+- Reviewer: &lt;reviewer&gt;
+- &quot;Fabric data available in Microsoft Copilot&quot;: &lt;on or off&gt;, confirmed by
+  &lt;Microsoft 365 administrator&gt;
+
+| Setting | Enabled | Groups | Capacity overrides | Needed for | Decision |
+|---|---|---|---|---|---|
+| Users can use Copilot and other features powered by Azure OpenAI | | | | Data agents, Copilot | |
+| &lt;Copilot capacities setting, as the export titles it&gt; | | | | Data agents, Copilot | |
+| &lt;OpenAI subprocessor setting, as the export titles it&gt; | | | | Copilot and agents on OpenAI-operated models | |
+| Allow Microsoft Purview to secure AI interactions | | | | Purview records of data agent use | |
+| Make Microsoft Copilot available in Power BI and Fabric | | | | Microsoft Copilot in Power BI and Fabric | |
+| &lt;standalone Copilot in Power BI setting, as the export titles it&gt; | | | | Standalone Copilot in Power BI, until 2027-01-15 | |
+| Only show approved items in the standalone Copilot in Power BI experience (preview) | | | | Limits standalone Copilot and, during the preview, Microsoft Copilot | |
+</code></pre>
+<p>Copy each title exactly as the export shows it, because Learn words some
+settings two ways. Outside the EU data boundary and the US, add rows for the
+two Azure OpenAI settings that let data be processed or stored outside the
+capacity&#39;s region, and for &quot;Data sent to OpenAI as a Microsoft Subprocessor
+can be processed outside your capacity&#39;s geographic region, compliance
+boundary, or national cloud instance&quot;.</p>
+<p>Data agents don&#39;t need the last three settings in the table, but those
+settings change what the agent&#39;s audience can reach. Microsoft Copilot
+answers from content the user can view, with row-level and object-level
+security applied. Members of <code>sg-fin-revenue-agent-users</code> can read
+<code>sm_gold_revenue</code>, so they may be able to ask Microsoft Copilot about it
+directly, where the agent&#39;s instructions and refusals don&#39;t apply. Turning
+off the model setting &quot;Allow any person with only read permissions to use
+AI (for example, Copilot, Microsoft&#39;s MCP tools) on this model and its
+related reports&quot; would stop this, but it would also stop the group from
+using the agent, because the setting covers data agents too.</p>
+<p>&quot;Make Microsoft Copilot available in Power BI and Fabric&quot; is off by default
+until 2026-12-08 and on by default after that, so record a decision rather
+than rely on the default. Microsoft Copilot also needs &quot;Fabric data
+available in Microsoft Copilot&quot;, a Microsoft 365 setting that isn&#39;t in the
+export, so ask a Microsoft 365 administrator for its value.</p>
+<p>On 2026-12-08 the standalone Copilot in Power BI setting turns off by default, and standalone Power BI Copilot retires on 2027-01-15.
+Turning the standalone setting back on restores it only until 2027-01-15.</p>
+<p>During the preview, Microsoft Copilot also honors the approved-items
+setting. That setting is delegated to workspace admins by default
+(<code>delegateToWorkspace</code> in the export), so a workspace admin can change it
+for their workspace.</p>
+<p>To change a setting, a Fabric administrator uses OneLake catalog &gt;
+<strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>, or the Admin portal&#39;s
+<strong>Tenant settings</strong>. After a change, export again and point the review at
+the new export.</p>
+<p><a href="challenge-12-tenant-settings-policies-as-code.html">Challenge 12</a> manages
+these settings as code, including the Copilot decision and the workspace
+overrides.</p>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> One governed agent is provisioned via PR and answers an example question
-using the Confidential gold semantic model.</li>
-<li class="task"><input disabled="" type="checkbox"> An agent manifest that points at an unmanaged data source is blocked.</li>
-<li class="task"><input disabled="" type="checkbox"> An agent instructions file missing a refusal section is blocked.</li>
-<li class="task"><input disabled="" type="checkbox"> Drift detects an out-of-band instruction change and opens an issue.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>agents/agent-finance-revenue-qa.yaml</code> passes validation, and the two
+deliberate failures from Task 2 block their pull requests.</li>
+<li class="task"><input disabled="" type="checkbox"> The linter blocks a missing section, a banned phrase and instructions
+over 15,000 characters, and warns under 200 words.</li>
+<li class="task"><input disabled="" type="checkbox"> A dry run of <code>provision_agents.py</code> prints the planned calls, and a real
+run creates the draft with only the declared sources and tables.</li>
+<li class="task"><input disabled="" type="checkbox"> The provisioner stops on a missing or over-clearance label, and on
+a 401 or 403.</li>
+<li class="task"><input disabled="" type="checkbox"> The agent is published and shared with <code>sg-fin-revenue-agent-users</code>
+with no extra permissions. The group has no workspace role, and a
+test account in it gets answers from every declared source.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>agents/evidence/agent-finance-revenue-qa.md</code> records the example
+questions, the refusal and the account outside the audience, without
+figures.</li>
+<li class="task"><input disabled="" type="checkbox"> A drift run reports the throwaway agent as unmanaged and the missing
+table as a source mismatch, exits 2, and the issue lists both under
+<code>## Data agents</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> A fresh export has <code>capacityOverrides</code>, and
+<code>agents/evidence/ai-settings-&lt;YYYY-MM-DD&gt;.md</code> records a decision for
+each setting, including the two that change on 2026-12-08.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li><strong>Purview DSPM integration.</strong> Before provisioning, query Purview for active
-DSPM findings on each data source. If any <code>High</code> finding exists, block.</li>
-<li><strong>Cross-tenant agents.</strong> Add a <code>crossTenant: true</code> flag and the required
-OneLake external data sharing checks.</li>
-<li><strong>Microsoft 365 Copilot surfacing.</strong> Approve agents for surfacing inside
-Microsoft 365 Copilot via additional CODEOWNERS approval.</li>
+<li><strong>Open a separate agent drift issue.</strong> Have <code>drift.py</code> also write
+<code>drift-report-agents.md</code> when there are agent findings. Add a step to
+<code>drift.yml</code> that runs only when that file exists
+(<code>if: hashFiles(&#39;drift-report-agents.md&#39;) != &#39;&#39;</code>) and opens a second issue
+from it, labeled <code>drift</code> and <code>drift/agent</code>. Copy the pinned
+<code>peter-evans/create-issue-from-file</code> line from the existing issue step.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Fabric data agents in Microsoft Copilot Studio — <a href="https://learn.microsoft.com/fabric/data-science/data-agent-microsoft-copilot-studio" target="_blank" rel="noopener">Learn</a>. GA route: publish to Microsoft 365 Copilot.</p>
+</blockquote>
+<ul>
+<li><p><strong>Control where agents are published.</strong> List each agent&#39;s surfaces,
+<code>fabric</code>, <code>microsoft365Copilot</code> or <code>copilotStudio</code>, in
+<code>agents/surfaces.yaml</code>, and add
+<code>/agents/surfaces.yaml @your-org/fabric-governance-maintainers</code> to
+<code>.github/CODEOWNERS</code> so the platform team approves every change. Block
+<code>copilotStudio</code> while it&#39;s in preview when the agent&#39;s workspace manifest
+sets <code>environment: prd</code>. If an owner selects <strong>Publish to Agent Store</strong>
+while publishing, the agent is listed in the Agent Store in Microsoft
+Copilot wherever a Microsoft 365 administrator has enabled Copilot
+extensibility, and its answers can leave Fabric&#39;s compliance boundary.</p>
+</li>
+<li><p><strong>Check the Agent 365 registry.</strong> Microsoft Agent 365 is generally
+available for the Commercial segment (checked 2026-12-01). If your tenant
+uses it, look for <code>agent-finance-revenue-qa</code> in the agent registry in the
+Microsoft 365 admin center after it&#39;s published to Microsoft 365 Copilot,
+and compare its owners with the manifest. Learn doesn&#39;t say whether
+Fabric data agents appear in the registry, so record whether it appears.
+(<a href="https://learn.microsoft.com/microsoft-agent-365/overview" target="_blank" rel="noopener">Learn</a>)</p>
+</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Audit logging for Fabric data agents with Microsoft Purview — <a href="https://learn.microsoft.com/fabric/data-science/data-agent-purview-governance" target="_blank" rel="noopener">Learn</a>. GA route: none; stretch task.</p>
+</blockquote>
+<ul>
+<li><p><strong>Review data agent use in Microsoft Purview.</strong> Once DSPM is set up,
+Microsoft Purview records each question asked of a Fabric data agent,
+and its answer, as Copilot Interaction records in the audit log. No
+Fabric API, Core MCP tool or Skill reads them, so review them in the
+Microsoft Purview portal and record the review in the repo. Searching
+the audit log is generally available, but Learn documents data agent
+interaction records only on this preview page, and getting them needs
+the same setup.</p>
+<p>Learn calls &quot;Allow Microsoft Purview to secure AI interactions&quot; a
+Microsoft Purview paid capability that Copilot in Fabric pricing doesn&#39;t
+include, and some DSPM options need pay-as-you-go billing. Before you
+start, ask your Microsoft Purview administrator which
+licenses cover these records, and get approval for any new cost
+(<a href="https://learn.microsoft.com/fabric/admin/tenant-settings-index" target="_blank" rel="noopener">Tenant settings</a>,
+<a href="https://learn.microsoft.com/purview/data-security-posture-management-setup" target="_blank" rel="noopener">DSPM setup</a>).</p>
+<ol>
+<li><p>In the Microsoft Purview portal, open <strong>DSPM</strong> &gt; <strong>Actions</strong> &gt;
+<strong>Setup tasks</strong> and complete &quot;Activate Microsoft Purview Audit&quot; and
+&quot;Secure interactions in Microsoft Copilot experiences&quot;.</p>
+</li>
+<li><p>Check in the Task 7 review that &quot;Allow Microsoft Purview to secure AI
+interactions&quot; is on. If it isn&#39;t, and the cost is approved, a Fabric
+administrator turns it on in OneLake catalog &gt; <strong>Govern</strong> &gt;
+<strong>Configurations</strong> &gt; <strong>Tenant settings</strong>, or in the Admin portal&#39;s
+<strong>Tenant settings</strong>, and you record the change.</p>
+</li>
+<li><p>After setup, ask the agent the Task 5 questions again as the test
+account in the group. Audit records can take 90 minutes or longer to
+appear, so wait before the next step.</p>
+</li>
+<li><p>Open <strong>Activity Explorer</strong> and filter <strong>Activity Type</strong> to Copilot
+Interaction, <strong>App</strong> to Fabric-Data Agent, and <strong>Timestamp</strong> to a
+range that covers the test. Check that the test account&#39;s questions
+appear. Learn documents no filter for one agent, so the review covers
+every data agent in the tenant. Open one of the test account&#39;s
+records and note which field names the agent, because Learn says each
+record includes application and agent details.</p>
+</li>
+<li><p>Record the review in <code>agents/evidence/dspm-&lt;YYYY-MM-DD&gt;.md</code>:</p>
+<pre><code class="language-markdown"># DSPM data agent review — &lt;YYYY-MM-DD&gt;
+
+- Period: &lt;start date&gt; to &lt;end date&gt;
+- Reviewer: &lt;reviewer&gt;
+- Filters: Activity Type Copilot Interaction, App Fabric-Data Agent
+- Copilot Interaction records: &lt;count&gt;
+- Users: &lt;count&gt;
+- Task 5 questions found: &lt;yes or no&gt;
+- Follow-up issues: &lt;links&gt;
+</code></pre>
+</li>
+</ol>
+<p>Keep prompt and response text out of the repo and out of issues, because
+answers can hold figures and generated queries. The review doesn&#39;t need
+that text, and viewing it needs an extra role: Content Explorer Content
+Viewer or Microsoft Purview Data Security AI Content Viewer.</p>
+<p>The records hold what people asked and what the agent answered. Queries
+the agent ran but didn&#39;t show in its answer aren&#39;t recorded. To see who
+created, changed or shared an agent, look in the Fabric activity events
+from <a href="challenge-07-audit-observability.html">challenge 07</a>. Learn lists
+no operations specific to data agents, so filter generic events such as
+<code>CreateArtifact</code>, <code>UpdateArtifact</code> and <code>ShareArtifact</code> by the agent&#39;s
+item ID
+(<a href="https://learn.microsoft.com/fabric/admin/operation-list" target="_blank" rel="noopener">Learn</a>).</p>
+<p>The review is done when <code>agents/evidence/dspm-&lt;YYYY-MM-DD&gt;.md</code> records
+the filters, period, counts and follow-up issues, shows that the Task 5
+questions were found, and holds no prompt or response text.</p>
+</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Evaluate a data agent with the Python SDK — <a href="https://learn.microsoft.com/fabric/data-science/evaluate-data-agent" target="_blank" rel="noopener">Learn</a>. GA route: none; stretch task.</p>
+</blockquote>
+<ul>
+<li><strong>Test the example questions in code.</strong> In a notebook, run each
+<code>exampleQuestions</code> entry against the agent with the SDK&#39;s evaluation
+functions, and fail when an answer doesn&#39;t match. The SDK evaluates the
+<code>&quot;production&quot;</code> stage by default, so set <code>data_agent_stage</code> to
+<code>&quot;sandbox&quot;</code> to test the agent before an owner publishes it.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Ontology as a data agent source — <a href="https://learn.microsoft.com/fabric/iq/ontology/how-to-create-data-agent" target="_blank" rel="noopener">Learn</a>. GA route: none; stretch task.</p>
+</blockquote>
+<ul>
+<li><strong>Ground an agent in a Fabric IQ ontology.</strong> An ontology (preview) item
+describes business entities and their relationships in Fabric IQ. In a
+sandbox workspace, <code>sbx-fin-revenue-iq</code> on <code>contosononprodf2</code>, created
+from a manifest, add a lakehouse with small sample tables shaped like
+<code>fact_revenue</code> and <code>dim_date</code>, not copies of production data. A Fabric
+administrator must turn on &quot;Users can create Fabric items&quot; and &quot;Users can
+create ontology (preview) items&quot;. Create an ontology in Fabric bound to
+those tables; a known issue stops data agents from using an ontology
+bound to a semantic model. Make the ontology the only source of a sandbox
+agent. Learn advises adding &quot;Support group by in GQL&quot; to the agent
+instructions because of a known aggregation issue. Ask the agent the
+Task 5 questions, ask the same questions with <code>/ontology-cli</code> and compare
+the answers. Drift reports the agent as unmanaged until you declare it in
+<code>agents/</code>, which needs <code>Ontology</code> in the item types from
+<a href="challenge-02-items-as-code.html">challenge 02</a>, and as a source type in
+<code>schemas/agent.schema.json</code> if your schema lists them.</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li>The agent&#39;s <code>dataSources</code> are visible via <code>get_item_definition</code> on the
-DataAgent item; use that in drift detection rather than parsing the portal.</li>
+<li><code>list_items</code> with the type <code>DataAgent</code> lists the agents in one workspace.
+It only sees workspaces where you have a role.</li>
+<li><code>get_item_definition</code> returns the parts base64-encoded. Ask Copilot to
+decode <code>Files/Config/draft/stage_config.json</code> to read the draft
+instructions.</li>
+<li>No Core MCP tool publishes, shares or labels an agent, or reads tenant
+settings. Publishing and sharing happen in Fabric.</li>
+<li>The data agent MCP server makes a published agent available to other MCP
+clients. It serves only published agents.
+(<a href="https://learn.microsoft.com/fabric/data-science/data-agent-mcp-server" target="_blank" rel="noopener">Learn</a>)</li>
 </ul>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>No Skill is required. For the smoke test, you can ask <code>powerbi-consumption-cli</code> to run
-the example questions against the semantic model and confirm the data is reachable.</li>
+<li><code>/fabriciq</code> queries semantic models and reports through the Fabric IQ MCP
+server, as you, with row-level and object-level security applied. It
+replaces the retired Power BI consumption Skill.</li>
+<li>The Fabric IQ MCP server doesn&#39;t accept service principals, so use
+<code>/fabriciq</code> for checks a person runs, not in workflows. It isn&#39;t available
+in Power BI-only regions or sovereign clouds.</li>
+<li><code>/onelake-catalog-cli</code> in <code>dataowner-audit</code> mode reports governance gaps,
+such as unlabeled items, in workspaces you administer, and never writes.
+Run it on <code>prd-fin-revenue</code> before Task 4 to find sources without labels.</li>
+<li><code>/ontology-cli</code> answers questions over ontologies made in Fabric&#39;s new
+ontology experience, through the ontology MCP endpoint (preview). It can
+also write ontology definitions, but only in the older format, which it
+can&#39;t query and which retires on 2027-01-31, so create and change
+ontologies in Fabric
+(<a href="https://learn.microsoft.com/fabric/iq/ontology/overview" target="_blank" rel="noopener">Learn</a>). Use
+it for checks a person runs: a known issue stops service principals from
+using the ontology MCP endpoint.</li>
 </ul>
+<p>If <code>/fabriciq</code> can&#39;t reach its server, add it under <code>mcpServers</code> in
+<code>~/.copilot/mcp-config.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;FabricIQ&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://fabriciq.svc.cloud.microsoft/v1/mcp/fabriciq&quot;,
+      &quot;tools&quot;: [&quot;*&quot;]
+    }
+  }
+}
+</code></pre>
+<p>In the Copilot app, use <strong>Customize</strong> &gt; <strong>MCP</strong> &gt; <strong>Add server</strong> &gt; <strong>HTTP</strong>
+with the same URL.</p>
+<p>If your organization uses private links, use
+<code>https://api.fabric.microsoft.com/v1/mcp/fabriciq</code> instead.</p>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://learn.microsoft.com/fabric/data-science/concept-data-agent" target="_blank" rel="noopener">Fabric data agent concepts</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/concept-data-agent" target="_blank" rel="noopener">What is a Fabric data agent</a></li>
 <li><a href="https://learn.microsoft.com/fabric/data-science/how-to-create-data-agent" target="_blank" rel="noopener">Create a Fabric data agent</a></li>
-<li><a href="https://learn.microsoft.com/purview/ai-microsoft-purview" target="_blank" rel="noopener">Microsoft Purview governance for Fabric Copilots and agents</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-tenant-settings" target="_blank" rel="noopener">Data agent tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-copilot" target="_blank" rel="noopener">Copilot and agent tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/copilot-enable-fabric" target="_blank" rel="noopener">Enable Copilot in Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/tenant-settings-index" target="_blank" rel="noopener">Tenant settings index</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/delegate-settings" target="_blank" rel="noopener">Delegate tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/capacity-settings" target="_blank" rel="noopener">Manage capacities in the Admin portal</a></li>
+<li><a href="https://learn.microsoft.com/fabric/iq/connectors/copilot-power-bi-fabric" target="_blank" rel="noopener">Microsoft Copilot in Power BI and Fabric (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-sharing" target="_blank" rel="noopener">Share a data agent</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-sharing" target="_blank" rel="noopener">Lakehouse sharing</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas" target="_blank" rel="noopener">Lakehouse schemas</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/security/sql-analytics-endpoint-onelake-security" target="_blank" rel="noopener">OneLake security for SQL analytics endpoints</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-warehouse/sql-granular-permissions" target="_blank" rel="noopener">SQL granular permissions</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-security-integration" target="_blank" rel="noopener">Integrate Direct Lake security</a></li>
+<li><a href="https://learn.microsoft.com/power-bi/create-reports/copilot-semantic-models" target="_blank" rel="noopener">Use Copilot with semantic models</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/roles-workspaces" target="_blank" rel="noopener">Roles in workspaces</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-configurations" target="_blank" rel="noopener">Data agent configurations</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-example-queries" target="_blank" rel="noopener">Data agent example queries</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/data-agent-definition" target="_blank" rel="noopener">Data agent definition (REST)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-source-control" target="_blank" rel="noopener">Data agent source control, CI/CD and ALM (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/dataagent/items" target="_blank" rel="noopener">Data agent items (REST)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/dataagent/items/update-data-agent-definition" target="_blank" rel="noopener">Update data agent definition (REST)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/dataagent/items/publish-data-agent" target="_blank" rel="noopener">Publish data agent (REST, Preview)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/long-running-operation" target="_blank" rel="noopener">Long-running operations (REST)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/long-running-operations/get-operation-result" target="_blank" rel="noopener">Get operation result (REST)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items/list-items" target="_blank" rel="noopener">List items (REST)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items/get-item" target="_blank" rel="noopener">Get item (REST)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/items/list-items" target="_blank" rel="noopener">List items (REST, admin, Preview)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/tenants/list-tenant-settings" target="_blank" rel="noopener">List tenant settings (REST, admin)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/tenants/list-capacities-tenant-settings-overrides" target="_blank" rel="noopener">List capacities tenant settings overrides (REST, admin)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/capacities/list-capacities" target="_blank" rel="noopener">List capacities (REST)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis" target="_blank" rel="noopener">Enable service principal authentication for admin APIs</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Core MCP server tools</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-mcp-server" target="_blank" rel="noopener">Data agent MCP server</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-microsoft-365-copilot" target="_blank" rel="noopener">Data agents in Microsoft 365 Copilot</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-microsoft-copilot-studio" target="_blank" rel="noopener">Data agents in Copilot Studio (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/data-agent-purview-governance" target="_blank" rel="noopener">Purview governance for data agents (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/purview/data-security-posture-management-permissions" target="_blank" rel="noopener">DSPM permissions</a></li>
+<li><a href="https://learn.microsoft.com/purview/data-security-posture-management-setup" target="_blank" rel="noopener">DSPM setup tasks</a></li>
+<li><a href="https://learn.microsoft.com/purview/audit-search" target="_blank" rel="noopener">Search the audit log</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/operation-list" target="_blank" rel="noopener">Operation list</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-science/evaluate-data-agent" target="_blank" rel="noopener">Evaluate a data agent (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/iq/connectors/fabric-iq-mcp" target="_blank" rel="noopener">Fabric IQ MCP server</a></li>
+<li><a href="https://learn.microsoft.com/fabric/iq/overview" target="_blank" rel="noopener">What is Fabric IQ?</a></li>
+<li><a href="https://learn.microsoft.com/fabric/iq/ontology/overview" target="_blank" rel="noopener">What is ontology? (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/iq/ontology/how-to-create-data-agent" target="_blank" rel="noopener">Ontology as a data agent source (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/iq/ontology/overview-tenant-settings" target="_blank" rel="noopener">Required tenant settings for ontology (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/iq/ontology/how-to-use-ontology-mcp-server" target="_blank" rel="noopener">Ontology as an MCP server (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/microsoft-agent-365/overview" target="_blank" rel="noopener">Microsoft Agent 365</a></li>
+<li><a href="https://registry.terraform.io/providers/microsoft/fabric/latest/docs/resources/data_agent" target="_blank" rel="noopener">Terraform fabric_data_agent</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/fabriciq" target="_blank" rel="noopener">fabriciq Skill</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/onelake-catalog-cli" target="_blank" rel="noopener">onelake-catalog-cli Skill</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/ontology-cli" target="_blank" rel="noopener">ontology-cli Skill</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-agent-manifest-schema">Task 1 — Agent manifest schema</a><a class="lvl-3" href="#task-2-approved-source-policy">Task 2 — Approved-source policy</a><a class="lvl-3" href="#task-3-rai-lint-on-instructions">Task 3 — RAI lint on instructions</a><a class="lvl-3" href="#task-4-provisioner">Task 4 — Provisioner</a><a class="lvl-3" href="#task-5-verify-via-fabric-core-mcp">Task 5 — Verify via Fabric Core MCP</a><a class="lvl-3" href="#task-6-drift-on-agents">Task 6 — Drift on agents</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-describe-the-agent-in-a-manifest">Task 1 — Describe the agent in a manifest</a><a class="lvl-3" href="#task-2-validate-agent-manifests">Task 2 — Validate agent manifests</a><a class="lvl-3" href="#task-3-lint-the-instructions">Task 3 — Lint the instructions</a><a class="lvl-3" href="#task-4-provision-the-draft-as-the-service-principal">Task 4 — Provision the draft as the service principal</a><a class="lvl-3" href="#task-5-check-the-agent-from-chat">Task 5 — Check the agent from chat</a><a class="lvl-3" href="#task-6-report-agent-drift">Task 6 — Report agent drift</a><a class="lvl-3" href="#task-7-review-the-ai-tenant-settings">Task 7 — Review the AI tenant settings</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>

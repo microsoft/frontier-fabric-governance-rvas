@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>One-time Setup Runbook · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="This runbook captures the manual steps required to make this repo functional in your tenant. The automation in this repo handles GitHub-side wiring; some">
+  <title>One-time setup · Agentic Governance Blueprint for Fabric</title>
+  <meta name="description" content="These steps prepare a tenant and your copy of this repository for the challenges. They need three roles, held by three people or by one:">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -42,8 +42,8 @@
 
   <header class="container hero hero-compact" data-stage="core">
     <div class="eyebrow"><span class="eyebrow-line"></span>Guides &amp; reference</div>
-    <h1 class="doc-h1">One-time Setup Runbook</h1>
-    <p class="doc-tagline">This runbook captures the manual steps required to make this repo functional in your tenant. The automation in this repo handles GitHub-side wiring; some</p>
+    <h1 class="doc-h1">One-time setup</h1>
+    <p class="doc-tagline">These steps prepare a tenant and your copy of this repository for the challenges. They need three roles, held by three people or by one:</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/docs/setup.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -53,10 +53,14 @@
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
-<p>This runbook captures the <strong>manual</strong> steps required to make this repo functional
-in your tenant. The automation in this repo handles GitHub-side wiring; some
-Fabric tenant settings require Fabric Admin Portal access.</p>
-<h2 id="capture-your-tenant-bootstrap-values">Capture your tenant bootstrap values</h2>
+<p>These steps prepare a tenant and your copy of this repository for the challenges. They need three roles, held by three people or by one:</p>
+<ul>
+<li>An Entra administrator who can grant admin consent for Microsoft Graph application permissions, such as a Privileged Role Administrator (<a href="https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent" target="_blank" rel="noopener">Grant admin consent</a>). They create the app registration, the security group and the federated credentials.</li>
+<li>A Fabric administrator, who turns on the tenant settings.</li>
+<li>A capacity administrator for each capacity, who gives the security group Contributor permissions on it.</li>
+</ul>
+<p>The service principal holds none of these roles. <a href="doc-identity-model.html">Identity model</a> lists what it holds instead.</p>
+<h2 id="record-your-values">Record your values</h2>
 <table>
 <thead>
 <tr>
@@ -69,73 +73,195 @@ Fabric tenant settings require Fabric Admin Portal access.</p>
 <td><code>&lt;your-tenant-id&gt;</code></td>
 </tr>
 <tr>
-<td>Provisioner App</td>
-<td><code>gh-fabric-workspace-provisioner</code> (or your chosen app name)</td>
+<td>App registration</td>
+<td><code>gh-fabric-workspace-provisioner</code></td>
 </tr>
 <tr>
-<td>App (client) ID</td>
+<td>Application (client) ID</td>
 <td><code>&lt;your-app-client-id&gt;</code></td>
 </tr>
 <tr>
-<td>SPN object ID</td>
+<td>Service principal object ID</td>
 <td><code>&lt;your-spn-object-id&gt;</code></td>
 </tr>
 <tr>
-<td>Security group</td>
-<td><code>sg-fabric-workspace-provisioner</code> (or your chosen group name)</td>
+<td>Security group, with the service principal as a member</td>
+<td><code>sg-fabric-workspace-provisioner</code></td>
 </tr>
 <tr>
-<td>Security group ID</td>
+<td>Security group object ID</td>
 <td><code>&lt;your-security-group-id&gt;</code></td>
 </tr>
 <tr>
-<td>Capacity (initial)</td>
-<td><code>&lt;capacity-name&gt;</code> (<code>&lt;sku&gt;</code>, <code>&lt;region&gt;</code>)</td>
+<td>Non-production capacity ID</td>
+<td><code>&lt;your-nonprod-capacity-id&gt;</code>, for the <code>contosononprodf2</code> entry (F2, <code>northeurope</code>; sbx, dev and stg workspaces)</td>
+</tr>
+<tr>
+<td>Production capacity ID</td>
+<td><code>&lt;your-prod-capacity-id&gt;</code>, for the <code>contosoprodf4</code> entry (F4, <code>northeurope</code>; prd workspaces)</td>
 </tr>
 </tbody></table>
-<h2 id="required-fabric-admin-portal-settings">Required Fabric Admin Portal settings</h2>
-<p>Go to <strong>Fabric Admin Portal → Tenant settings</strong>:</p>
+<p>Put the two capacity IDs in <code>approvedCapacities</code> in <code>rules/policy.yaml</code>, in place of <code>33333333-3333-3333-3333-333333333333</code> and <code>66666666-6666-6666-6666-666666666666</code>, and make the same change in <code>api/policy.yaml</code>: the two files must stay identical. In a lab, both entries can point to the same capacity. While an entry still holds a placeholder, <code>scripts/provision.py</code> uses the <code>FABRIC_CAPACITY_ID</code> variable instead, or failing that, a capacity the service principal can see whose name matches the entry, such as <code>contosononprodf2</code>.</p>
+<h2 id="turn-on-the-tenant-settings">Turn on the tenant settings</h2>
+<p>A Fabric administrator opens <strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>. Where Govern hasn&#39;t rolled out yet, or the tenant uses Private Link, which removes the Govern tab, use <strong>Settings</strong> &gt; <strong>Admin portal</strong> &gt; <strong>Tenant settings</strong> instead (<a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-govern" target="_blank" rel="noopener">Govern</a>).</p>
+<p>For each setting below, select <strong>Enabled</strong>, choose <strong>Specific security groups</strong>, add <code>sg-fabric-workspace-provisioner</code> and select <strong>Apply</strong>. A setting that&#39;s already enabled for the entire organization covers the group. Leave it as it is, because other apps may rely on it.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Section</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Service principals can call Fabric public APIs</td>
+<td>Developer settings</td>
+<td>Every call the scripts make. On by default in new tenants.</td>
+</tr>
+<tr>
+<td>Service principals can create workspaces, connections, and deployment pipelines</td>
+<td>Developer settings</td>
+<td><code>scripts/provision.py</code>, to create workspaces. Off by default in new tenants.</td>
+</tr>
+<tr>
+<td>Service principals can access read-only admin APIs</td>
+<td>Admin API settings</td>
+<td><code>scripts/drift.py</code>. Challenge 03 also uses it for the <a href="https://learn.microsoft.com/fabric/governance/metadata-scanning-overview" target="_blank" rel="noopener">scanner APIs</a> (Power BI admin API; no Fabric API yet).</td>
+</tr>
+<tr>
+<td>Service principals can access admin APIs used for updates</td>
+<td>Admin API settings</td>
+<td>None of the shipped scripts. Challenge 00 turns it on for Fabric admin APIs that change data, such as assigning workspaces to domains. Challenge 03 uses it for the domain APIs.</td>
+</tr>
+</tbody></table>
+<p>Some Learn pages, such as <a href="https://learn.microsoft.com/rest/api/fabric/articles/identity-support" target="_blank" rel="noopener">Identity support</a>, still use the older name &quot;Service principals can use Fabric APIs&quot;. Use the two Developer settings above (<a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-developer" target="_blank" rel="noopener">Developer admin settings</a>). <a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis" target="_blank" rel="noopener">Enable service principal authentication for admin APIs</a> covers the other two. They let the service principal, which isn&#39;t a Fabric administrator, call the admin APIs that support service principals.</p>
+<p><strong>Create workspaces</strong>, under Workspace settings, must also cover the group, because the Create Workspace API checks it (<a href="https://learn.microsoft.com/fabric/admin/portal-workspace" target="_blank" rel="noopener">Workspace admin settings</a>). To route workspace requests through this repository, limit it to <code>sg-fabric-workspace-provisioner</code> and a break-glass group of people who still need to create workspaces by hand.</p>
+<p>A change can take up to 15 minutes to take effect (<a href="https://learn.microsoft.com/fabric/admin/about-tenant-settings" target="_blank" rel="noopener">About tenant settings</a>).</p>
+<h2 id="give-the-group-contributor-permissions-on-each-capacity">Give the group Contributor permissions on each capacity</h2>
+<p>A capacity administrator does this for each capacity in <code>approvedCapacities</code>:</p>
 <ol>
-<li><strong>Service principals can use Fabric APIs</strong> → <em>Enabled</em> for the security group
-<code>sg-fabric-workspace-provisioner</code>.</li>
-<li><strong>Service principals can access read-only admin APIs</strong> → <em>Enabled</em> for the same group.</li>
-<li><strong>Service principals can access admin APIs used for updates</strong> → <em>Enabled</em> for the same group.</li>
-<li><strong>Create workspaces</strong> → <em>Restrict to specific security groups</em> → add
-<code>sg-fabric-workspace-provisioner</code> (and any human admin group you want to
-keep able to create out-of-band).</li>
-<li><strong>Allow service principals to create and use profiles</strong> (if you plan to use
-profiles) → <em>Enabled</em>.</li>
+<li>Open <strong>Settings</strong> &gt; <strong>Admin portal</strong> &gt; <strong>Capacity settings</strong>, choose the tab for the capacity type and select the capacity.</li>
+<li>Under <strong>Contributor permissions</strong>, choose <strong>Specific users or security groups</strong> and add <code>sg-fabric-workspace-provisioner</code>. If it&#39;s set to <strong>The entire organization</strong>, the group is already covered.</li>
 </ol>
 <blockquote>
-<p>Tenant setting changes can take <strong>up to 15 minutes</strong> to propagate.</p>
+<p><strong>Preview</strong> (checked 2026-11-27): Manage your capacities in the OneLake catalog — <a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-capacities" target="_blank" rel="noopener">Learn</a>. GA route: the Admin portal steps above.</p>
 </blockquote>
-<h2 id="make-the-spn-a-fabric-administrator-for-admin-apis">Make the SPN a Fabric Administrator (for admin APIs)</h2>
-<p>Microsoft 365 Admin Center → Roles → assign <strong>Fabric Administrator</strong> to the SPN
-<code>gh-fabric-workspace-provisioner</code>. (Required for: list-all-workspaces admin
-endpoints, domain assignment, sensitivity-label operations.)</p>
-<h2 id="capacity-admin">Capacity admin</h2>
-<p>Add the SPN object ID to the target capacity administrators via ARM or the
-Azure/Fabric portal. Verify in Azure Portal → Microsoft Fabric → Capacities
-→ Admins.</p>
-<h2 id="github-repo-configuration">GitHub repo configuration</h2>
-<ul>
-<li>Repo variables: <code>AZURE_TENANT_ID</code>, <code>AZURE_CLIENT_ID</code>, <code>FABRIC_CAPACITY_ID</code>,
-<code>DEFAULT_OWNER_UPN</code>, <code>LIVE_CHECKS</code>.</li>
-<li><code>production</code> environment with at least one required reviewer.</li>
-<li>Branch protection on <code>main</code>: required PR review, required <code>validate</code> check,
-CODEOWNERS review.</li>
-</ul>
-<h2 id="day-1-smoke-test">Day-1 smoke test</h2>
+<p>You can also set contributors in <strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt; <strong>Capacities</strong>.</p>
+<p>Contributors can add workspaces to the capacity. Changing its settings and contributors stays with capacity administrators, so don&#39;t make the service principal one (<a href="https://learn.microsoft.com/fabric/admin/capacity-settings" target="_blank" rel="noopener">Manage your Fabric capacity</a>).</p>
+<p>Assigning a workspace to a capacity also needs the Admin role on the workspace (<a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/assign-to-capacity" target="_blank" rel="noopener">Assign To Capacity</a>). The service principal is Admin of each workspace it creates. To manage an existing workspace from this repository, first have one of its Admins add the service principal itself as Admin. Don&#39;t add its group instead: <code>drift.py</code> reports every principal with access that isn&#39;t an owner, and ignores only the service principal.</p>
+<h2 id="grant-microsoft-graph-permissions">Grant Microsoft Graph permissions</h2>
+<p>With <code>LIVE_CHECKS=true</code>, <code>scripts/validate.py</code> checks that each owner group exists. <code>scripts/provision.py</code> looks up each owner user&#39;s object ID from their user principal name. An Entra administrator who can grant admin consent for Graph application permissions sets this up:</p>
 <ol>
-<li>Branch from <code>main</code>.</li>
-<li>Add <code>workspaces/pt-nlyt-sample-ndf-dev-hello1.yaml</code> (sample provided).</li>
-<li>Open PR — <code>validate</code> workflow should post a sticky comment with results.</li>
-<li>Approve &amp; merge — <code>provision</code> workflow runs (after manual environment approval).</li>
-<li>Workspace appears in Fabric.</li>
+<li>In the Microsoft Entra admin center, open <strong>App registrations</strong>, select <code>gh-fabric-workspace-provisioner</code> and open <strong>API permissions</strong>.</li>
+<li>Select <strong>Add a permission</strong> &gt; <strong>Microsoft Graph</strong> &gt; <strong>Application permissions</strong>, and add <code>GroupMember.Read.All</code> (or <code>Group.Read.All</code>) and <code>User.Read.All</code> (<a href="https://learn.microsoft.com/graph/permissions-reference" target="_blank" rel="noopener">Microsoft Graph permissions reference</a>).</li>
+<li>Select <strong>Grant admin consent</strong> for your tenant.</li>
 </ol>
+<p>Don&#39;t add Power BI Service or Fabric permissions that need admin consent, such as <code>Tenant.ReadWrite.All</code>. Admin APIs reject a service principal that has them.</p>
+<h2 id="keep-the-service-principal-out-of-admin-roles">Keep the service principal out of admin roles</h2>
+<p>The service principal is never a Fabric administrator or a capacity administrator, and it isn&#39;t in any sensitivity label publishing policy. The tenant settings, the capacity Contributor permissions and the workspace Admin role cover everything the scripts do.</p>
+<p>The scripts don&#39;t apply a manifest&#39;s <code>sensitivityLabel</code>: labels apply to items, and Fabric has no workspace label API. Label the items in each workspace in one of these ways:</p>
+<ul>
+<li>Item owners apply the label by hand in Fabric.</li>
+<li>A user who is a Fabric administrator calls <a href="https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels" target="_blank" rel="noopener">Bulk Set Labels</a>, which doesn&#39;t accept service principals.</li>
+<li>A domain administrator sets a default label for the workspace&#39;s domain, as described next.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Domain-level default sensitivity labels — <a href="https://learn.microsoft.com/fabric/governance/domain-default-sensitivity-label" target="_blank" rel="noopener">Learn</a>. GA route: label items by hand, or have a Fabric administrator call Bulk Set Labels.</p>
+</blockquote>
+<p>A Fabric administrator first turns on the tenant setting &quot;Domain admins can set default sensitivity labels for their domains (preview)&quot;. The domain&#39;s default label then goes on new items, and on unlabeled items when someone saves them, in the domain&#39;s workspaces. It doesn&#39;t support deployment pipelines or Git integration. <code>scripts/provision.py</code> doesn&#39;t assign workspaces to domains. A Fabric or domain administrator assigns each workspace to the subdomain in its manifest&#39;s <code>subDomain</code>, not to the parent domain. A script can also do it as the service principal with <a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/assign-domain-workspaces-by-ids" target="_blank" rel="noopener">Assign Domain Workspaces By Ids</a>, once &quot;Service principals can access admin APIs used for updates&quot; covers its group. Challenge 03 extends <code>provision.py</code> to do this. Subdomains have only general settings (<a href="https://learn.microsoft.com/fabric/governance/domains" target="_blank" rel="noopener">Domains</a>), so set the default label on the parent domain. Learn doesn&#39;t say whether the default reaches the subdomains&#39; workspaces, and challenge 03 tests it.</p>
+<h2 id="add-the-federated-credentials">Add the federated credentials</h2>
+<p>Each workflow signs in with its own federated credential. The credential&#39;s subject must match the <code>sub</code> claim in the token GitHub issues, including case (<a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust" target="_blank" rel="noopener">Create a trust relationship between an app and an external identity provider</a>). Before you add the pull request credential, read <a href="doc-identity-model.html#pull-request-runs">Pull request runs</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>Subject</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>validate.yml</code></td>
+<td><code>&lt;prefix&gt;:pull_request</code></td>
+</tr>
+<tr>
+<td><code>drift.yml</code></td>
+<td><code>&lt;prefix&gt;:ref:refs/heads/main</code></td>
+</tr>
+<tr>
+<td><code>provision.yml</code></td>
+<td><code>&lt;prefix&gt;:environment:production</code></td>
+</tr>
+</tbody></table>
+<p>The prefix depends on the repository. GitHub uses <code>repo:&lt;owner&gt;@&lt;owner-id&gt;/&lt;repo&gt;@&lt;repo-id&gt;</code> for repositories created, renamed or transferred after 2026-07-15, and for older ones that opted in to immutable subjects. Other repositories use <code>repo:&lt;owner&gt;/&lt;repo&gt;</code> (<a href="https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims" target="_blank" rel="noopener">OpenID Connect reference</a>).</p>
+<p>The Entra administrator adds the credentials from a clone of your repository, with the GitHub CLI and the Azure CLI. First, sign in and set the prefix:</p>
+<pre><code class="language-bash">az login --allow-no-subscriptions
+SUBJECT_PREFIX=$(gh api repos/{owner}/{repo} --jq &#39;&quot;repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)&quot;&#39;)
+echo &quot;$SUBJECT_PREFIX&quot;
+</code></pre>
+<p>Check that it names your repository. If it names this repository instead of your copy, run <code>gh repo set-default</code>, pick your copy and set the prefix again. If your repository was created before 2026-07-15, hasn&#39;t been renamed or transferred since and hasn&#39;t opted in, set the prefix with this line instead:</p>
+<pre><code class="language-bash">SUBJECT_PREFIX=$(gh api repos/{owner}/{repo} --jq &#39;&quot;repo:\(.full_name)&quot;&#39;)
+</code></pre>
+<p>Then add the three credentials:</p>
+<pre><code class="language-bash">APP_ID=$(az ad app list --display-name gh-fabric-workspace-provisioner --query &quot;[0].appId&quot; -o tsv)
+az ad app federated-credential create --id &quot;$APP_ID&quot; --parameters &quot;{\&quot;name\&quot;:\&quot;github-pull-request\&quot;,\&quot;issuer\&quot;:\&quot;https://token.actions.githubusercontent.com\&quot;,\&quot;subject\&quot;:\&quot;${SUBJECT_PREFIX}:pull_request\&quot;,\&quot;audiences\&quot;:[\&quot;api://AzureADTokenExchange\&quot;]}&quot;
+az ad app federated-credential create --id &quot;$APP_ID&quot; --parameters &quot;{\&quot;name\&quot;:\&quot;github-main\&quot;,\&quot;issuer\&quot;:\&quot;https://token.actions.githubusercontent.com\&quot;,\&quot;subject\&quot;:\&quot;${SUBJECT_PREFIX}:ref:refs/heads/main\&quot;,\&quot;audiences\&quot;:[\&quot;api://AzureADTokenExchange\&quot;]}&quot;
+az ad app federated-credential create --id &quot;$APP_ID&quot; --parameters &quot;{\&quot;name\&quot;:\&quot;github-production\&quot;,\&quot;issuer\&quot;:\&quot;https://token.actions.githubusercontent.com\&quot;,\&quot;subject\&quot;:\&quot;${SUBJECT_PREFIX}:environment:production\&quot;,\&quot;audiences\&quot;:[\&quot;api://AzureADTokenExchange\&quot;]}&quot;
+</code></pre>
+<p>If a sign-in fails with <code>AADSTS700213</code> or <code>AADSTS70021</code>, the error shows the subject GitHub sent. <a href="doc-troubleshooting.html#sign-in-and-permissions">Troubleshooting</a> has the fix. To move an older repository to immutable subjects later, follow <a href="https://learn.microsoft.com/entra/workload-id/workload-identities-github-immutable-subjects" target="_blank" rel="noopener">Migrate GitHub Actions federated credentials to immutable subjects</a>.</p>
+<h2 id="configure-the-repository">Configure the repository</h2>
+<p>In <strong>Settings</strong> &gt; <strong>Secrets and variables</strong> &gt; <strong>Actions</strong>, add these repository variables on the <strong>Variables</strong> tab. The workflows need no secrets.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AZURE_TENANT_ID</code></td>
+<td>The tenant ID</td>
+</tr>
+<tr>
+<td><code>AZURE_CLIENT_ID</code></td>
+<td>The application (client) ID</td>
+</tr>
+<tr>
+<td><code>FABRIC_CAPACITY_ID</code></td>
+<td>Optional. The capacity ID that <code>provision.py</code> uses for every <code>approvedCapacities</code> entry that still holds a placeholder, production included. Once you have more than one capacity, set real IDs in <code>rules/policy.yaml</code>.</td>
+</tr>
+<tr>
+<td><code>DRY_RUN</code></td>
+<td>Optional, <code>false</code> by default. With <code>true</code>, <code>provision.py</code> logs what it would do and makes no API calls.</td>
+</tr>
+<tr>
+<td><code>LIVE_CHECKS</code></td>
+<td>Optional, <code>false</code> by default. With <code>true</code>, <code>validate.py</code> checks owner groups and tags against the tenant.</td>
+</tr>
+<tr>
+<td><code>DRIFT_UNMANAGED_PATTERN</code></td>
+<td>Optional. A regular expression. <code>drift.py</code> counts as unmanaged only workspaces without a manifest whose whole name matches it. See the example below the table.</td>
+</tr>
+</tbody></table>
+<p>In a shared tenant, set <code>DRIFT_UNMANAGED_PATTERN</code> to a pattern such as <code>(prd|stg|dev|sbx)-.*</code>.</p>
+<p>Then:</p>
+<ol>
+<li>Register a self-hosted runner with the label <code>fabric-gov</code>, with Python 3 and the Azure CLI installed. All three workflows run on it, including on pull requests, so read <a href="doc-identity-model.html#pull-request-runs">Pull request runs</a> first. Run it as a dedicated user, or set <code>AZURE_CONFIG_DIR</code> for it, because <code>azure/login</code> clears the Azure CLI sign-in after each job (<a href="https://github.com/Azure/login#enabledisable-the-cleanup-steps" target="_blank" rel="noopener">Enable/Disable the cleanup steps</a>).</li>
+<li>Before the first merge, create the <code>production</code> environment under <strong>Settings</strong> &gt; <strong>Environments</strong>, add required reviewers and limit deployments to the <code>main</code> branch. If the environment doesn&#39;t exist, the first provisioning run creates it with no protection. In a private repository, required reviewers need GitHub Enterprise, and deployment branch limits need GitHub Pro, Team or Enterprise (<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers" target="_blank" rel="noopener">Deployments and environments</a>).</li>
+<li>Protect <code>main</code> with a branch protection rule or ruleset that requires a pull request, review from Code Owners and the <code>validate</code> status check. The <code>validate</code> workflow runs only when a pull request changes <code>workspaces/</code>, <code>rules/</code>, <code>schemas/</code>, <code>scripts/</code> or the workflow file. GitHub keeps a skipped required check pending, so a pull request that changes only other files can&#39;t merge unless someone allowed to bypass the rule merges it (<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore" target="_blank" rel="noopener">Workflow syntax</a>).</li>
+<li>In <code>.github/CODEOWNERS</code>, replace <code>@your-org/fabric-governance-maintainers</code> with a team that has write access to the repository.</li>
+<li>Under <strong>Actions</strong>, select any workflow marked as disabled and choose <strong>Enable workflow</strong>.</li>
+</ol>
+<h2 id="smoke-test">Smoke test</h2>
+<ol>
+<li>Create a branch from <code>main</code>.</li>
+<li>In <code>workspaces/dev-plt-sample-hello.yaml</code>, replace <code>44444444-4444-4444-4444-444444444444</code> with the object ID of a real group and <code>groupName</code> with that group&#39;s name, and replace <code>workspace-owner@contoso.com</code> with a real user&#39;s user principal name. A group name that doesn&#39;t follow <code>grp_&lt;fabric|powerbi&gt;_&lt;env&gt;_&lt;team&gt;_&lt;role&gt;</code> gets a warning, not a block.</li>
+<li>Open a pull request. The <code>validate</code> workflow comments with its results.</li>
+<li>Merge it, then approve the <code>production</code> deployment. The <code>provision</code> workflow creates <code>dev-plt-sample-hello</code> on the capacity in the <code>contosononprodf2</code> entry.</li>
+<li>In Fabric, check that the workspace exists on that capacity with the owners you set.</li>
+</ol>
+<p>To rehearse without changing the tenant, set <code>DRY_RUN</code> to <code>true</code> before you merge and read the plan in the provision log. Then set it back to <code>false</code> and run <strong>provision</strong> again from the <strong>Actions</strong> tab.</p>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#capture-your-tenant-bootstrap-values">Capture your tenant bootstrap values</a><a class="lvl-2" href="#required-fabric-admin-portal-settings">Required Fabric Admin Portal settings</a><a class="lvl-2" href="#make-the-spn-a-fabric-administrator-for-admin-apis">Make the SPN a Fabric Administrator (for admin APIs)</a><a class="lvl-2" href="#capacity-admin">Capacity admin</a><a class="lvl-2" href="#github-repo-configuration">GitHub repo configuration</a><a class="lvl-2" href="#day-1-smoke-test">Day-1 smoke test</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#record-your-values">Record your values</a><a class="lvl-2" href="#turn-on-the-tenant-settings">Turn on the tenant settings</a><a class="lvl-2" href="#give-the-group-contributor-permissions-on-each-capacity">Give the group Contributor permissions on each capacity</a><a class="lvl-2" href="#grant-microsoft-graph-permissions">Grant Microsoft Graph permissions</a><a class="lvl-2" href="#keep-the-service-principal-out-of-admin-roles">Keep the service principal out of admin roles</a><a class="lvl-2" href="#add-the-federated-credentials">Add the federated credentials</a><a class="lvl-2" href="#configure-the-repository">Configure the repository</a><a class="lvl-2" href="#smoke-test">Smoke test</a></nav></aside>
       </div>
     </div>
   </main>

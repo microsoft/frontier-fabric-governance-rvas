@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Challenge 03 — Domains, capacities, and sensitivity · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: every workspace lands in the right Fabric domain, on the right capacity, with the right sensitivity label — and the only way to change any of those is a PR.">
+  <title>Challenge 03 — Domains, capacities and sensitivity labels · Agentic Governance Blueprint for Fabric</title>
+  <meta name="description" content="Outcome: every workspace sits in the subdomain and on the capacity its manifest declares, and only a PR changes either. Its items carry at least the label the manifest dec…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -42,164 +42,1102 @@
 
   <header class="container hero hero-compact" data-stage="governed">
     <div class="eyebrow"><span class="eyebrow-line"></span>Challenge 03 · Governed control plane</div>
-    <h1 class="doc-h1">Challenge 03 — Domains, capacities, and sensitivity</h1>
-    <p class="doc-tagline">Validate each workspace&#39;s domain, capacity, and sensitivity label.</p>
+    <h1 class="doc-h1">Challenge 03 — Domains, capacities and sensitivity labels</h1>
+    <p class="doc-tagline">Place each workspace in its subdomain and on its capacity, and prove its items carry the declared label.</p>
     <div class="doc-meta">
-      <span class="dm">⏱ <b>120–180 min</b></span>
+      <span class="dm">⏱ <b>180–240 min</b></span>
       <span class="dm">depends <b>00, 01</b></span>
     </div>
-    <div class="doc-tags"><span class="tag">domains</span><span class="tag">capacities</span><span class="tag">Purview</span></div>
+    <div class="doc-tags"><span class="tag">domains</span><span class="tag">capacities</span><span class="tag">sensitivity labels</span></div>
     <div class="hero-actions">
       <a class="btn btn-primary" href="builder.html#sel=03">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/03-domains-capacities-sensitivity/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-02-items-as-code.html">← 02 · Items as Code</a><a href="challenge-04-access-rbac-lifecycle.html">04 · Access &amp; RBAC Lifecycle →</a></div>
+    <div class="doc-nav"><a href="challenge-02-items-as-code.html">← 02 · Items as code</a><a href="challenge-04-access-rbac-lifecycle.html">04 · Access &amp; RBAC lifecycle →</a></div>
   </header>
   <main>
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Outcome:</strong> every workspace lands in the right Fabric <strong>domain</strong>, on the right
-<strong>capacity</strong>, with the right <strong>sensitivity label</strong> — and the only way to change
-any of those is a PR.</p>
+<p><strong>Outcome:</strong> every workspace sits in the subdomain and on the capacity its
+manifest declares, and only a PR changes either. Its items carry at least the
+label the manifest declares, applied by a domain default label or by people
+with label rights, and a nightly scan proves it. Production runs on its own
+capacity, both capacities have surge protection, Finance&#39;s domain admins
+choose who certifies Finance items, and a DLP policy for Highly Confidential
+items runs in simulation mode.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Domains, capacities, and sensitivity labels control who can
-discover a workspace in the OneLake catalog, who pays for it, what compute it
-gets, and how Purview policies enforce data movement. Out-of-band changes undermine
-audit and chargeback. Manage these settings through manifests.</p>
+<p>Domains decide where a workspace appears in the OneLake catalog and who
+governs it. Capacities decide who pays for it and what compute it gets.
+Sensitivity labels follow the data when it&#39;s exported to supported file types,
+and Purview policies act on them. A domain or capacity changed in the portal
+breaks chargeback and the audit trail, and an unlabeled item escapes those
+policies.</p>
+<p>Labels need a different approach from placement. Fabric labels items, not
+workspaces, and the automation service principal (SPN) has no label rights.
+So the SPN places workspaces, people with label rights apply labels, and a
+scan checks both.</p>
+<p>Other controls stay with people too, because the SPN lacks the rights or no
+API sets them. A capacity admin turns on surge protection, which limits the
+compute that background operations use, to keep resources available for
+interactive work. A domain&#39;s admins override, in the portal, the tenant
+settings that a Fabric administrator delegates to them, such as who certifies
+items. People with a DLP role create DLP policies, which act on labels, in
+Microsoft Purview.</p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Model Fabric <strong>domains</strong> and <strong>capacities</strong> as code (<code>domains/*.yaml</code>,
-<code>capacities/*.yaml</code>).</li>
-<li>Enforce per-environment capacity allow-lists and region matches.</li>
-<li>Apply sensitivity labels at provision time and detect label drift nightly.</li>
-<li>Implement a &quot;label promotion&quot; review flow that requires extra CODEOWNERS approval.</li>
-<li>Use the Fabric Core MCP to check domain, capacity, and label state from chat.</li>
+<li>Design domains, subdomains and domain roles, declare them as code
+(<code>domains/*.yaml</code>), and create them from the manifests.</li>
+<li>Declare capacities as code (<code>capacities/*.yaml</code>), keep production on its
+own capacity, and turn on surge protection.</li>
+<li>Validate placement before merge, with production rules keyed on the
+<code>environment</code> field.</li>
+<li>Assign each workspace to its subdomain when the provisioner creates it.</li>
+<li>Label items through the supported routes, and prove coverage with the
+metadata scanner.</li>
+<li>Detect domain, capacity and label drift nightly, and flag label downgrades
+in the PR.</li>
+<li>Set a default domain, delegate certification to a domain&#39;s admins, and test
+a DLP policy in simulation mode.</li>
+<li>Check placement from chat with the Fabric Core MCP, and audit domains and
+labels with the <code>onelake-catalog-cli</code> Skill.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Challenges 00–01 complete.</li>
-<li>The SPN is a member of the Microsoft Purview publishing scope for every label
-listed in <code>rules/policy.yaml</code>&#39;s <code>approvedSensitivityLabels</code>.</li>
-<li>The SPN is <strong>Fabric Administrator</strong> (required for domain admin APIs).</li>
+<li><p>Challenges 00–01 complete. The SPN&#39;s group, <code>sg-fabric-workspace-provisioner</code>,
+is enabled in the four tenant settings from
+<a href="challenge-00-setup.html">challenge 00</a>:</p>
+<ul>
+<li>Service principals can create workspaces, connections, and deployment pipelines</li>
+<li>Service principals can call Fabric public APIs</li>
+<li>Service principals can access read-only admin APIs</li>
+<li>Service principals can access admin APIs used for updates</li>
 </ul>
+<p>The two admin API settings let the SPN call the domain and scanner APIs
+without being a Fabric administrator
+(<a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis" target="_blank" rel="noopener">Learn</a>).</p>
+</li>
+<li><p>The SPN isn&#39;t a Fabric administrator or a capacity admin, has no
+admin-consent Power BI permissions and isn&#39;t in any label publishing policy.
+It has Contributor permissions on both capacities and is Admin of the
+workspaces it manages. It also has the Microsoft Graph application
+permissions <code>GroupMember.Read.All</code> (or <code>Group.Read.All</code>) and <code>User.Read.All</code>.</p>
+</li>
+<li><p>A Fabric administrator who signs in as a user and has the labels below in
+their label publishing policy. Tasks 1, 5, 6 and 8 have steps for this
+person.</p>
+</li>
+<li><p>Two capacities that match <code>approvedCapacities</code> in <code>rules/policy.yaml</code>:
+<code>contosononprodf2</code> for sbx, dev and stg, and <code>contosoprodf4</code> for prd. In a
+lab, both entries can point to the same capacity. Task 2 needs a capacity
+admin of each.</p>
+</li>
+<li><p>Sensitivity labels published in Microsoft Purview, at least Public, General,
+Confidential and Highly Confidential, and a compliance admin who can run
+<code>Get-Label</code> in Security &amp; Compliance PowerShell.</p>
+</li>
+<li><p>A member of <code>grp_fabric_prd_fin_admin</code>, the Finance domain&#39;s admin group,
+for Tasks 8 and 9. For Task 9, Highly Confidential must be in their label
+publishing policy.</p>
+</li>
+<li><p>The security groups <code>sg-fabric-fin-engineers</code> and
+<code>sg-fabric-fin-certifiers</code>, for Task 8.</p>
+</li>
+<li><p>For Task 9, a person with a DLP role, such as Compliance administrator.
+Learn lists the roles and licenses
+(<a href="https://learn.microsoft.com/fabric/governance/data-loss-prevention-configure" target="_blank" rel="noopener">Learn</a>).</p>
+</li>
+<li><p>The Fabric Core MCP server and Skills for Fabric, installed as shown below.</p>
+</li>
+</ul>
+<p>Purview remains the security and compliance layer. Only sensitivity labels, protection policies and DLP need Purview licensing; everything else works with a Fabric license.</p>
+<p>To install the Core MCP server and the Skills, run from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<p>In a Copilot CLI session, <code>/mcp add</code> adds the server too.</p>
 <h2 id="tasks">Tasks</h2>
 <h3 id="task-1-domains-as-code">Task 1 — Domains as code</h3>
-<p>Author one manifest per domain under <code>domains/</code>:</p>
-<pre><code class="language-yaml"># domains/finance.yaml
-name: Finance
-description: &quot;Workspaces, lakehouses, and reports owned by the Finance org.&quot;
-contributors:
-  - principalType: Group
-    identifier: &lt;objectId-of-finance-admins&gt;
-parentDomain: null
+<p>Design the domains before you declare them. Learn&#39;s
+<a href="https://learn.microsoft.com/fabric/governance/domains-best-practices" target="_blank" rel="noopener">domain best practices</a>
+describe structures by business function, product or project, process or
+region, or a mix, and help you decide whether you need subdomains. This repo
+allows one level of subdomains, and the schema enforces it. Three roles govern
+a domain:</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>In this challenge</th>
+<th>Can</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fabric administrator</td>
+<td>People who sign in as users, not the SPN</td>
+<td>Create, rename and delete domains, set their admins and contributors, and assign any workspace</td>
+</tr>
+<tr>
+<td>Domain admin</td>
+<td><code>grp_fabric_prd_fin_admin</code> for Finance</td>
+<td>Create subdomains, edit the description and contributors, assign workspaces, set the default domain and override delegated settings, but not rename or delete the domain or change its admins</td>
+</tr>
+<tr>
+<td>Domain contributor</td>
+<td>Nobody after step 5 below, except through a default domain (Task 8)</td>
+<td>Assign workspaces they&#39;re admins of to the domain</td>
+</tr>
+</tbody></table>
+<p>Domains don&#39;t control access. Assigning a workspace to a domain doesn&#39;t change
+who can see or open its items, and every user in the tenant sees every domain.</p>
+<p>Add <code>schemas/domain.schema.json</code> and one manifest per domain under <code>domains/</code>,
+named <code>&lt;name&gt;.yaml</code>. Start with <code>domains/dom-plt-data.yaml</code>, the domain of the
+sample workspace <code>dev-plt-sample-hello</code>, with the subdomain <code>sdm-plt-sample</code>.
+Then add a Finance domain:</p>
+<pre><code class="language-yaml">name: dom-fin-corp
+displayName: Finance
+description: Finance reporting, planning and cost data.
+defaultLabel: Confidential
+admins:
+  - groupName: grp_fabric_prd_fin_admin
 subdomains:
-  - name: FinanceReporting
-    description: &quot;Reporting marts and Power BI assets.&quot;
+  - name: sdm-fin-rev
+    displayName: Revenue
+    description: Revenue reporting and forecasts.
+  - name: sdm-fin-cost
+    displayName: Cost
+    description: Cost allocation and chargeback.
 </code></pre>
-<p>Add <code>schemas/domain.schema.json</code> and a <code>domains:</code> section to <code>rules/policy.yaml</code>
-that enforces:</p>
+<p>The schema enforces Fabric&#39;s limits and the repo&#39;s names:</p>
 <ul>
-<li>domain name in <code>approvedDomains</code> (existing rule), or</li>
-<li>new manifest must also include a justification (<code>businessJustification</code> ≥ 60 chars).</li>
+<li><code>name</code> matches <code>^dom-[a-z]{2,4}-[a-z0-9]{2,6}$</code> and each subdomain <code>name</code>
+matches <code>^sdm-[a-z]{2,4}-[a-z0-9]{2,6}$</code>, the patterns the rules engine uses.</li>
+<li><code>displayName</code> has 40 characters or fewer, and <code>description</code> 256 or fewer.</li>
+<li><code>defaultLabel</code> is one of <code>approvedSensitivityLabels</code> in <code>rules/policy.yaml</code>.</li>
+<li><code>id</code>, on a domain or a subdomain, is optional and holds the Fabric domain ID
+once the domain exists.</li>
+<li>A subdomain can&#39;t have <code>subdomains</code>.</li>
 </ul>
+<p>The rules engine keeps reading <code>approvedDomains</code> in <code>rules/policy.yaml</code>; the
+manifests add what the scripts need. Add a check to <code>scripts/validate.py</code> that
+fails when a file in <code>domains/</code> has a <code>name</code> that isn&#39;t in <code>approvedDomains</code>.</p>
+<p>Then write <code>scripts/apply_domains.py</code>. It runs as the SPN after a merge to
+<code>main</code>:</p>
+<ol>
+<li><p>List the domains with <code>GET /v1/admin/domains</code>. Match each manifest domain
+and subdomain on its <code>id</code> when it has one. Otherwise match a domain on
+<code>displayName</code>, and a subdomain on <code>displayName</code> and <code>parentDomainId</code>.</p>
+</li>
+<li><p>Create what&#39;s missing. A subdomain is a domain with a <code>parentDomainId</code>:</p>
+<pre><code class="language-http">POST https://api.fabric.microsoft.com/v1/admin/domains
+Content-Type: application/json
+
+{
+  &quot;displayName&quot;: &quot;Revenue&quot;,
+  &quot;description&quot;: &quot;Revenue reporting and forecasts.&quot;,
+  &quot;parentDomainId&quot;: &quot;{domainId}&quot;
+}
+</code></pre>
+</li>
+<li><p>Resolve each admin <code>groupName</code> to an object ID with Microsoft Graph. Stop if
+no group, or more than one, has that name.</p>
+</li>
+<li><p>Make the groups admins of their domain:</p>
+<pre><code class="language-http">POST https://api.fabric.microsoft.com/v1/admin/domains/{domainId}/roleAssignments/bulkAssign
+Content-Type: application/json
+
+{
+  &quot;type&quot;: &quot;Admins&quot;,
+  &quot;principals&quot;: [{ &quot;id&quot;: &quot;{groupId}&quot;, &quot;type&quot;: &quot;Group&quot; }]
+}
+</code></pre>
+<p>Subdomains have no admins of their own: a subdomain&#39;s admins are the
+admins of its parent domain
+(<a href="https://learn.microsoft.com/fabric/governance/domains" target="_blank" rel="noopener">Learn</a>).</p>
+</li>
+<li><p>Remove the domain contributors. By default, everyone in the organization
+is a contributor of a new domain, so any workspace admin can assign their
+workspace to it. For each domain and subdomain, list the role assignments
+with <code>GET /v1/admin/domains/{domainId}/roleAssignments</code>, following
+<code>continuationUri</code> until a response has none. Unassign every <code>Contributor</code>,
+passing its principal&#39;s <code>id</code> and <code>type</code>:</p>
+<pre><code class="language-http">POST https://api.fabric.microsoft.com/v1/admin/domains/{domainId}/roleAssignments/bulkUnassign
+Content-Type: application/json
+
+{
+  &quot;type&quot;: &quot;Contributors&quot;,
+  &quot;principals&quot;: [{ &quot;id&quot;: &quot;{principalId}&quot;, &quot;type&quot;: &quot;{principalType}&quot; }]
+}
+</code></pre>
+<p>List them again, and stop with an error if a <code>Contributor</code> is left. Then
+only Fabric administrators and the domain&#39;s admins can assign workspaces to
+it in the portal. The provisioner in Task 4 uses the admin API, which
+doesn&#39;t need contributor rights. This step runs on every provision run, so
+it also removes contributors that someone adds in the portal.</p>
+<p>Learn says subdomains currently have general settings only
+(<a href="https://learn.microsoft.com/fabric/governance/domains" target="_blank" rel="noopener">Learn</a>), and the
+role assignment API pages don&#39;t mention subdomains. If List Role Assignments
+or Role Assignments Bulk Unassign rejects a subdomain&#39;s ID with an error
+other than 401 or 403, print a warning that names the subdomain and go on to
+the next one. A 401 or 403 still stops the script.</p>
+</li>
+<li><p>Print a map from each manifest name to its domain ID.</p>
+</li>
+</ol>
+<p>After the first run, copy the printed IDs into the manifests as <code>id</code>, in a
+follow-up PR. Until a domain has its <code>id</code>, a rename in the portal looks like a
+missing domain, and the script would create a second one.</p>
+<p>The script never renames or deletes a domain. It reports a Fabric domain that
+no manifest describes, and a manifest whose <code>displayName</code> differs from Fabric&#39;s,
+and a Fabric administrator decides what to do. Give it a <code>--dry-run</code> flag that
+prints the plan without calling a write API, so reviewers see a new domain
+before it exists. Stop on 401 or 403 with a clear error, and never treat either
+as &quot;not found&quot;.</p>
+<p>Wire it into the workflows. Add <code>domains/**</code> and <code>capacities/**</code> to the path
+filters in <code>.github/workflows/validate.yml</code> and
+<code>.github/workflows/provision.yml</code>. In validate, run
+<code>python scripts/apply_domains.py --dry-run</code> when <code>LIVE_CHECKS</code> is true. In
+provision, run <code>python scripts/apply_domains.py</code> before <code>scripts/provision.py</code>.</p>
+<p>No Core MCP tool manages domains, so this task calls the admin REST APIs, which
+the SPN reaches through the admin API tenant settings.</p>
+<p>Check the domains as a Fabric administrator. In a Copilot CLI session:</p>
+<pre><code class="language-text">/onelake-catalog-cli Find ownerless domains and domains whose contributor scope is the entire tenant.
+</code></pre>
+<p>Every domain in <code>domains/</code> should pass. A subdomain listed without admins is
+expected: its admins are those of its parent domain. If a domain has no
+admins, add an admin group to its manifest. If one still has the whole tenant
+as a contributor, check the <code>apply_domains.py</code> step of the last provision run.</p>
 <h3 id="task-2-capacities-as-code">Task 2 — Capacities as code</h3>
-<p>Author one manifest per capacity under <code>capacities/</code>:</p>
-<pre><code class="language-yaml"># capacities/contoso-f2-northeurope.yaml
-logicalName: contoso-f2-northeurope
-capacityId: &lt;guid&gt;
+<p>Add one manifest per capacity under <code>capacities/</code>, named after its key in
+<code>approvedCapacities</code>. Draft them from chat. In a Copilot CLI session with the
+Fabric Core MCP connected:</p>
+<pre><code class="language-text">Use list_capacities and draft one YAML file per capacity for capacities/, with name, capacityId, region and sku. Name them contosononprodf2 and contosoprodf4. Write region as the Azure short name, such as northeurope.
+</code></pre>
+<p>Then add the environments each capacity accepts:</p>
+<pre><code class="language-yaml">name: contosononprodf2
+capacityId: 33333333-3333-3333-3333-333333333333
 region: northeurope
 sku: F2
-allowedEnvironments: [dev, sbx, stg]
-admins:
+allowedEnvironments: [sbx, dev, stg]
+</code></pre>
+<pre><code class="language-yaml">name: contosoprodf4
+capacityId: 66666666-6666-6666-6666-666666666666
+region: northeurope
+sku: F4
+allowedEnvironments: [prd]
+</code></pre>
+<p>The rules engine reads <code>approvedCapacities</code> in <code>rules/policy.yaml</code>, so keep that
+block. Add a check to <code>scripts/validate.py</code> that fails when it and <code>capacities/</code>
+don&#39;t list the same capacities or disagree on a field they share. Match a file
+to its entry by name, not <code>capacityId</code>: in a lab, both entries can point to the
+same capacity. If you change <code>rules/policy.yaml</code>, copy it to <code>api/policy.yaml</code>;
+the two files must stay identical.</p>
+<p>These capacities follow the environment model of
+<a href="challenge-08-deployment-pipelines.html">challenge 08</a>: one workspace per
+stage (dev, stg and prd), Git on dev only, a deployment pipeline that promotes
+to stg and prd, and sbx workspaces that are never promoted.
+<code>allowedEnvironments</code> keeps production alone on <code>contosoprodf4</code>, because
+throttling and capacity-level surge protection act on a whole capacity, and
+Learn recommends isolating critical solutions in their own capacity
+(<a href="https://learn.microsoft.com/fabric/enterprise/surge-protection" target="_blank" rel="noopener">Learn</a>). A
+lab with one capacity has no such isolation.</p>
+<p><strong>Surge protection.</strong> When a capacity&#39;s 24-hour background percentage reaches
+the rejection threshold, surge protection rejects new background operations
+until the percentage drops below the recovery threshold. Without it, the
+capacity lets the percentage reach 100% before it rejects them. Declare the
+thresholds in both manifests:</p>
+<pre><code class="language-yaml">surgeProtection:
+  state: Enabled
+  rejectionThreshold: 80
+  recoveryThreshold: 60
+</code></pre>
+<p>Make <code>scripts/validate.py</code> check that <code>rejectionThreshold</code> is between 15 and
+100, and that <code>recoveryThreshold</code> is above 5 and below <code>rejectionThreshold</code>.
+80 and 60 are a starting point for capacities with no history. Tune them from
+the <strong>Background rejection</strong>, <strong>Interactive rejection</strong> and <strong>Utilization</strong>
+charts on the Compute page of the Capacity Metrics app.</p>
+<p>A capacity admin applies the settings, because the SPN isn&#39;t one and no MCP
+tool or Skill covers surge protection. In Settings &gt; Admin portal &gt;
+<strong>Capacity settings</strong>, select the capacity, expand <strong>Surge protection</strong>, set
+<strong>Background Operations</strong> to <strong>On</strong>, enter the thresholds and select
+<strong>Apply</strong>. Or call the API:</p>
+<pre><code class="language-bash">az login
+capacity=33333333-3333-3333-3333-333333333333
+az rest --method patch --url &quot;https://api.fabric.microsoft.com/v1/capacities/$capacity/surgeProtection&quot; --resource https://api.fabric.microsoft.com --body &#39;{&quot;state&quot;: &quot;Enabled&quot;, &quot;rejectionThreshold&quot;: 80, &quot;recoveryThreshold&quot;: 60}&#39;
+az rest --method get --url &quot;https://api.fabric.microsoft.com/v1/capacities/$capacity/surgeProtection&quot; --resource https://api.fabric.microsoft.com
+</code></pre>
+<p>Repeat with <code>capacity=66666666-6666-6666-6666-666666666666</code>. Both calls need
+a capacity admin, so the drift job can&#39;t check these settings.</p>
+<p>In the Capacity Metrics app, the <strong>System events</strong> table on the Compute page
+shows <code>SurgeProtectionActive</code> when surge protection starts rejecting background
+operations. It shows <code>InteractiveDelayAndSurgeProtectionActive</code> or
+<code>InteractiveRejectedAndSurgeProtectionActive</code> when interactive operations are
+also delayed or rejected, and <code>NotOverloaded</code> when the capacity is back below
+all throttling and surge protection thresholds
+(<a href="https://learn.microsoft.com/fabric/enterprise/surge-protection" target="_blank" rel="noopener">Learn</a>). Jobs
+that are already running continue, so the percentage can pass the threshold.
+Surge protection doesn&#39;t block operations billed with autoscale or affect
+OneLake activities, and it doesn&#39;t guarantee that interactive requests aren&#39;t
+delayed or rejected.</p>
+<h3 id="task-3-validate-placement">Task 3 — Validate placement</h3>
+<p>The rules engine already blocks a misplaced workspace. These rules from the
+<a href="doc-governance-rules.html">governance rules</a> cover this challenge:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Blocks a manifest when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>capacity-allow-list</code></td>
+<td><code>capacity</code> isn&#39;t in <code>approvedCapacities</code></td>
+</tr>
+<tr>
+<td><code>capacity-allowed-for-env</code></td>
+<td>the capacity doesn&#39;t allow the manifest&#39;s <code>environment</code></td>
+</tr>
+<tr>
+<td><code>region-matches-capacity</code></td>
+<td><code>region</code> isn&#39;t the capacity&#39;s region</td>
+</tr>
+<tr>
+<td><code>domain-allow-list</code></td>
+<td><code>domain</code> isn&#39;t in <code>approvedDomains</code></td>
+</tr>
+<tr>
+<td><code>subdomain-pattern</code></td>
+<td><code>subDomain</code> doesn&#39;t match <code>sdm-&lt;code&gt;-&lt;name&gt;</code></td>
+</tr>
+<tr>
+<td><code>sensitivity-required</code></td>
+<td><code>sensitivityLabel</code> is missing or not in <code>approvedSensitivityLabels</code></td>
+</tr>
+<tr>
+<td><code>prod-extra-controls</code></td>
+<td><code>environment</code> is <code>prd</code> and the label is below Confidential, or fewer than two owners are groups</td>
+</tr>
+</tbody></table>
+<p>Production rules key on the <code>environment</code> field, never on the <code>prd-</code> name
+prefix. <code>name-segments-match-fields</code> makes the prefix agree with <code>environment</code>,
+so a rule that reads the field covers every production workspace.</p>
+<p>Add two rules to <code>scripts/validate.py</code>:</p>
+<ul>
+<li><code>domain-manifest-exists</code> (block): <code>domains/&lt;domain&gt;.yaml</code> exists.</li>
+<li><code>subdomain-in-domain-manifest</code> (block): <code>subDomain</code> is one of the subdomains
+in that manifest.</li>
+</ul>
+<p>They belong in <code>scripts/validate.py</code> rather than the rules engine, because they
+read <code>domains/</code>. <code>scripts/rules_engine.py</code> must stay identical to its copy,
+<code>api/rules_engine.py</code>, which runs without the repo&#39;s <code>domains/</code> folder.</p>
+<p>Tasks 1 and 2 added checks on <code>domains/</code> and <code>capacities/</code>, and Task 1&#39;s path
+filters start validate when those folders change. But <code>validate.yml</code> runs
+<code>validate.py --changed-only</code>, and <code>changed_workspace_files()</code> returns only
+workspace manifests, so a PR that changes only <code>domains/</code> or <code>capacities/</code> would
+pass unchecked. Put Task 1&#39;s domain check in a function <code>check_domains()</code> that
+also checks each file against the <code>schemas/domain.schema.json</code> you added in
+Task 1, and Task 2&#39;s capacity checks, the surge thresholds included, in
+<code>check_capacities()</code>. Both also check that each file&#39;s name is its <code>name</code> plus
+<code>.yaml</code>. Each checks every file in its folder on every run and returns a
+<code>FileResult</code> for each file; a file that isn&#39;t valid YAML is a blocking finding.
+Don&#39;t add these files to <code>changed_workspace_files()</code> or <code>all_workspace_files()</code>:
+<code>main()</code> validates every file those return as a workspace manifest. Call both
+functions in <code>main()</code>, just before <code>render_markdown</code>:</p>
+<pre><code class="language-python">results.extend(check_domains())
+results.extend(check_capacities())
+</code></pre>
+<p><code>domain-manifest-exists</code> and <code>subdomain-in-domain-manifest</code> read <code>domains/</code>, so
+a change there can change a workspace manifest&#39;s result: removing
+<code>sdm-plt-sample</code> from <code>domains/dom-plt-data.yaml</code> breaks
+<code>workspaces/dev-plt-sample-hello.yaml</code>. Add <code>&quot;domains/&quot;</code> to <code>FULL_RUN_PREFIXES</code>
+in <code>scripts/validate.py</code>, so that such a PR checks every workspace manifest.
+<code>capacities/</code> doesn&#39;t need it: the capacity rules read <code>approvedCapacities</code> in
+<code>rules/policy.yaml</code>, whose folder is already in <code>FULL_RUN_PREFIXES</code>, and
+<code>check_capacities()</code> fails a <code>capacities/</code> file that disagrees with it.</p>
+<p>The report now lists the domain and capacity files on every run, so it no longer
+says that no workspace manifests changed.</p>
+<p>Test with a production manifest on the wrong capacity,
+<code>workspaces/prd-fin-revenue.yaml</code>:</p>
+<pre><code class="language-yaml">name: prd-fin-revenue
+environment: prd
+team: fin
+domain: dom-fin-corp
+subDomain: sdm-fin-rev
+description: &quot;Revenue reporting for Finance, promoted from stg by the deployment pipeline.&quot;
+capacity: contosononprodf2
+region: northeurope
+sensitivityLabel: Confidential
+costCenter: CC-2042
+owners:
   - principalType: Group
-    identifier: &lt;objectId-of-capacity-admins&gt;
+    identifier: &lt;object-id-of-grp_fabric_prd_fin_admin&gt;
+    role: Admin
+    groupName: grp_fabric_prd_fin_admin
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_prd_fin_member&gt;
+    role: Member
+    groupName: grp_fabric_prd_fin_member
 </code></pre>
-<p>Replace the <code>approvedCapacities:</code> block in <code>rules/policy.yaml</code> with a loader
-that reads <code>capacities/*.yaml</code>. Add capacities through manifest PRs rather than
-editing the policy.</p>
-<h3 id="task-3-enforce-capacity-region-environment-matches">Task 3 — Enforce capacity + region + environment matches</h3>
-<p>Extend <code>scripts/validate.py</code> so workspace manifests fail validation when:</p>
+<p><code>python scripts/validate.py workspaces/prd-fin-revenue.yaml</code> fails on
+<code>capacity-allowed-for-env</code>. With <code>capacity: contosoprodf4</code> it passes, and with
+<code>sensitivityLabel: General</code> it fails again, on <code>prod-extra-controls</code>. Each run
+also lists the domain and capacity files.</p>
+<h3 id="task-4-assign-each-workspace-to-its-subdomain">Task 4 — Assign each workspace to its subdomain</h3>
+<p>Extend <code>scripts/provision.py</code>. After it creates the workspace and assigns the
+capacity, it assigns the workspace to the subdomain in <code>subDomain</code>, not to the
+parent domain:</p>
+<pre><code class="language-http">POST https://api.fabric.microsoft.com/v1/admin/domains/{domainId}/assignWorkspaces
+Content-Type: application/json
+
+{ &quot;workspacesIds&quot;: [&quot;{workspaceId}&quot;] }
+</code></pre>
+<p>Here <code>{domainId}</code> is the subdomain&#39;s <code>id</code> from its domain manifest. Read the
+workspace first with Get Workspace, and skip the call when its <code>domainId</code>
+already matches. The API allows 10 requests a minute, so put all the
+workspaces of a subdomain in one call.</p>
+<p>Fix the error handling too. Today <code>reconcile_workspace()</code> prints
+<code>warn: assignToCapacity</code> and carries on, so a workspace can end up on the wrong
+capacity, or none, without failing the run. Make a failed capacity or domain
+assignment fail the run. A 401 or 403 already stops the run with exit code 3;
+make the domain calls with <code>_request()</code> from <code>scripts/_fabric.py</code>, and they do
+the same.</p>
+<p>A new workspace has no domain, so the call assigns it. A workspace someone
+moved to another domain in the portal is different: the drift job in Task 6
+reports it, and the next provision run moves it back. Start that run by hand
+from the Actions tab rather than waiting for the next merge.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Allow tenant and domain admins to override workspace assignments — <a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-domain-management-settings" target="_blank" rel="noopener">Learn</a>. GA route: unassign the workspace from its current domain, then assign it.</p>
+</blockquote>
+<p>The domain APIs respect the domain management setting <strong>Allow tenant and
+domain admins to override workspace assignments (preview)</strong>. While it&#39;s on,
+the default, the assign call moves the workspace in one step. When it&#39;s off,
+the call can&#39;t move a workspace that&#39;s already in a domain, so the provisioner
+first removes it from its current domain:</p>
+<pre><code class="language-http">POST https://api.fabric.microsoft.com/v1/admin/domains/{domainId}/unassignWorkspaces
+Content-Type: application/json
+
+{ &quot;workspacesIds&quot;: [&quot;{workspaceId}&quot;] }
+</code></pre>
+<p>Here <code>{domainId}</code> is the domain the workspace is in now, from Get Workspace.
+Then it assigns the workspace as above.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Apply Workspace Tags API, which <code>scripts/provision.py</code> calls — <a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags" target="_blank" rel="noopener">Learn</a>. GA route: a workspace admin applies the tags in the workspace settings.</p>
+</blockquote>
+<p>Extend the tag lookup as well. A domain&#39;s tags are available for items in the
+workspaces of that domain and of its subdomains
+(<a href="https://learn.microsoft.com/fabric/governance/tags-define" target="_blank" rel="noopener">Learn</a>), but
+<code>resolve_tag_ids()</code> accepts only tenant tags and tags of the workspace&#39;s own
+<code>domainId</code>. Once this task puts each workspace in its subdomain, <code>provision.py</code>
+skips the parent domain&#39;s tags with a warning. Make it also accept <code>Domain</code> tags
+of the subdomain&#39;s parent: read <code>parentDomainId</code> with the admin Get Domain API
+(<code>GET https://api.fabric.microsoft.com/v1/admin/domains/{domainId}</code>), once per
+domain, through <code>_request()</code>. A top-level domain has no <code>parentDomainId</code>. Put
+that call in a helper in <code>scripts/_fabric.py</code>, and don&#39;t look the parent up in
+<code>domains/</code>, because a manifest&#39;s <code>id</code> is optional.</p>
+<p>Change the warning in <code>reconcile_tags()</code> to &quot;isn&#39;t a tenant tag or a tag of this
+workspace&#39;s domain or its parent domain&quot;. <code>reconcile_workspace()</code> applies tags
+last, after the domain assignment you add above. If you batch the domain calls,
+apply the tags in a second pass after the batch, so that a new workspace gets
+its domain&#39;s tags on its first run.</p>
+<p>Check the result from chat. In a Copilot CLI session with the Fabric Core MCP
+connected:</p>
+<pre><code class="language-text">Use get_workspace for &quot;dev-plt-sample-hello&quot; and show its domainId and capacityId. Compare them with the sdm-plt-sample ID that apply_domains.py printed and with contosononprodf2 in rules/policy.yaml.
+</code></pre>
+<p>If the answer leaves out <code>domainId</code>, call Get Workspace over REST; it returns
+<code>domainId</code> and <code>capacityId</code>.</p>
+<p>Then audit domain coverage with a Skill. In a Copilot CLI session:</p>
+<pre><code class="language-text">/onelake-catalog-cli Which workspaces I administer are not assigned to a domain?
+</code></pre>
+<p>Every managed workspace should have a domain. For the others, ask for a plan
+without applying it:</p>
+<pre><code class="language-text">/onelake-catalog-cli Show a dry run for assigning these workspaces to the Finance domain, including current assignments.
+</code></pre>
+<p>Bring a workspace under management with a manifest PR rather than the Skill&#39;s
+remediation, so the repo stays the source of truth.</p>
+<h3 id="task-5-label-items">Task 5 — Label items</h3>
+<p>Fabric labels items, not workspaces: no API puts a label on a workspace. So
+treat the manifest&#39;s <code>sensitivityLabel</code> as a floor: every item in the
+workspace carries that label or a higher one. The SPN isn&#39;t in a label
+publishing policy, so it can&#39;t apply labels. People apply them through three
+routes, and the scanner checks the result.</p>
+<p>First, map label names to IDs. A compliance admin runs, in PowerShell:</p>
+<pre><code class="language-powershell">Connect-IPPSSession -UserPrincipalName compliance-admin@contoso.com
+Get-Label | Format-Table -Property DisplayName, Guid, Priority
+</code></pre>
+<p>Record each label&#39;s <code>Guid</code> and <code>Priority</code> in <code>rules/labels.yaml</code>. Purview sets
+each label&#39;s priority by its place in the list. Learn recommends putting the
+least restrictive label at the top and the most restrictive at the bottom, so a
+higher priority usually means a more sensitive label
+(<a href="https://learn.microsoft.com/purview/sensitivity-labels#label-priority-order-matters" target="_blank" rel="noopener">Learn</a>).
+Check that your labels follow that order. Copy what <code>Get-Label</code> returns; your
+priorities differ if your labels have sublabels.</p>
+<pre><code class="language-yaml">labels:
+  Public:
+    id: &lt;public-label-id&gt;
+    priority: 0
+  General:
+    id: 77777777-7777-7777-7777-777777777777
+    priority: 1
+  Confidential:
+    id: 88888888-8888-8888-8888-888888888888
+    priority: 2
+  Highly Confidential:
+    id: 99999999-9999-9999-9999-999999999999
+    priority: 3
+</code></pre>
+<p><strong>Route 1 — a domain default label for new items.</strong></p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Domain default sensitivity label — <a href="https://learn.microsoft.com/fabric/governance/domain-default-sensitivity-label" target="_blank" rel="noopener">Learn</a>. GA route: Bulk Set Labels run by a Fabric administrator user, or the documented manual labeling step.</p>
+</blockquote>
+<p>A Fabric administrator turns on the tenant setting <strong>Domain admins can set
+default sensitivity labels for their domains (preview)</strong>, in this section:
+OneLake catalog &gt; Govern &gt; Configurations &gt; Tenant settings &gt; Information
+protection; where Govern isn&#39;t available, use Settings &gt; Admin portal &gt; Tenant
+settings. Then a domain admin sets the manifest&#39;s <code>defaultLabel</code> in the
+domain&#39;s settings, or a Fabric administrator signed in as a user sets it with
+Update Domain:</p>
+<pre><code class="language-http">PATCH https://api.fabric.microsoft.com/v1/admin/domains/{domainId}
+Content-Type: application/json
+
+{ &quot;defaultLabelId&quot;: &quot;88888888-8888-8888-8888-888888888888&quot; }
+</code></pre>
+<p>Set it on the parent domain, because subdomains have general settings only. To
+remove a default, send <code>00000000-0000-0000-0000-000000000000</code>.</p>
+<p>Learn says the default applies to items in workspaces that belong to the
+domain. It doesn&#39;t say whether that includes its subdomains&#39; workspaces, and
+Task 4 puts every workspace in a subdomain. Test it once: create a lakehouse in
+a subdomain&#39;s workspace and check that it carries the parent domain&#39;s default
+label. If it doesn&#39;t, routes 2 and 3 label new items too.</p>
+<p>The default label applies when someone creates and saves a new item, or saves an
+unlabeled one. It never replaces a label someone applied by hand, or a higher
+label. It doesn&#39;t apply to reports, semantic models, dataflows, dashboards,
+scorecards and some other item types
+(<a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-information-protection" target="_blank" rel="noopener">Learn</a>).
+Items that Git integration or deployment pipelines create don&#39;t get it either,
+so routes 2 and 3 cover all of these.</p>
+<p><strong>Route 2 — Bulk Set Labels for existing items.</strong> A Fabric administrator signed
+in as a user labels the items that already exist, the reports and semantic
+models that the default label skips and the items that Git or a pipeline
+created. The API doesn&#39;t accept a service principal, and the label must be in
+the administrator&#39;s own label publishing policy. Each request takes up to 2,000
+items, and the API allows 25 requests an hour. Save the body as
+<code>labels-request.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;items&quot;: [
+    { &quot;id&quot;: &quot;{itemId}&quot;, &quot;type&quot;: &quot;Lakehouse&quot; },
+    { &quot;id&quot;: &quot;{itemId}&quot;, &quot;type&quot;: &quot;SemanticModel&quot; }
+  ],
+  &quot;labelId&quot;: &quot;88888888-8888-8888-8888-888888888888&quot;
+}
+</code></pre>
+<p>Then run:</p>
+<pre><code class="language-bash">az login
+az rest --method post --url https://api.fabric.microsoft.com/v1/admin/items/bulkSetLabels --resource https://api.fabric.microsoft.com --body @labels-request.json
+</code></pre>
+<p>If an item already has a label with protection settings, the administrator also
+needs usage rights to change it. The response gives each item a status, such as
+<code>Succeeded</code>, <code>InsufficientUsageRights</code> or <code>FailedToGetUsageRights</code>, so check it
+(<a href="https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels" target="_blank" rel="noopener">Learn</a>).</p>
+<p><strong>Route 3 — label one item by hand.</strong> Someone with a Power BI Pro or Premium Per
+User (PPU) license who can edit the item, and has the label in their policy,
+sets it in the item&#39;s settings
+(<a href="https://learn.microsoft.com/fabric/fundamentals/apply-sensitivity-labels" target="_blank" rel="noopener">Learn</a>).
+Note the item in the PR or issue that asked for the label.</p>
+<p><strong>Prove it with the scanner.</strong> The drift job in Task 6 reads every item&#39;s label
+with the metadata scanner, a Power BI admin API that covers the whole tenant.
+Fabric&#39;s List Items also returns labels, but only in workspaces where the caller
+has the Viewer role or higher. The SPN calls the scanner through the
+<strong>Service principals can access read-only admin APIs</strong> setting, with a token for
+<code>https://analysis.windows.net/powerbi/api/.default</code>:</p>
+<pre><code class="language-http">POST https://api.powerbi.com/v1.0/myorg/admin/workspaces/getInfo
+Content-Type: application/json
+
+{ &quot;workspaces&quot;: [&quot;{workspaceId}&quot;] }
+</code></pre>
+<p>Poll <code>GET https://api.powerbi.com/v1.0/myorg/admin/workspaces/scanStatus/{scanId}</code>
+until the scan succeeds, then read
+<code>GET https://api.powerbi.com/v1.0/myorg/admin/workspaces/scanResult/{scanId}</code>.
+In each workspace, walk every item list and read <code>sensitivityLabel.labelId</code>.
+An item with no label, or with a lower priority than the manifest&#39;s label, is a
+gap. One request covers up to 100 workspaces, and the API allows 500 requests
+an hour and 16 at a time.</p>
+<p>Spot-check items from chat. In a Copilot CLI session with the Fabric Core MCP
+connected:</p>
+<pre><code class="language-text">Use list_items for &quot;dev-plt-sample-hello&quot;, then get_item for each item, and show each item&#39;s sensitivity label ID next to the IDs in rules/labels.yaml.
+</code></pre>
+<p>If an answer leaves out <code>sensitivityLabel</code>, call Get Item over REST; it returns
+the label&#39;s <code>id</code>.</p>
+<h3 id="task-6-detect-drift">Task 6 — Detect drift</h3>
+<p><code>scripts/drift.py</code> reports unmanaged and missing workspaces, workspaces the SPN
+can&#39;t see, description differences, role drift and missing or extra tags. If you
+did challenge 02&#39;s Task 5, it also reports item drift, including items with no
+label. It doesn&#39;t compare a workspace&#39;s domain or capacity with its manifest, or
+check its items&#39; labels against the manifest&#39;s <code>sensitivityLabel</code>. Add these
+checks:</p>
 <ul>
-<li><code>capacity</code> doesn&#39;t reference a manifest in <code>capacities/</code>.</li>
-<li><code>region</code> ≠ the capacity&#39;s <code>region</code>.</li>
-<li><code>environment</code> ∉ the capacity&#39;s <code>allowedEnvironments</code>.</li>
+<li><strong>Domain:</strong> the workspace&#39;s <code>domainId</code> against the <code>id</code> of its manifest&#39;s
+subdomain.</li>
+<li><strong>Capacity:</strong> the workspace&#39;s <code>capacityId</code> against the <code>capacityId</code> in
+<code>capacities/&lt;capacity&gt;.yaml</code>.</li>
+<li><strong>Item labels:</strong> the scan from Task 5. Each item&#39;s label must be at or above
+its manifest&#39;s <code>sensitivityLabel</code>, by priority in <code>rules/labels.yaml</code>.</li>
+<li><strong>Domain default labels:</strong> each domain&#39;s <code>defaultLabelId</code> against its
+manifest&#39;s <code>defaultLabel</code>, through <code>rules/labels.yaml</code>.</li>
+<li><strong>Domains:</strong> Fabric domains that no manifest describes, and manifests with no
+Fabric domain.</li>
 </ul>
-<h3 id="task-4-apply-domain-at-provision-time">Task 4 — Apply domain at provision time</h3>
-<p>Extend <code>scripts/provision.py</code> to call the Fabric admin API to assign each
-provisioned workspace to its declared <code>domain</code>:</p>
-<pre><code>POST https://api.fabric.microsoft.com/v1/admin/domains/{domainId}/assignWorkspaces
-{ &quot;workspacesIds&quot;: [&quot;&lt;wsId&gt;&quot;] }
-</code></pre>
-<p>Resolve <code>domainId</code> from the domain manifest. If the workspace&#39;s <code>domain</code> field is
-empty, leave domain assignment alone (don&#39;t unassign).</p>
-<h3 id="task-5-apply-sensitivity-labels-at-provision-time">Task 5 — Apply sensitivity labels at provision time</h3>
-<p>For each workspace, after creation and capacity assignment, set its sensitivity
-label using the Power BI admin API:</p>
-<pre><code>POST https://api.powerbi.com/v1.0/myorg/admin/workspaces/{id}/sensitivityLabel
-</code></pre>
-<p>Add the label name → label ID lookup to <code>rules/policy.yaml</code> (or fetch dynamically
-from Purview). Document any MIP permission issues in <code>docs/troubleshooting.md</code>.</p>
-<h3 id="task-6-extend-drift-detection">Task 6 — Extend drift detection</h3>
-<p>Extend <code>scripts/drift.py</code> to compare:</p>
+<p>Read <code>domainId</code> and <code>capacityId</code> from the admin List Workspaces entries that
+<code>check()</code> already fetches, in <code>tenant[name]</code>, not from Get Workspace. The
+entries carry both fields even for workspaces the SPN holds no role on, and
+reading them adds no calls against the API&#39;s limit of 200 requests an hour.</p>
+<p>The other checks need two new calls. Add a helper for each to
+<code>scripts/_fabric.py</code>, built on <code>_request()</code>, and pass <code>hint=HINT_ADMIN_READ</code>
+so a permission error names the tenant setting to check:</p>
 <ul>
-<li>workspace ↔ domain assignment</li>
-<li>workspace ↔ capacity assignment (already partially there)</li>
-<li>workspace ↔ sensitivity label</li>
+<li>Admin List Domains, <code>GET /v1/admin/domains</code>, once per run. It returns each
+domain&#39;s <code>defaultLabelId</code> and allows 25 requests a minute. Match the domains
+to the manifests as <code>apply_domains.py</code> does, so a subdomain that has no <code>id</code>
+yet still gets an expected ID.</li>
+<li>The metadata scanner from Task 5, once per run for all the managed
+workspaces. It&#39;s a Power BI admin API, so pass <code>scope=PBI_SCOPE</code>.</li>
 </ul>
-<p>For each mismatch, raise a <code>drift/configuration</code> issue with the field diff.</p>
-<h3 id="task-7-label-promotion-flow">Task 7 — Label promotion flow</h3>
-<p>A move from <code>General</code> → <code>Confidential</code> (or higher) for an existing workspace must
-require an additional CODEOWNERS review. Implement by:</p>
+<p>In <code>check()</code>, add each workspace&#39;s findings to its <code>issues</code> list, with the
+expected and actual values, so they appear under the workspace&#39;s heading in
+<code>drift-report.md</code>. Put the domain findings under a new <code>## Domains</code> heading,
+and include them in the <code>found</code> value that <code>check()</code> returns.</p>
+<p>Keep the exit codes: <code>drift.py</code> exits with code 2 when it finds drift, and
+with code 3 when <code>_request()</code> raises <code>AuthError</code> on a 401 or 403. Don&#39;t change
+<code>.github/workflows/drift.yml</code>. On code 2 it opens an issue, &quot;Fabric workspace
+drift detected&quot;, labeled <code>drift</code> and <code>governance</code>, so your findings land in
+that issue. Any other non-zero code fails the job, so a permission problem
+fails the run instead of showing up as drift. The workflow opens a new issue
+on every run that finds drift and never closes one, so close each one after a
+clean rerun.</p>
+<p>Compare the report with the Skill&#39;s view of the whole tenant. In a Copilot CLI
+session, signed in as a Fabric administrator:</p>
+<pre><code class="language-text">/onelake-catalog-cli Find unlabeled items tenant-wide and explain which remediations require a tenant admin versus a data owner.
+</code></pre>
+<p>Items in managed workspaces should match the drift report; send the rest to
+their owners. Don&#39;t apply the Skill&#39;s bulk label changes: they don&#39;t support a
+service principal, and labels go through Task 5&#39;s routes.</p>
+<h3 id="task-7-review-label-changes">Task 7 — Review label changes</h3>
+<p>Lowering a label removes protection, so make it visible in the PR:</p>
 <ol>
-<li>Adding <code>/workspaces/*.yaml</code> <code>@org/security</code> to CODEOWNERS for paths whose
-sensitivity is being raised. (Simplest: require security on all
-<code>workspaces/prd-*.yaml</code>.)</li>
-<li>Adding a validation rule that posts a warning if a PR changes <code>sensitivityLabel</code>
-in a direction that increases risk.</li>
+<li><p>Add a <code>label-downgrade</code> rule (warn) to <code>scripts/validate.py</code>. For each
+changed workspace manifest, read the base branch&#39;s version with
+<code>git show origin/main:workspaces/&lt;name&gt;.yaml</code>, and warn when the new
+<code>sensitivityLabel</code> has a lower priority in <code>rules/labels.yaml</code>.</p>
+</li>
+<li><p>Production already has a floor: <code>prod-extra-controls</code> blocks a manifest with
+<code>environment: prd</code> and a label below Confidential.</p>
+</li>
+<li><p>Create a team named <code>fabric-security</code> in your organization, make it visible
+and give it the Write role on the repository, because a code owner team
+needs both
+(<a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners" target="_blank" rel="noopener">GitHub Docs</a>).
+In <code>.github/CODEOWNERS</code>, replace the <code>/workspaces/prd-*.yaml</code> line with the
+first line below, and add the other two at the end of the file. On the
+<code>/domains/</code> line, use the owner you set in challenge 00 Task 7 in place of
+<code>@your-org/fabric-governance-maintainers</code>:</p>
+<pre><code class="language-text">/workspaces/prd-*.yaml  @your-org/fabric-security
+/domains/               @your-org/fabric-governance-maintainers @your-org/fabric-security
+/rules/labels.yaml      @your-org/fabric-security
+</code></pre>
+</li>
 </ol>
+<p>With <strong>Require review from Code Owners</strong> from
+<a href="challenge-00-setup.html">challenge 00</a> Task 9, an approval from any owner of a
+file is enough, so the production line names only the security team: with the
+maintainers on it too, a maintainer could approve a production manifest alone
+(<a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-and-branch-protection" target="_blank" rel="noopener">GitHub Docs</a>).
+To require the security team&#39;s approval on a path that other owners share, such
+as <code>/domains/</code>, add <strong>Required reviewers</strong> to <code>protect-main</code>
+(<a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#required-reviewers" target="_blank" rel="noopener">GitHub Docs</a>).
+The last matching line wins, so <code>/rules/labels.yaml</code> must come after <code>/rules/</code>.
+GitHub reads <code>CODEOWNERS</code> from the pull request&#39;s base branch, so the new owners
+apply once this change is on <code>main</code>. In a solo lab, the <strong>Repository admin</strong>
+bypass from challenge 00 Task 9 lets you merge without the team&#39;s approval.</p>
+<p>CODEOWNERS matches paths, not fields, and the <code>prd-*.yaml</code> path is safe here:
+<code>manifest-filename</code> and <code>name-segments-match-fields</code> tie the file name to
+<code>environment</code>, so every manifest with <code>environment: prd</code> is named <code>prd-*.yaml</code>.</p>
+<h3 id="task-8-default-domain-and-delegated-settings">Task 8 — Default domain and delegated settings</h3>
+<p>A domain&#39;s <strong>Domain settings</strong> pane holds two settings that no API, MCP tool
+or Skill sets: the default domain and the delegated settings. Subdomains have
+general settings only, so both go on the parent domain. A member of
+<code>grp_fabric_prd_fin_admin</code> opens the OneLake catalog, selects <strong>Govern</strong> &gt;
+<strong>Domains</strong>, opens Finance and selects <strong>Domain settings</strong>. Where Govern isn&#39;t
+available, use Settings &gt; Admin portal &gt; <strong>Domains</strong>.</p>
+<p><strong>Default domain.</strong> A default domain puts the workspaces that a group&#39;s
+members create into a domain, so the domain&#39;s default label and delegated
+settings apply to them from the start. Select <strong>Default domain</strong>, add
+<code>sg-fabric-fin-engineers</code> and select <strong>Apply</strong>. Unassigned workspaces whose
+admin is in the group, and new workspaces its members create, then go to
+Finance. Workspaces already in a domain stay there.</p>
+<p>Learn says the group&#39;s members generally become domain contributors of those
+workspaces too, so a default domain changes permissions as well as placement.
+The drift job lists the new workspaces as unmanaged, because they have no
+manifest. Bring each one in with a manifest PR, or have its owner delete it.
+No API reads the default domain, so it has no manifest field and no drift
+check.</p>
+<p><strong>Delegated certification.</strong> A Fabric administrator decides which tenant
+settings a domain&#39;s admins can override. Delegate certification so that
+Finance&#39;s own certifiers certify Finance items:</p>
+<ol>
+<li><p>Add an optional <code>certification</code> object to the domain schema, for domains
+but not subdomains, and record the delegation in
+<code>domains/dom-fin-corp.yaml</code>:</p>
+<pre><code class="language-yaml">certification:
+  delegated: true
+  securityGroups: [sg-fabric-fin-certifiers]
+  documentationUrl: https://contoso.sharepoint.com/sites/finance/certification
+</code></pre>
+</li>
+<li><p>A Fabric administrator opens the OneLake catalog, selects <strong>Govern</strong> &gt;
+<strong>Configurations</strong> &gt; <strong>Tenant settings</strong> and, under Export and sharing
+settings, expands <strong>Certification</strong>. Where Govern isn&#39;t available, use
+Settings &gt; Admin portal &gt; <strong>Tenant settings</strong>. If certification is off,
+they turn it on with the tenant&#39;s documentation URL and certifier groups.
+Then they select <strong>Domain admins can enable/disable</strong> and <strong>Apply</strong>.
+Without that option no domain can override the setting. With it, a
+domain&#39;s admins can override all of it, including turning certification
+off.</p>
+</li>
+<li><p>The domain admin opens Finance&#39;s <strong>Domain settings</strong> &gt;
+<strong>Delegated settings</strong>, expands <strong>Certification</strong>, selects
+<strong>Override tenant admin selection</strong>, enters the documentation URL and
+<code>sg-fabric-fin-certifiers</code>, and selects <strong>Apply</strong>.</p>
+</li>
+<li><p>A Fabric administrator checks the override:</p>
+<pre><code class="language-bash">az login
+az rest --method get --url https://api.fabric.microsoft.com/v1/admin/domains/delegatedTenantSettingOverrides --resource https://api.fabric.microsoft.com --query &quot;value[].{domain: id, certification: tenantSettings[?settingName==&#39;CertifyDatasets&#39;]}&quot;
+</code></pre>
+<p>Finance&#39;s domain ID should appear with <code>enabled: true</code> and
+<code>sg-fabric-fin-certifiers</code> in <code>enabledSecurityGroups</code>.</p>
+</li>
+</ol>
+<p>Certifiers then certify items in each item&#39;s settings; no API writes
+endorsement. <a href="challenge-09-onelake-catalog-metadata.html">Challenge 09</a> tags
+items from <code>catalog/tags.yaml</code>, and its &quot;Delegated certification&quot; stretch goal
+checks this <code>certification</code> block against the tenant setting and the domain
+overrides. <a href="challenge-12-tenant-settings-policies-as-code.html">Challenge 12</a>
+lists every domain&#39;s overrides in its nightly drift report, for a person to
+review.</p>
+<h3 id="task-9-test-a-dlp-policy-in-simulation">Task 9 — Test a DLP policy in simulation</h3>
+<p>Labels mark items, and DLP policies act on them. A policy in simulation mode
+reports the items it matches but doesn&#39;t restrict access to them. No MCP
+tool, Skill or Fabric API manages DLP, so the person with a DLP role uses the
+Microsoft Purview portal. If <code>prd-fin-revenue</code> doesn&#39;t exist yet, merge Task
+3&#39;s manifest with <code>capacity: contosoprodf4</code> first.</p>
+<ol>
+<li>Open the data loss prevention policies page and select
+<strong>+ Create policy</strong>. Choose the <strong>Custom</strong> category and the
+<strong>Custom policy</strong> template, select <strong>Next</strong>, and name the policy
+<code>dlp-fabric-fin-highly-confidential</code>.</li>
+<li>Select <strong>Next</strong> at <strong>Assign admin units</strong>, because DLP for Fabric doesn&#39;t
+support admin units. Choose the location
+<strong>Fabric and Power BI workspaces</strong>, which turns the other locations off.
+Select <strong>Edit</strong>, and include only <code>prd-fin-revenue</code>.</li>
+<li>Select <strong>Create or customize advanced DLP rules</strong> &gt; <strong>Create rule</strong> &gt;
+<strong>Add condition</strong> &gt; <strong>Content contains</strong> &gt; <strong>Add</strong> &gt;
+<strong>Sensitivity labels</strong>, and choose Highly Confidential.</li>
+<li>Turn on <strong>User notifications</strong>, select
+<strong>Notify users in Office 365 service with a policy tip or email notifications</strong>,
+and then <strong>Policy tips</strong>. Under <strong>Incident reports</strong>, set a severity and
+keep the email to admins. Leave the restrict access action for the stretch
+goal.</li>
+<li>Select <strong>Run the policy in simulation mode</strong> and the option to show policy
+tips in simulation. Don&#39;t select the option that turns the policy on if
+it isn&#39;t edited within 15 days. Select <strong>Next</strong> &gt; <strong>Submit</strong>.</li>
+</ol>
+<p>DLP evaluates a semantic model when it&#39;s published, republished or refreshed,
+but not when a service principal starts the event or owns the model, and not
+for DirectQuery, live connection or mixed-storage models. So DLP doesn&#39;t check
+the models that the SPN deploys or owns. To test, a member of
+<code>grp_fabric_prd_fin_admin</code> publishes a small import model to
+<code>prd-fin-revenue</code>, labels it Highly Confidential and refreshes it. Open the
+policy, which shows <strong>In simulation</strong>, and select <strong>View simulation</strong> &gt;
+<strong>Items for review</strong>. The first results can take hours. A simulation can run for
+up to 15 days and evaluates only items that are updated or refreshed after it
+starts. Its data is kept for 30 days
+(<a href="https://learn.microsoft.com/purview/dlp-simulation-mode-learn" target="_blank" rel="noopener">Learn</a>). Delete
+the test model afterward.</p>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> A workspace&#39;s domain, capacity, and label are all set automatically after PR
-merge, with no manual portal clicks.</li>
-<li class="task"><input disabled="" type="checkbox"> A PR that puts a <code>prd-*</code> workspace on a <code>dev</code>-only capacity fails validation.</li>
-<li class="task"><input disabled="" type="checkbox"> Detection works: removing the label via the portal causes the next drift run
-to open an issue.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>domains/</code> and <code>capacities/</code> validate: each <code>domains/</code> file&#39;s <code>name</code> is in
+<code>approvedDomains</code>, and <code>capacities/</code> matches <code>approvedCapacities</code>. A
+second <code>apply_domains.py --dry-run</code> plans no changes.</li>
+<li class="task"><input disabled="" type="checkbox"> No domain or subdomain lists a <code>Contributor</code>, and the Skill finds no
+ownerless domain and none whose contributor is the entire tenant.</li>
+<li class="task"><input disabled="" type="checkbox"> Get Capacity Surge Protection returns the state and thresholds in each
+capacity&#39;s manifest.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>prd-fin-revenue</code> on <code>contosononprodf2</code> fails <code>capacity-allowed-for-env</code>,
+and with <code>sensitivityLabel: General</code> it fails <code>prod-extra-controls</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> A manifest whose <code>subDomain</code> isn&#39;t in its domain manifest fails
+<code>subdomain-in-domain-manifest</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> After a merge, Get Workspace shows the declared subdomain&#39;s <code>domainId</code> and
+the declared capacity&#39;s <code>capacityId</code>, with no portal steps.</li>
+<li class="task"><input disabled="" type="checkbox"> The scan shows every item in a managed workspace at or above its
+manifest&#39;s label.</li>
+<li class="task"><input disabled="" type="checkbox"> Moving a workspace to another domain in the portal, or removing an item&#39;s
+label, makes the next drift run exit with code 2 and open a drift issue
+that lists the change.</li>
+<li class="task"><input disabled="" type="checkbox"> A PR that lowers a label gets the <code>label-downgrade</code> warning, and a PR that
+changes a <code>prd-*.yaml</code> manifest can&#39;t merge without an approval from the
+<code>fabric-security</code> team unless a repository admin bypasses the ruleset.</li>
+<li class="task"><input disabled="" type="checkbox"> A workspace that a member of <code>sg-fabric-fin-engineers</code> creates lands in
+Finance, and the next drift run lists it as unmanaged.</li>
+<li class="task"><input disabled="" type="checkbox"> The domain overrides list Finance&#39;s certification override with
+<code>sg-fabric-fin-certifiers</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> The DLP simulation lists the Highly Confidential test model under
+<strong>Items for review</strong>.</li>
+<li class="task"><input disabled="" type="checkbox"> The SPN isn&#39;t a Fabric administrator or a capacity admin and is in no
+label publishing policy. People with those rights run the label, surge
+protection and tenant setting steps.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li><strong>Subdomain support.</strong> Add <code>subdomain</code> to the workspace manifest; resolve to the
-correct subdomain ID at provision time.</li>
-<li><strong>Capacity scale governance.</strong> Add <code>desiredSku</code> to capacity manifests and
-reconcile via ARM (<code>Microsoft.Fabric/capacities</code>). Treat upscale &gt; F8 as
-CODEOWNERS-gated.</li>
-<li><strong>Purview-side enforcement.</strong> Add a Purview DLP policy that blocks export of
-<code>Confidential</code> data to non-managed workspaces; show that workflows still pass.</li>
+<li><p><strong>Capacity scale as code.</strong> Add <code>desiredSku</code> to the capacity manifests and
+reconcile it through Azure Resource Manager (<code>Microsoft.Fabric/capacities</code>).
+Use a separate Azure identity with Contributor on the capacity resource, not
+the Fabric SPN. <code>CODEOWNERS</code> matches paths, not values, so it can&#39;t single out
+a change above F8, and its <code>*</code> line already makes every capacity change need a
+code owner&#39;s approval. Add a warning to <code>check_capacities()</code> for a
+<code>desiredSku</code> above F8, so that the reviewer sees it.</p>
+</li>
+<li><p><strong>Domains in Terraform.</strong> Manage Finance and its subdomains with the
+<code>microsoft/fabric</code> Terraform provider. Add <code>managedBy: terraform</code> to the
+domain schema and to <code>domains/dom-fin-corp.yaml</code>, and make
+<code>apply_domains.py</code> leave that domain and its subdomains to Terraform, apart
+from their roles. Save this as <code>terraform/domains/main.tf</code>:</p>
+<pre><code class="language-hcl">terraform {
+  required_version = &quot;&gt;= 1.8, &lt; 2.0&quot;
+  required_providers {
+    fabric = {
+      source  = &quot;microsoft/fabric&quot;
+      version = &quot;1.15.1&quot;
+    }
+  }
+}
+
+provider &quot;fabric&quot; {}
+
+locals {
+  fin  = yamldecode(file(&quot;${path.module}/../../domains/dom-fin-corp.yaml&quot;))
+  subs = { for s in local.fin.subdomains : s.name =&gt; s }
+}
+
+import {
+  to = fabric_domain.fin
+  id = local.fin.id
+}
+
+import {
+  for_each = { for k, s in local.subs : k =&gt; s.id if try(s.id, null) != null }
+  to       = fabric_domain.fin_sub[each.key]
+  id       = each.value
+}
+
+resource &quot;fabric_domain&quot; &quot;fin&quot; {
+  display_name = local.fin.displayName
+  description  = local.fin.description
+
+  lifecycle {
+    ignore_changes  = [display_name, default_label_id]
+    prevent_destroy = true
+  }
+}
+
+resource &quot;fabric_domain&quot; &quot;fin_sub&quot; {
+  for_each         = local.subs
+  display_name     = each.value.displayName
+  description      = each.value.description
+  parent_domain_id = fabric_domain.fin.id
+
+  lifecycle {
+    ignore_changes  = [display_name, default_label_id]
+    prevent_destroy = true
+  }
+}
+</code></pre>
+<p>The <code>import</code> blocks adopt the domains that <code>apply_domains.py</code> created, so
+the manifests need their <code>id</code>s; Terraform creates a subdomain that has none.
+<code>ignore_changes</code> and <code>prevent_destroy</code> leave renames and deletes to Fabric
+administrators, and the default label to Task 5. Roles stay in
+<code>apply_domains.py</code>, because <code>fabric_domain_role_assignments</code> can&#39;t be
+imported and the API rejects a role that a principal already has. Keep the
+state in a remote backend, such as <code>azurerm</code>, and run Terraform as the SPN
+with OIDC like <code>provision.yml</code>: <code>id-token: write</code>, <code>FABRIC_USE_OIDC=true</code>,
+and <code>FABRIC_TENANT_ID</code> and <code>FABRIC_CLIENT_ID</code> from <code>vars.AZURE_TENANT_ID</code>
+and <code>vars.AZURE_CLIENT_ID</code>.</p>
+<p>The provider&#39;s docs say that <code>fabric_domain</code> supports a service principal,
+that the caller must be a Fabric administrator and that a service principal&#39;s
+app must have no Fabric permissions that need admin consent in the
+Azure portal
+(<a href="https://registry.terraform.io/providers/microsoft/fabric/latest/docs/resources/domain" target="_blank" rel="noopener">Terraform Registry</a>).
+The SPN qualifies: the admin API settings in the prerequisites let it call the
+admin domain APIs, and challenge 00 gave it only Microsoft Graph permissions.</p>
+</li>
+<li><p><strong>Workspace surge limits.</strong> Stop one workspace from using up
+<code>contosononprodf2</code>, which sbx, dev and stg share. A capacity admin opens the
+OneLake catalog, selects <strong>Govern</strong> &gt; <strong>Capacities</strong> &gt; <code>contosononprodf2</code>
+and, under <strong>Surge protection</strong>, turns on <strong>Workspace consumption</strong>.
+<strong>Rejection Threshold</strong> is the share of the capacity&#39;s compute that one
+workspace can use over a rolling 24 hours (on an F2, 5% is 2.4 CU hours a
+day), and <strong>Block</strong> sets how long a workspace that passes it stays blocked,
+in hours or indefinitely. Fabric checks usage every five minutes, so the
+limit is soft, and it excludes autoscale compute and some items, such as
+Dataflow Gen1 and paginated reports. Raising the limit doesn&#39;t unblock a
+blocked workspace, and the 24-hour window doesn&#39;t reset when a block ends.
+So raise the limit first, and then unblock the workspace: Settings &gt; Admin
+portal &gt; <strong>Capacity settings</strong> &gt; the capacity &gt; the workspace in
+<strong>Workspaces</strong> &gt; <strong>Unblock</strong>.</p>
+</li>
+<li><p><strong>Enforce the DLP policy.</strong> When the simulation shows the matches you
+expect, edit the policy. Expand
+<strong>Restrict access or encrypt the content in Microsoft 365 locations</strong>,
+select
+<strong>Block users from receiving email, or accessing shared SharePoint, OneDrive, and Teams files, and Power BI items</strong>,
+and choose whether to block everyone or only people outside your
+organization. Restricting access automatically allows user overrides. At
+the last step, select <strong>Turn it on right away</strong>.</p>
+</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Protection policies — <a href="https://learn.microsoft.com/fabric/governance/protection-policies-create" target="_blank" rel="noopener">Learn</a>. GA route: none; stretch task.</p>
+</blockquote>
+<ul>
+<li><strong>Protection policies.</strong> A protection policy denies access to items with a
+label, except for the users and groups it lists. The label must apply
+encryption and be scoped to Files &amp; other data assets, and its protection
+settings must include Control access
+(<a href="https://learn.microsoft.com/fabric/governance/protection-policies-create" target="_blank" rel="noopener">Learn</a>).
+The user who last applied the label isn&#39;t denied access to the item, even if
+the policy doesn&#39;t list them
+(<a href="https://learn.microsoft.com/fabric/governance/protection-policies-overview" target="_blank" rel="noopener">Learn</a>).
+Someone with at least the Information Protection Admin role opens
+<strong>Protection policies (preview)</strong> in the Microsoft Purview portal and selects
+<strong>New protection policy</strong>. Choose Highly Confidential (one label per policy)
+and the data source <strong>Microsoft Fabric</strong>, select
+<strong>Allow users to retain full control</strong>, and add <code>grp_fabric_prd_fin_admin</code> and
+<code>sg-fabric-workspace-provisioner</code>. A service principal can be added only
+through a security group, so leave out the provisioner group and the SPN loses
+access to Highly Confidential items. The policy covers supported items with
+the label in every workspace and can take up to 24 hours to apply, so try it
+in a lab tenant.</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li><code>list_capacities</code> from Core MCP returns SKU and region per capacity. Use it from
-chat to draft your <code>capacities/*.yaml</code>.</li>
-<li>The catalog <code>search_catalog</code> tool lets you spot-check that a workspace surfaces
-in the right domain after provisioning.</li>
+<li><code>list_capacities</code> returns the capacities you can see, with SKU and region.
+Use it to draft <code>capacities/*.yaml</code>.</li>
+<li><code>get_workspace</code>, <code>list_items</code> and <code>get_item</code> check one workspace or item from
+chat. If an answer leaves out <code>domainId</code> or <code>sensitivityLabel</code>, call the REST
+API.</li>
+<li>No Core MCP tool covers domains, tags, tenant settings, sensitivity labels,
+surge protection or DLP
+(<a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">tool list</a>).
+The scripts call REST, as they would anyway, because they run unattended as
+the SPN. Use the MCP server from chat.</li>
+<li><code>search_catalog</code> (Preview) finds items by name, but it can&#39;t confirm a
+workspace&#39;s domain. Use Get Workspace or the admin Domains APIs for that.</li>
 </ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Catalog search API, which the <code>search_catalog</code> tool calls — <a href="https://learn.microsoft.com/rest/api/fabric/core/catalog/search" target="_blank" rel="noopener">Learn</a>. GA route: List Items in each workspace, and Get Workspace or the admin Domains APIs for a workspace&#39;s domain.</p>
+</blockquote>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>No workload-specific skill is required, but
-<code>powerbi-authoring-cli</code> can build a &quot;Governance Health&quot; Power BI report that
-visualizes label coverage and domain assignment counts.</li>
+<li><code>/onelake-catalog-cli</code> has audit and remediation modes for data owners and
+admins. Use the audit modes here, and make changes through the manifests.
+Admin audits read tenant-wide APIs, so run them as a Fabric administrator.
+No Fabric API exposes capacity usage or DLP violations, so the Skill can&#39;t
+audit them; use the Capacity Metrics app and DLP alerts in Purview.</li>
+<li>For a governance health report on label coverage and domain assignment, run
+<code>copilot plugin install powerbi-authoring@fabric-collection</code>. Then build the
+model with <code>/semantic-model-authoring</code> and the report with
+<code>/powerbi-report-cli</code>.</li>
+</ul>
+<h2 id="repository-files">Repository files</h2>
+<ul>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/validate.yml" target="_blank" rel="noopener"><code>.github/workflows/validate.yml</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/provision.yml" target="_blank" rel="noopener"><code>.github/workflows/provision.yml</code></a>:
+Task 1 runs <code>apply_domains.py</code> from them.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/provision.py" target="_blank" rel="noopener"><code>scripts/provision.py</code></a>: Task 4 adds domain
+assignment, makes assignment failures fatal and accepts the parent domain&#39;s
+tags.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/drift.py" target="_blank" rel="noopener"><code>scripts/drift.py</code></a>: Task 6 adds the domain,
+capacity and label checks.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/_fabric.py" target="_blank" rel="noopener"><code>scripts/_fabric.py</code></a>: the API helpers. Task 4 adds
+Get Domain, and Task 6 adds List Domains and the scanner.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/drift.yml" target="_blank" rel="noopener"><code>.github/workflows/drift.yml</code></a>: runs
+<code>drift.py</code> nightly and opens the drift issue. No task changes it.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/validate.py" target="_blank" rel="noopener"><code>scripts/validate.py</code></a>: the checks and rules from
+Tasks 1, 2, 3 and 7. Task 3 runs the domain and capacity checks in
+<code>check_domains()</code> and <code>check_capacities()</code> and adds <code>domains/</code> to
+<code>FULL_RUN_PREFIXES</code>.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/rules/policy.yaml" target="_blank" rel="noopener"><code>rules/policy.yaml</code></a>: <code>approvedDomains</code>,
+<code>approvedCapacities</code> and <code>approvedSensitivityLabels</code>.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/.github/CODEOWNERS" target="_blank" rel="noopener"><code>.github/CODEOWNERS</code></a>: Task 7.</li>
+<li>New in this challenge: <code>domains/</code>, <code>capacities/</code>,
+<code>schemas/domain.schema.json</code>, <code>rules/labels.yaml</code> and
+<code>scripts/apply_domains.py</code>.</li>
 </ul>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains" target="_blank" rel="noopener">Fabric domains REST API</a></li>
-<li><a href="https://learn.microsoft.com/rest/api/power-bi/admin/workspaces-set-workspaces-sensitivity-label" target="_blank" rel="noopener">Power BI sensitivity labels admin API</a></li>
-<li><a href="https://learn.microsoft.com/purview/sensitivity-labels" target="_blank" rel="noopener">Microsoft Purview MIP scope</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/domains" target="_blank" rel="noopener">Fabric domains</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/domains-best-practices" target="_blank" rel="noopener">Domains best practices</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/tags-define" target="_blank" rel="noopener">Create and manage a set of tags</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains" target="_blank" rel="noopener">Domains admin REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/list-domains" target="_blank" rel="noopener">List Domains</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/get-domain" target="_blank" rel="noopener">Get Domain</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/create-domain" target="_blank" rel="noopener">Create Domain</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/update-domain" target="_blank" rel="noopener">Update Domain</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/role-assignments-bulk-assign" target="_blank" rel="noopener">Role Assignments Bulk Assign</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/list-role-assignments" target="_blank" rel="noopener">List Role Assignments</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/role-assignments-bulk-unassign" target="_blank" rel="noopener">Role Assignments Bulk Unassign</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/assign-domain-workspaces-by-ids" target="_blank" rel="noopener">Assign Domain Workspaces By IDs</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/unassign-domain-workspaces-by-ids" target="_blank" rel="noopener">Unassign Domain Workspaces By IDs</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-domain-management-settings" target="_blank" rel="noopener">Domain management tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/tenants/list-domains-tenant-settings-overrides" target="_blank" rel="noopener">List Domains Tenant Settings Overrides</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/endorsement-certification-enable" target="_blank" rel="noopener">Enable item certification</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-govern" target="_blank" rel="noopener">Govern tab</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/get-workspace" target="_blank" rel="noopener">Get Workspace</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspaces" target="_blank" rel="noopener">List Workspaces (admin)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags" target="_blank" rel="noopener">Apply Workspace Tags (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/capacities/list-capacities" target="_blank" rel="noopener">List Capacities</a></li>
+<li><a href="https://learn.microsoft.com/fabric/enterprise/surge-protection" target="_blank" rel="noopener">Surge protection</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/surge-protection/get-capacity-surge-protection" target="_blank" rel="noopener">Get Capacity Surge Protection</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/surge-protection/update-capacity-surge-protection" target="_blank" rel="noopener">Update Capacity Surge Protection</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/domain-default-sensitivity-label" target="_blank" rel="noopener">Domain default sensitivity label (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/information-protection" target="_blank" rel="noopener">Information protection in Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-information-protection" target="_blank" rel="noopener">Information protection tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/apply-sensitivity-labels" target="_blank" rel="noopener">Apply sensitivity labels to Fabric items</a></li>
+<li><a href="https://learn.microsoft.com/purview/sensitivity-labels" target="_blank" rel="noopener">Learn about sensitivity labels</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/data-loss-prevention-configure" target="_blank" rel="noopener">DLP for Fabric</a></li>
+<li><a href="https://learn.microsoft.com/purview/dlp-powerbi-get-started" target="_blank" rel="noopener">Get started with DLP for Fabric and Power BI</a></li>
+<li><a href="https://learn.microsoft.com/purview/dlp-simulation-mode-learn" target="_blank" rel="noopener">DLP simulation mode</a></li>
+<li><a href="https://learn.microsoft.com/purview/dlp-simulation-mode-get-started" target="_blank" rel="noopener">Get started with simulation mode</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/protection-policies-overview" target="_blank" rel="noopener">Protection policies</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/protection-policies-create" target="_blank" rel="noopener">Create a protection policy</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels" target="_blank" rel="noopener">Bulk Set Labels</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items/get-item" target="_blank" rel="noopener">Get Item</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items/list-items" target="_blank" rel="noopener">List Items</a></li>
+<li><a href="https://learn.microsoft.com/powershell/module/exchangepowershell/get-label" target="_blank" rel="noopener">Get-Label</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/metadata-scanning-overview" target="_blank" rel="noopener">Metadata scanning</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/power-bi/admin/workspace-info-post-workspace-info" target="_blank" rel="noopener">Post Workspace Info (scanner)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis" target="_blank" rel="noopener">Enable service principal access to admin APIs</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/overview-core-mcp-server" target="_blank" rel="noopener">Core MCP server</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Core MCP tools</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/catalog/search" target="_blank" rel="noopener">Catalog search (Preview)</a></li>
+<li><a href="https://registry.terraform.io/providers/microsoft/fabric/latest/docs/resources/domain" target="_blank" rel="noopener">Terraform fabric_domain</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a></li>
+<li><a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners" target="_blank" rel="noopener">About code owners</a></li>
+<li><a href="https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets" target="_blank" rel="noopener">Available rules for rulesets</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-domains-as-code">Task 1 — Domains as code</a><a class="lvl-3" href="#task-2-capacities-as-code">Task 2 — Capacities as code</a><a class="lvl-3" href="#task-3-enforce-capacity-region-environment-matches">Task 3 — Enforce capacity + region + environment matches</a><a class="lvl-3" href="#task-4-apply-domain-at-provision-time">Task 4 — Apply domain at provision time</a><a class="lvl-3" href="#task-5-apply-sensitivity-labels-at-provision-time">Task 5 — Apply sensitivity labels at provision time</a><a class="lvl-3" href="#task-6-extend-drift-detection">Task 6 — Extend drift detection</a><a class="lvl-3" href="#task-7-label-promotion-flow">Task 7 — Label promotion flow</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-domains-as-code">Task 1 — Domains as code</a><a class="lvl-3" href="#task-2-capacities-as-code">Task 2 — Capacities as code</a><a class="lvl-3" href="#task-3-validate-placement">Task 3 — Validate placement</a><a class="lvl-3" href="#task-4-assign-each-workspace-to-its-subdomain">Task 4 — Assign each workspace to its subdomain</a><a class="lvl-3" href="#task-5-label-items">Task 5 — Label items</a><a class="lvl-3" href="#task-6-detect-drift">Task 6 — Detect drift</a><a class="lvl-3" href="#task-7-review-label-changes">Task 7 — Review label changes</a><a class="lvl-3" href="#task-8-default-domain-and-delegated-settings">Task 8 — Default domain and delegated settings</a><a class="lvl-3" href="#task-9-test-a-dlp-policy-in-simulation">Task 9 — Test a DLP policy in simulation</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#repository-files">Repository files</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>

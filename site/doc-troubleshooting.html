@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Troubleshooting · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Find causes and fixes for errors across the challenges. If an error isn&#39;t listed, open a PR adding it.">
+  <meta name="description" content="Causes and fixes for errors you may hit in the challenges. For MCP errors, start with Check that it works: it calls the endpoint without your MCP client and lists the prot…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@
   <header class="container hero hero-compact" data-stage="core">
     <div class="eyebrow"><span class="eyebrow-line"></span>Guides &amp; reference</div>
     <h1 class="doc-h1">Troubleshooting</h1>
-    <p class="doc-tagline">Find causes and fixes for errors across the challenges. If an error isn&#39;t listed, open a PR adding it.</p>
+    <p class="doc-tagline">Causes and fixes for errors you may hit in the challenges. For MCP errors, start with Check that it works: it calls the endpoint without your MCP client and lists the prot…</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/docs/troubleshooting.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -53,93 +53,221 @@
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
-<p>Find causes and fixes for errors across the challenges. If an error isn&#39;t
-listed, open a PR adding it.</p>
-<h2 id="mcp-skills">MCP / Skills</h2>
-<h3 id="401-unauthorized-calling-fabric-core-mcp">&quot;401 Unauthorized&quot; calling Fabric Core MCP</h3>
-<p>Cause: cached OAuth token expired, or you signed in with an account that
-doesn&#39;t have access to the tenant.</p>
-<p>Fix:</p>
-<ol>
-<li><strong>MCP: Remove Server</strong> → <code>fabric</code></li>
-<li><strong>MCP: Add Server</strong> → <code>https://api.fabric.microsoft.com/v1/mcp/core</code></li>
-<li>Complete the browser sign-in with the right account.</li>
-</ol>
-<h3 id="invalid-workspace-id-from-an-mcp-tool">&quot;Invalid workspace ID&quot; from an MCP tool</h3>
-<p>Cause: you passed a display name where a GUID was expected.</p>
-<p>Fix: run <code>list_workspaces</code> first and use the returned <code>id</code>.</p>
-<h3 id="skill-says-tool-not-available">Skill says &quot;tool not available&quot;</h3>
-<p>Cause: the Skill expects an MCP server that isn&#39;t installed, or you&#39;re using a
-chat host that doesn&#39;t surface the Skill.</p>
-<p>Fix: confirm both Fabric Core MCP and Fabric local MCP are installed; verify
-the Skill is installed via your agent&#39;s <code>skill list</code> command.</p>
-<h2 id="oidc-azure-login">OIDC / Azure login</h2>
-<h3 id="aadsts70021-no-matching-federated-identity-record"><code>AADSTS70021</code> (no matching federated identity record)</h3>
-<p>Cause: the federated credential subject in Entra does not match the GitHub
-claim exactly. Typical typo: <code>environment:Production</code> vs. <code>environment:production</code>.</p>
-<p>Fix: open Entra → App → Certificates &amp; secrets → Federated credentials, and
-make the subject <strong>exactly</strong> match <code>repo:&lt;org&gt;/&lt;repo&gt;:environment:&lt;env-name&gt;</code>
-(case-sensitive).</p>
-<h3 id="azureloginv2-succeeds-but-fabric-returns-403"><code>azure/login@v2</code> succeeds but Fabric returns 403</h3>
-<p>Cause: token was issued, but the SPN is not in the tenant setting allow-list,
-<em>or</em> the tenant setting hasn&#39;t propagated yet (up to 15 minutes), <em>or</em> the SPN
-isn&#39;t Capacity Admin on the target capacity.</p>
-<p>Fix: check each of the prereqs in <a href="doc-setup.html"><code>docs/setup.md</code></a> and
-<a href="doc-identity-model.html"><code>docs/identity-model.md</code></a>. Wait 15 minutes after the last
-tenant setting change.</p>
+<p>Causes and fixes for errors you may hit in the challenges. For MCP errors, start with <a href="doc-mcp-and-skills.html#check-that-it-works">Check that it works</a>: it calls the endpoint without your MCP client and lists the protocol errors. If your error isn&#39;t here, open a pull request that adds it.</p>
+<h2 id="mcp-servers-and-skills">MCP servers and Skills</h2>
+<h3 id="401-from-the-fabric-server"><code>401</code> from the <code>fabric</code> server</h3>
+<p>The token expired, or you signed in with an account outside the tenant. Sign in again with an account in the tenant. In a Copilot CLI session:</p>
+<pre><code class="language-text">/mcp auth fabric
+</code></pre>
+<p>If that doesn&#39;t help, remove the server and add it again:</p>
+<pre><code class="language-bash">copilot mcp remove fabric
+copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+</code></pre>
+<p><code>copilot mcp remove</code> only removes servers in <code>~/.copilot/mcp-config.json</code>. If <code>copilot mcp list</code> shows <code>fabric</code> under Workspace, edit the repository&#39;s <code>.mcp.json</code> or <code>.github/mcp.json</code> instead. In VS Code, open <strong>Chat: Open Customizations</strong> &gt; <strong>MCP Servers</strong> and choose <strong>Uninstall</strong> from the server&#39;s <strong>...</strong> menu, or delete its entry from the file that defines it. Then add it again as <a href="doc-mcp-and-skills.html#install">Install</a> describes.</p>
+<h3 id="a-tool-cant-find-a-workspace">A tool can&#39;t find a workspace</h3>
+<p><code>WorkspaceNotFound</code> or <code>EntityNotFound</code> means the ID is wrong or your role doesn&#39;t let you see the workspace. Tools take IDs, not names: ask the agent to run <code>list_workspaces</code> and use the <code>id</code> it returns. Role tools take Entra object IDs, not email addresses.</p>
+<h3 id="a-skill-says-a-tool-or-server-isnt-available">A Skill says a tool or server isn&#39;t available</h3>
+<p>The Skill expects an MCP server your client hasn&#39;t loaded. <code>copilot mcp list</code> shows your servers grouped by where they&#39;re configured: User, Workspace, Plugin and Builtin. To list your Skills, in a Copilot CLI session:</p>
+<pre><code class="language-text">/skills list
+</code></pre>
+<p>Then check these:</p>
+<ul>
+<li>The <code>fabric-skills</code> plugin doesn&#39;t add the Core MCP Server. Add <code>fabric</code> as in <a href="doc-mcp-and-skills.html#install">Install</a>.</li>
+<li>APM without <code>-g</code> writes the servers to <code>.mcp.json</code> in the folder you ran it in. Copilot CLI loads that file only in a trusted folder, and <code>copilot -p</code> skips it in an untrusted one. Trust the folder, or install again with <code>-g</code>.</li>
+<li>The local Fabric MCP Server needs Node.js 22 or later. It reads <code>--namespace</code> and <code>--read-only</code> when it starts, so restart it or start a new session after you change them.</li>
+</ul>
+<h2 id="sign-in-and-permissions">Sign-in and permissions</h2>
+<h3 id="aadsts700213-or-aadsts70021-in-the-azure-login-step-oidc"><code>AADSTS700213</code> or <code>AADSTS70021</code> in the Azure login step (OIDC)</h3>
+<p>Entra has no federated credential whose subject matches the token GitHub sent. Matching is case-sensitive, and the error shows the subject GitHub sent (<a href="https://learn.microsoft.com/entra/identity-platform/reference-breaking-changes#august-2024" target="_blank" rel="noopener">Breaking changes, August 2024</a>). Compare it with the subjects on the app:</p>
+<pre><code class="language-bash">APP_ID=$(az ad app list --display-name gh-fabric-workspace-provisioner --query &quot;[0].appId&quot; -o tsv)
+az ad app federated-credential list --id &quot;$APP_ID&quot; --query &quot;[].subject&quot; -o tsv
+</code></pre>
+<p>Each workflow needs its own credential, with a subject that ends like this:</p>
+<table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>Subject ends with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>validate.yml</code></td>
+<td><code>:pull_request</code></td>
+</tr>
+<tr>
+<td><code>drift.yml</code></td>
+<td><code>:ref:refs/heads/main</code></td>
+</tr>
+<tr>
+<td><code>provision.yml</code></td>
+<td><code>:environment:production</code></td>
+</tr>
+</tbody></table>
+<p>A job that uses an environment sends the environment name instead of the branch (<a href="https://docs.github.com/en/actions/reference/security/oidc#filtering-for-a-specific-environment" target="_blank" rel="noopener">OpenID Connect reference</a>). If the subject GitHub sent starts with <code>repo:&lt;owner&gt;@&lt;owner-id&gt;/</code>, the repository uses <a href="https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims" target="_blank" rel="noopener">immutable subject claims</a>, and every credential needs that prefix. Fix or add the credentials as in <a href="doc-setup.html#add-the-federated-credentials">Add the federated credentials</a>.</p>
+<p>A new or changed credential takes a short time to propagate, and sign-ins in that window can fail with <code>AADSTS70021</code>. Wait a few minutes and rerun the job (<a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations#time-for-federated-credential-changes-to-propagate" target="_blank" rel="noopener">Time for federated credential changes to propagate</a>).</p>
+<p>The <code>validate</code> login step continues on error, so with <code>LIVE_CHECKS=true</code> a failed sign-in shows up later as <a href="#live-check-skipped"><code>live check skipped</code></a>.</p>
+<h3 id="aadsts700016-in-the-azure-login-step"><code>AADSTS700016</code> in the Azure login step</h3>
+<p>The tenant has no app with that client ID. Check the <code>AZURE_CLIENT_ID</code> and <code>AZURE_TENANT_ID</code> repository variables against the values you <a href="doc-setup.html#record-your-values">recorded</a>.</p>
+<h3 id="sign-in-works-but-a-call-returns-401-or-403">Sign-in works, but a call returns 401 or 403</h3>
+<p>The scripts stop and print the call, the status, the error and a hint about what&#39;s missing. The service principal needs:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>What the service principal needs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Any Fabric call</td>
+<td>Its group in the tenant setting &quot;Service principals can call Fabric public APIs&quot;</td>
+</tr>
+<tr>
+<td>Create Workspace</td>
+<td>Its group in &quot;Service principals can create workspaces, connections, and deployment pipelines&quot; and in <strong>Create workspaces</strong>, and Contributor permissions on the capacity</td>
+</tr>
+<tr>
+<td>Assign To Capacity</td>
+<td>The Admin role on the workspace and Contributor permissions on the capacity</td>
+</tr>
+<tr>
+<td>Update Workspace, Add Workspace Role Assignment, Apply Workspace Tags (Preview)</td>
+<td>The Admin role on the workspace</td>
+</tr>
+<tr>
+<td>Admin List Workspaces and List Workspace Access Details (Preview), in <code>drift.py</code></td>
+<td>Its group in &quot;Service principals can access read-only admin APIs&quot;, and no Power BI or Fabric API permissions that need admin consent</td>
+</tr>
+<tr>
+<td>Microsoft Graph groups (<code>validate.py</code> live checks)</td>
+<td><code>GroupMember.Read.All</code> or <code>Group.Read.All</code>, with admin consent</td>
+</tr>
+<tr>
+<td>Microsoft Graph users (<code>provision.py</code>)</td>
+<td><code>User.Read.All</code>, with admin consent</td>
+</tr>
+</tbody></table>
+<p>A tenant setting change can take up to 15 minutes to apply. <a href="doc-identity-model.html#what-the-service-principal-holds">What the service principal holds</a> explains each grant. Don&#39;t fix a 403 by making the service principal a Fabric administrator or a capacity administrator.</p>
+<h3 id="exit-codes">Exit codes</h3>
+<table>
+<thead>
+<tr>
+<th>Script</th>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>validate.py</code></td>
+<td>0</td>
+<td>Every manifest passes the blocking rules. Warnings don&#39;t change the exit code.</td>
+</tr>
+<tr>
+<td><code>validate.py</code></td>
+<td>1</td>
+<td>At least one manifest fails a blocking rule.</td>
+</tr>
+<tr>
+<td><code>validate.py</code></td>
+<td>2</td>
+<td>A live check returned 401 or 403, so validation stopped and no manifest has a result.</td>
+</tr>
+<tr>
+<td><code>provision.py</code></td>
+<td>0</td>
+<td>No manifest failed. Lines with <code>warn:</code> don&#39;t change the exit code, so read the log.</td>
+</tr>
+<tr>
+<td><code>provision.py</code></td>
+<td>1</td>
+<td>At least one manifest failed: search the log for <code>ERROR processing</code>. The other manifests were still processed.</td>
+</tr>
+<tr>
+<td><code>provision.py</code></td>
+<td>3</td>
+<td>A call returned 401 or 403. The run stopped at that manifest.</td>
+</tr>
+<tr>
+<td><code>drift.py</code></td>
+<td>0</td>
+<td>No drift.</td>
+</tr>
+<tr>
+<td><code>drift.py</code></td>
+<td>1</td>
+<td>The script crashed. Read the traceback in the job log.</td>
+</tr>
+<tr>
+<td><code>drift.py</code></td>
+<td>2</td>
+<td>Drift found. The workflow opens an issue.</td>
+</tr>
+<tr>
+<td><code>drift.py</code></td>
+<td>3</td>
+<td>A call returned 401 or 403, so the check didn&#39;t run.</td>
+</tr>
+</tbody></table>
 <h2 id="fabric-rest">Fabric REST</h2>
-<h3 id="429-too-many-requests"><code>429 Too Many Requests</code></h3>
-<p>Cause: Fabric and Power BI APIs throttle aggressively per-tenant.</p>
-<p>Fix: every call in <code>scripts/_fabric.py</code> already retries on <code>429</code>/<code>5xx</code> with
-exponential backoff honoring <code>Retry-After</code>. If you&#39;re adding new calls,
-wrap them in the same helper.</p>
-<h3 id="409-conflict-on-post-workspaces"><code>409 Conflict</code> on <code>POST /workspaces</code></h3>
-<p>Cause: workspace name collision (tenant-wide, case-insensitive) — possibly a
-race between two simultaneous PRs.</p>
-<p>Fix: the provisioner re-queries by name and either adopts (if the marker
-matches) or surfaces a clear error. Resolve by renaming the manifest.</p>
-<h3 id="assigntocapacity-succeeds-but-capacityid-doesn39t-change"><code>assignToCapacity</code> succeeds but <code>capacityId</code> doesn&#39;t change</h3>
-<p>Cause: <code>assignToCapacity</code> is asynchronous. Don&#39;t assume the next call will
-see the new state.</p>
-<p>Fix: poll <code>GET /workspaces/{id}</code> until <code>capacityId</code> matches the desired value
-before continuing.</p>
-<h3 id="sensitivity-label-apply-returns-403">Sensitivity label apply returns 403</h3>
-<p>Cause: SPN is not in the publishing scope of the label in Microsoft Purview.</p>
-<p>Fix: Purview → Information Protection → Labels → for each label used in
-<code>rules/policy.yaml</code>, add <code>sg-fabric-workspace-provisioner</code> to the publishing scope.</p>
+<h3 id="429-or-exhausted-retries"><code>429</code> or <code>exhausted retries</code></h3>
+<p>Fabric limits how many calls a caller can make. <code>_request</code> in <code>scripts/_fabric.py</code> makes up to five attempts on 429, 502, 503 and 504. Between attempts, it waits as long as <code>Retry-After</code> says, up to an hour, or without it 2 seconds, doubling each time. If the fifth attempt fails too, the error says <code>exhausted retries</code> and gives the last status. List Tags allows 25 requests a minute, and each admin workspace API allows 200 requests an hour. Wait and rerun. Route any call you add through <code>_request</code>.</p>
+<h3 id="the-workspace-name-is-taken">The workspace name is taken</h3>
+<p>Workspace names must be unique (<a href="https://learn.microsoft.com/fabric/fundamentals/create-workspaces" target="_blank" rel="noopener">Create a workspace</a>). <code>provision.py</code> looks for the name only among workspaces the service principal has a role on. If someone else&#39;s workspace has the name, the script tries to create it, and the log shows <code>ERROR processing</code> with the error Fabric returned. Rename the manifest and its file, or have an Admin of that workspace add the service principal as Admin. The next run then updates the workspace&#39;s description and capacity, and adds the missing owners and tags.</p>
+<h3 id="not-in-approvedcapacities-or-could-not-resolve-the-capacity-id"><code>not in approvedCapacities</code> or <code>could not resolve the capacity ID</code></h3>
+<p>The manifest&#39;s <code>capacity</code> must be an entry in <code>approvedCapacities</code> in <code>rules/policy.yaml</code>. <code>provision.py</code> uses that entry&#39;s <code>capacityId</code> unless it&#39;s empty or a placeholder. Next it tries the <code>FABRIC_CAPACITY_ID</code> variable, then a capacity whose name matches the entry. List Capacities only returns capacities the caller is an administrator or contributor of, so the name lookup needs the <a href="doc-setup.html#give-the-group-contributor-permissions-on-each-capacity">Contributor permissions</a>.</p>
+<p>Put the real capacity IDs in <code>rules/policy.yaml</code>, and copy the file to <code>api/policy.yaml</code>, which must stay identical. In a lab, you can set <code>FABRIC_CAPACITY_ID</code> instead: it applies to every entry whose <code>capacityId</code> is empty or a placeholder.</p>
+<h3 id="the-workspace-stays-on-its-old-capacity">The workspace stays on its old capacity</h3>
+<p>Assign To Capacity is asynchronous: Fabric accepts the request and moves the workspace afterward (<a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/assign-to-capacity" target="_blank" rel="noopener">Assign To Capacity</a>). A <code>warn: assignToCapacity:</code> line in the log means the request failed and the run went on. A move to a capacity in another region fails while the workspace holds items that can&#39;t move between regions (<a href="https://learn.microsoft.com/fabric/admin/portal-workspace-capacity-reassignment#restrictions-on-moving-workspaces-around" target="_blank" rel="noopener">Capacity reassignment restrictions</a>). <code>drift.py</code> doesn&#39;t compare capacities, so check the workspace in Fabric. Challenge 03 extends <code>provision.py</code> to fail the run when a capacity assignment fails, and <code>drift.py</code> to compare capacities.</p>
+<h3 id="an-owner-isnt-added">An owner isn&#39;t added</h3>
+<p>Look for these lines in the provision log:</p>
+<ul>
+<li><code>warn: could not resolve UPN … to object ID, skipping</code>: Microsoft Graph found no user with that user principal name. Check the spelling, or use the user&#39;s object ID.</li>
+<li><code>warn: role assignment failed for …</code>: Fabric rejected the assignment. The message after it says why.</li>
+</ul>
+<p><code>provision.py</code> only adds missing role assignments, so a run can&#39;t lock anyone out. It doesn&#39;t change a role someone already holds or remove anyone. <code>drift.py</code> reports those differences until you fix them in Fabric.</p>
+<p>If the manifest changes an owner&#39;s role, the script tries to add that owner again with the new role, because it compares principal and role together. If Fabric refuses, the log shows <code>warn: role assignment failed for …</code>. The script never calls Update Workspace Role Assignment, so change the role in Fabric.</p>
+<h3 id="a-tag-isnt-applied">A tag isn&#39;t applied</h3>
+<p><code>warn: tag &#39;…&#39; isn&#39;t a tenant tag or a tag of this workspace&#39;s domain; skipping it</code> means no tag with that name is in scope. <code>provision.py</code> looks for a tenant tag first, then a tag of the workspace&#39;s domain. It doesn&#39;t assign domains, so a domain tag applies only once the workspace is in that domain. For a workspace in a subdomain, it also skips the parent domain&#39;s tags, although Fabric offers them in the subdomain&#39;s workspaces (<a href="https://learn.microsoft.com/fabric/governance/tags-define" target="_blank" rel="noopener">Define tags</a>). After challenge 03&#39;s Task 4, <code>resolve_tag_ids()</code> also accepts the parent domain&#39;s tags: it reads the subdomain&#39;s <code>parentDomainId</code> with the admin <a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/get-domain" target="_blank" rel="noopener">Get Domain</a> API. The warning then says the tag &quot;isn&#39;t a tenant tag or a tag of this workspace&#39;s domain or its parent domain&quot;.</p>
+<p>A Fabric administrator creates tenant tags, and a Fabric or domain administrator creates domain tags (<a href="https://learn.microsoft.com/fabric/governance/tags-define" target="_blank" rel="noopener">Define tags</a>). A workspace takes up to 10 tags (<a href="https://learn.microsoft.com/fabric/governance/tags-apply" target="_blank" rel="noopener">Apply tags</a>). With <code>LIVE_CHECKS=true</code>, <code>validate.py</code> warns about unknown tags before the merge. <code>provision.py</code> never removes tags, and <code>drift.py</code> reports missing and extra tags.</p>
+<h3 id="the-workspace-has-no-sensitivity-label">The workspace has no sensitivity label</h3>
+<p>That&#39;s expected. Labels apply to items, Fabric has no workspace label API, and the scripts don&#39;t apply the manifest&#39;s <code>sensitivityLabel</code>. <a href="doc-setup.html#keep-the-service-principal-out-of-admin-roles">Keep the service principal out of admin roles</a> lists the ways to label the items.</p>
 <h2 id="github">GitHub</h2>
-<h3 id="validate-workflow-doesn39t-run-on-a-pr"><code>validate</code> workflow doesn&#39;t run on a PR</h3>
-<p>Cause: the workflow&#39;s <code>paths:</code> filter excluded all your changes (e.g. you only
-edited <code>README.md</code>).</p>
-<p>Fix: to test the workflow itself, edit any file under
-<code>workspaces/</code>, <code>rules/</code>, <code>schemas/</code>, or <code>scripts/</code>.</p>
-<h3 id="codeowners-approval-not-required">CODEOWNERS approval not required</h3>
-<p>Cause: branch protection is off, or the CODEOWNERS file is malformed (a
-single bad line silently disables the whole file).</p>
-<p>Fix: GitHub → Settings → Branches → confirm &quot;Require review from Code Owners&quot;
-on <code>main</code>. Run <code>gh api repos/:owner/:repo/codeowners/errors</code> to find malformed lines.</p>
-<h3 id="refusing-to-allow-a-personal-access-token-to-create-or-update-workflow">&quot;Refusing to allow a Personal Access Token to create or update workflow&quot;</h3>
-<p>Cause: a PAT without the <code>workflow</code> scope tried to modify <code>.github/workflows/</code>.</p>
-<p>Fix: use a fine-grained token with the <code>workflow</code> permission, or push via
-<code>gh auth login</code> with the GitHub CLI which handles scopes for you.</p>
-<h2 id="python-scripts">Python / scripts</h2>
-<h3 id="modulenotfounderror-no-module-named-39jsonschema39"><code>ModuleNotFoundError: No module named &#39;jsonschema&#39;</code></h3>
-<p>Cause: the runner started a fresh interpreter without the project venv.</p>
-<p>Fix:</p>
+<h3 id="a-job-stays-queued">A job stays queued</h3>
+<p>All three workflows run on a self-hosted runner with the label <code>fabric-gov</code>. Check that one is online under <strong>Settings</strong> &gt; <strong>Actions</strong> &gt; <strong>Runners</strong>. A <code>provision</code> job that&#39;s waiting for review needs a required reviewer of the <code>production</code> environment to approve it.</p>
+<h3 id="validate-doesnt-run-or-its-required-check-stays-pending"><code>validate</code> doesn&#39;t run, or its required check stays pending</h3>
+<p><code>validate</code> runs only when a pull request changes <code>workspaces/</code>, <code>rules/</code>, <code>schemas/</code>, <code>scripts/</code> or <code>.github/workflows/validate.yml</code>. After challenge 03, a change to <code>domains/</code> or <code>capacities/</code> starts it too, and with <code>LIVE_CHECKS=true</code> it also runs <code>apply_domains.py --dry-run</code>. After challenge 08, a change to <code>pipelines/</code> or <code>fabric/</code> starts it too. GitHub keeps a skipped required check pending (<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore" target="_blank" rel="noopener">Workflow syntax</a>), so a pull request that changes only other files needs someone allowed to bypass the rule to merge it. See <a href="doc-setup.html#configure-the-repository">Configure the repository</a>.</p>
+<h3 id="validate-reports-no-workspace-manifests-changed-in-this-pr"><code>validate</code> reports &quot;No workspace manifests changed in this PR&quot;</h3>
+<p>The workflow checks the manifests a pull request adds or changes. If the pull request changes <code>rules/</code>, <code>schemas/</code> or <code>scripts/</code> (<code>FULL_RUN_PREFIXES</code> in <code>scripts/validate.py</code>), or <code>git diff</code> against the base branch fails, it checks every manifest. You get this message when the pull request adds or changes no manifest and changes nothing in those folders, for example when it only deletes a manifest or edits the workflow. After challenge 03, <code>FULL_RUN_PREFIXES</code> includes <code>domains/</code>, and the report lists the domain and capacity files on every run, so this message no longer appears. To check every manifest anyway, run this with the virtual environment from <a href="#modulenotfounderror"><code>ModuleNotFoundError</code></a>:</p>
+<pre><code class="language-bash">.venv/bin/python scripts/validate.py
+</code></pre>
+<h3 id="provision-or-drift-never-runs"><code>provision</code> or <code>drift</code> never runs</h3>
+<p>Under <strong>Actions</strong>, select the workflow, and if it&#39;s disabled, choose <strong>Enable workflow</strong>. <code>provision</code> runs when a push to <code>main</code> changes <code>workspaces/</code>, <code>rules/</code>, <code>scripts/</code> or its workflow file, or when you run it from <strong>Actions</strong>. After challenge 03, a push that changes <code>domains/</code> or <code>capacities/</code> starts it too, and it runs <code>apply_domains.py</code> before <code>provision.py</code>. Scheduled runs use the workflow file on the default branch, and in a public repository GitHub disables them after 60 days without repository activity (<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule" target="_blank" rel="noopener">Events that trigger workflows</a>).</p>
+<h3 id="a-new-drift-issue-every-day">A new drift issue every day</h3>
+<p><code>drift</code> opens a new issue each day it finds drift, and never updates or closes an earlier one. It counts every active workspace in the tenant that has no manifest as unmanaged, and every managed workspace the service principal has no role on as not visible. In a shared tenant, set the repository variable <code>DRIFT_UNMANAGED_PATTERN</code> to a regular expression that matches your managed names, such as <code>(prd|stg|dev|sbx)-.*</code>. Only workspaces whose whole name matches it then count as unmanaged (<a href="doc-setup.html#configure-the-repository">One-time setup</a>). Without it, drift reports the tenant&#39;s other workspaces every day. If the pattern isn&#39;t a valid regular expression, <code>drift.py</code> exits 1 without a report. To bring a workspace under management, have one of its Admins add the service principal as Admin, then merge a manifest for it. After you fix the drift, run <strong>drift</strong> from <strong>Actions</strong> and close the old issues.</p>
+<h3 id="a-pull-request-merged-without-code-owner-review">A pull request merged without code owner review</h3>
+<p>A branch protection rule or ruleset must require review from Code Owners. GitHub skips invalid lines in <code>CODEOWNERS</code>, owners need write access, and teams must be visible (<a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners" target="_blank" rel="noopener">About code owners</a>). List the errors:</p>
+<pre><code class="language-bash">gh api repos/{owner}/{repo}/codeowners/errors
+</code></pre>
+<h3 id="a-push-that-changes-githubworkflows-is-refused">A push that changes <code>.github/workflows/</code> is refused</h3>
+<p>GitHub refuses it when your token lacks the <code>workflow</code> scope. If Git signs in with the GitHub CLI, add the scope:</p>
+<pre><code class="language-bash">gh auth refresh --scopes workflow
+</code></pre>
+<p>With a fine-grained personal access token, give it the Workflows permission with read and write access.</p>
+<h2 id="scripts">Scripts</h2>
+<h3 id="modulenotfounderror"><code>ModuleNotFoundError</code></h3>
+<p>The scripts need the packages in <code>scripts/requirements.txt</code>. The workflows install them. Locally, create a virtual environment and run the scripts from it:</p>
 <pre><code class="language-bash">python3 -m venv .venv
 .venv/bin/pip install -r scripts/requirements.txt
+.venv/bin/python scripts/validate.py
 </code></pre>
-<p>The workflows already do this; if you&#39;re running locally, repeat the steps.</p>
-<h3 id="validatepy-reports-a-python-side-rule-error-you-can39t-reproduce"><code>validate.py</code> reports a Python-side rule error you can&#39;t reproduce</h3>
-<p>Cause: live-tenant checks rely on an Azure login. The CI workflow runs
-<code>azure/login@v2</code> with <code>continue-on-error: true</code> so that local runs don&#39;t fail
-without credentials.</p>
-<p>Fix: set <code>LIVE_CHECKS=false</code> for offline development:</p>
-<pre><code class="language-bash">LIVE_CHECKS=false python scripts/validate.py
+<h3 id="live-check-skipped"><code>live check skipped</code></h3>
+<p>With <code>LIVE_CHECKS=true</code>, a live check that fails for a reason other than 401 or 403 becomes this warning, and validation goes on. Usually the sign-in failed. In CI, read the log of the &quot;Azure login (OIDC, optional live checks)&quot; step. Locally, sign in with <code>az login --allow-no-subscriptions</code>, or leave <code>LIVE_CHECKS</code> unset: it&#39;s <code>false</code> by default.</p>
+<h3 id="group-not-found-in-entra"><code>group … not found in Entra</code></h3>
+<p>With <code>LIVE_CHECKS=true</code>, <code>validate.py</code> looks up each group owner in Microsoft Graph by object ID, and blocks the manifest when Graph doesn&#39;t find it. A display name doesn&#39;t work, and neither does the placeholder <code>44444444-4444-4444-4444-444444444444</code> in the sample manifest. Replace it with the object ID of a real group, as in the <a href="doc-setup.html#smoke-test">Smoke test</a>. To look up a group&#39;s object ID by its name, here <code>grp_fabric_dev_plt_admin</code>:</p>
+<pre><code class="language-bash">az ad group show --group grp_fabric_dev_plt_admin --query id -o tsv
 </code></pre>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#mcp-skills">MCP / Skills</a><a class="lvl-3" href="#401-unauthorized-calling-fabric-core-mcp">&amp;quot;401 Unauthorized&amp;quot; calling Fabric Core MCP</a><a class="lvl-3" href="#invalid-workspace-id-from-an-mcp-tool">&amp;quot;Invalid workspace ID&amp;quot; from an MCP tool</a><a class="lvl-3" href="#skill-says-tool-not-available">Skill says &amp;quot;tool not available&amp;quot;</a><a class="lvl-2" href="#oidc-azure-login">OIDC / Azure login</a><a class="lvl-3" href="#aadsts70021-no-matching-federated-identity-record">AADSTS70021 (no matching federated identity record)</a><a class="lvl-3" href="#azureloginv2-succeeds-but-fabric-returns-403">azure/login@v2 succeeds but Fabric returns 403</a><a class="lvl-2" href="#fabric-rest">Fabric REST</a><a class="lvl-3" href="#429-too-many-requests">429 Too Many Requests</a><a class="lvl-3" href="#409-conflict-on-post-workspaces">409 Conflict on POST /workspaces</a><a class="lvl-3" href="#assigntocapacity-succeeds-but-capacityid-doesn39t-change">assignToCapacity succeeds but capacityId doesn&amp;#39;t change</a><a class="lvl-3" href="#sensitivity-label-apply-returns-403">Sensitivity label apply returns 403</a><a class="lvl-2" href="#github">GitHub</a><a class="lvl-3" href="#validate-workflow-doesn39t-run-on-a-pr">validate workflow doesn&amp;#39;t run on a PR</a><a class="lvl-3" href="#codeowners-approval-not-required">CODEOWNERS approval not required</a><a class="lvl-3" href="#refusing-to-allow-a-personal-access-token-to-create-or-update-workflow">&amp;quot;Refusing to allow a Personal Access Token to create or update workflow&amp;quot;</a><a class="lvl-2" href="#python-scripts">Python / scripts</a><a class="lvl-3" href="#modulenotfounderror-no-module-named-39jsonschema39">ModuleNotFoundError: No module named &amp;#39;jsonschema&amp;#39;</a><a class="lvl-3" href="#validatepy-reports-a-python-side-rule-error-you-can39t-reproduce">validate.py reports a Python-side rule error you can&amp;#39;t reproduce</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#mcp-servers-and-skills">MCP servers and Skills</a><a class="lvl-3" href="#401-from-the-fabric-server">401 from the fabric server</a><a class="lvl-3" href="#a-tool-cant-find-a-workspace">A tool can&amp;#39;t find a workspace</a><a class="lvl-3" href="#a-skill-says-a-tool-or-server-isnt-available">A Skill says a tool or server isn&amp;#39;t available</a><a class="lvl-2" href="#sign-in-and-permissions">Sign-in and permissions</a><a class="lvl-3" href="#aadsts700213-or-aadsts70021-in-the-azure-login-step-oidc">AADSTS700213 or AADSTS70021 in the Azure login step (OIDC)</a><a class="lvl-3" href="#aadsts700016-in-the-azure-login-step">AADSTS700016 in the Azure login step</a><a class="lvl-3" href="#sign-in-works-but-a-call-returns-401-or-403">Sign-in works, but a call returns 401 or 403</a><a class="lvl-3" href="#exit-codes">Exit codes</a><a class="lvl-2" href="#fabric-rest">Fabric REST</a><a class="lvl-3" href="#429-or-exhausted-retries">429 or exhausted retries</a><a class="lvl-3" href="#the-workspace-name-is-taken">The workspace name is taken</a><a class="lvl-3" href="#not-in-approvedcapacities-or-could-not-resolve-the-capacity-id">not in approvedCapacities or could not resolve the capacity ID</a><a class="lvl-3" href="#the-workspace-stays-on-its-old-capacity">The workspace stays on its old capacity</a><a class="lvl-3" href="#an-owner-isnt-added">An owner isn&amp;#39;t added</a><a class="lvl-3" href="#a-tag-isnt-applied">A tag isn&amp;#39;t applied</a><a class="lvl-3" href="#the-workspace-has-no-sensitivity-label">The workspace has no sensitivity label</a><a class="lvl-2" href="#github">GitHub</a><a class="lvl-3" href="#a-job-stays-queued">A job stays queued</a><a class="lvl-3" href="#validate-doesnt-run-or-its-required-check-stays-pending">validate doesn&amp;#39;t run, or its required check stays pending</a><a class="lvl-3" href="#validate-reports-no-workspace-manifests-changed-in-this-pr">validate reports &amp;quot;No workspace manifests changed in this PR&amp;quot;</a><a class="lvl-3" href="#provision-or-drift-never-runs">provision or drift never runs</a><a class="lvl-3" href="#a-new-drift-issue-every-day">A new drift issue every day</a><a class="lvl-3" href="#a-pull-request-merged-without-code-owner-review">A pull request merged without code owner review</a><a class="lvl-3" href="#a-push-that-changes-githubworkflows-is-refused">A push that changes .github/workflows/ is refused</a><a class="lvl-2" href="#scripts">Scripts</a><a class="lvl-3" href="#modulenotfounderror">ModuleNotFoundError</a><a class="lvl-3" href="#live-check-skipped">live check skipped</a><a class="lvl-3" href="#group-not-found-in-entra">group … not found in Entra</a></nav></aside>
       </div>
     </div>
   </main>

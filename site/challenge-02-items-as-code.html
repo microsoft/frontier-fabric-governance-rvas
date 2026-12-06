@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Challenge 02 — Items as code · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: governance now reaches down inside the workspace. Every lakehouse, notebook, and warehouse exists because a manifest in items/&lt;workspace/ was">
+  <meta name="description" content="Outcome: every lakehouse, notebook and warehouse in dev-fin-revenue comes from a reviewed manifest under items/ that names its owner group, description, sensitivity label…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -45,7 +45,7 @@
     <h1 class="doc-h1">Challenge 02 — Items as code</h1>
     <p class="doc-tagline">Declare lakehouses, notebooks, and warehouses in item manifests.</p>
     <div class="doc-meta">
-      <span class="dm">⏱ <b>120–180 min</b></span>
+      <span class="dm">⏱ <b>150–210 min</b></span>
       <span class="dm">depends <b>00, 01</b></span>
     </div>
     <div class="doc-tags"><span class="tag">lakehouse</span><span class="tag">notebook</span><span class="tag">warehouse</span></div>
@@ -53,145 +53,870 @@
       <a class="btn btn-primary" href="builder.html#sel=02">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/02-items-as-code/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-01-workspace-as-code.html">← 01 · Workspace as Code</a><a href="challenge-03-domains-capacities-sensitivity.html">03 · Domains, Capacities, Sensitivity →</a></div>
+    <div class="doc-nav"><a href="challenge-01-workspace-as-code.html">← 01 · Workspace as code</a><a href="challenge-03-domains-capacities-sensitivity.html">03 · Domains, capacities and sensitivity labels →</a></div>
   </header>
   <main>
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Outcome:</strong> governance now reaches down inside the workspace. Every lakehouse,
-notebook, and warehouse exists because a manifest in <code>items/&lt;workspace&gt;/</code> was
-reviewed via PR.</p>
+<p><strong>Outcome:</strong> every lakehouse, notebook and warehouse in <code>dev-fin-revenue</code>
+comes from a reviewed manifest under <code>items/</code> that names its owner group,
+description, sensitivity label and tags. Lakehouse manifests also declare
+the OneLake shortcuts they read, and a PR can&#39;t change a shortcut&#39;s
+authentication mode. A daily drift report shows where Fabric no longer
+matches the repo.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Extend the Challenge 01 workflow to items inside each workspace. Item-level controls
-address missing lakehouse descriptions, hard-coded notebook secrets, and unclear
-warehouse column names such as <code>col1</code>.</p>
+<p><a href="challenge-01-workspace-as-code.html">Challenge 01</a> governs workspaces, but
+the items inside them still appear by hand: a lakehouse nobody can explain, a
+storage key pasted into a notebook cell, a warehouse created with a collation
+that can&#39;t change, a shortcut into another workspace that nobody reviewed.
+This challenge gives every item a manifest and a PR check.
+The SPN creates the item on merge, and a daily run compares Fabric with the
+repo.</p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Author item manifests for lakehouses, notebooks, and warehouses.</li>
-<li>Extend <code>schemas/</code> and <code>rules/</code> with item-level governance.</li>
-<li>Provision items idempotently and tied to a workspace manifest.</li>
-<li>Use the <strong>Fabric local MCP</strong> <code>docs_item-definitions</code> and <code>docs_best-practices</code>
-tools to generate item definitions deterministically.</li>
-<li>Use the <strong>Skills for Fabric</strong> <code>spark-authoring-cli</code> and <code>sqldw-authoring-cli</code> to
-scaffold notebook + warehouse contents.</li>
+<li>Describe lakehouses, notebooks and warehouses in manifests under
+<code>items/&lt;workspace&gt;/</code>, validated by <code>schemas/item.schema.json</code>.</li>
+<li>Enforce item rules from <code>rules/items.yaml</code> on every PR with
+<code>scripts/validate_items.py</code>.</li>
+<li>Create and update items on merge with <code>scripts/provision_items.py</code>, which
+calls the Fabric REST APIs as the SPN.</li>
+<li>Report item drift from <code>scripts/drift.py</code>.</li>
+<li>Write item code with the <code>spark-cli</code> and <code>sqldw-cli</code> Skills, and check the
+result from chat with the Fabric Core MCP.</li>
+<li>Declare OneLake shortcuts in lakehouse manifests, choose passthrough or
+delegated authentication for each, and block a mode change in a PR.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Challenges 00 and 01 complete.</li>
-<li>At least one workspace you manage through a manifest.</li>
-<li>Skills installed: <code>spark-authoring-cli</code>, <code>sqldw-authoring-cli</code>.</li>
+<li>Challenges <a href="challenge-00-setup.html">00</a> and
+<a href="challenge-01-workspace-as-code.html">01</a> complete: <code>scripts/validate.py</code>,
+<code>scripts/provision.py</code> and <code>scripts/drift.py</code> run in your repo.</li>
+<li>The SPN&#39;s group, <code>sg-fabric-workspace-provisioner</code>, is enabled in &quot;Service
+principals can call Fabric public APIs&quot;, as in challenge 00. The SPN isn&#39;t a
+Fabric administrator.</li>
+<li>The tenant tag <code>Gold</code> exists. Until you manage tags as code in
+<a href="challenge-09-onelake-catalog-metadata.html">challenge 09</a>, a Fabric
+administrator creates it in OneLake catalog &gt; Govern or the admin portal.</li>
 </ul>
+<p>This challenge works in <code>dev-fin-revenue</code>. Merge its manifest,
+<code>workspaces/dev-fin-revenue.yaml</code>, so that challenge 01&#39;s pipeline creates it:</p>
+<pre><code class="language-yaml">name: dev-fin-revenue
+environment: dev
+team: fin
+domain: dom-fin-corp
+subDomain: sdm-fin-rev
+description: &quot;Development workspace for finance revenue reporting, from raw invoices to gold tables.&quot;
+capacity: contosononprodf2
+region: northeurope
+sensitivityLabel: General
+costCenter: CC-1001
+owners:
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_dev_fin_admin&gt;
+    role: Admin
+    groupName: grp_fabric_dev_fin_admin
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_dev_fin_contributor&gt;
+    role: Contributor
+    groupName: grp_fabric_dev_fin_contributor
+</code></pre>
+<p>Replace the placeholders with your Entra group object IDs. The SPN creates
+the workspace, so it&#39;s an Admin there; Task 4 needs Contributor or higher.</p>
+<p>To install the Core MCP server and the Skills, run from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<p>In a Copilot CLI session, <code>/mcp add</code> adds the server too.</p>
+<p>Tasks 1 and 7 also use the local Fabric MCP server, for its documentation and
+job tools. It needs Node.js 22 or later. Add it from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add fabric-local -- npx -y @microsoft/fabric-mcp@latest server start --mode all
+</code></pre>
 <h2 id="tasks">Tasks</h2>
-<h3 id="task-1-design-the-item-manifest">Task 1 — Design the item manifest</h3>
-<p>Create <code>schemas/item.schema.json</code> covering at least:</p>
+<h3 id="task-1-describe-each-item">Task 1 — Describe each item</h3>
+<p>Add <code>schemas/item.schema.json</code> for manifests saved as
+<code>items/&lt;workspace&gt;/&lt;name&gt;.yaml</code>, one per item:</p>
 <ul>
-<li><code>workspace</code> (must reference an existing workspace manifest by <code>name</code>)</li>
-<li><code>kind</code> (<code>Lakehouse</code> | <code>Notebook</code> | <code>Warehouse</code> to start)</li>
-<li><code>name</code> (kind-specific regex; e.g., <code>^lh_[a-z0-9_]{3,40}$</code> for lakehouses)</li>
-<li><code>description</code> (≥ 60 chars)</li>
-<li><code>sensitivityLabel</code> (optional override; defaults to workspace&#39;s label)</li>
-<li><code>owners</code> (≥ 1, Group preferred)</li>
-<li><code>tags</code> (free-form key/value)</li>
-<li>Per-kind blocks:<ul>
-<li><code>Lakehouse.shortcuts[]</code>, <code>Lakehouse.schemaEnabled</code></li>
-<li><code>Notebook.defaultLanguage</code>, <code>Notebook.attachedLakehouse</code></li>
-<li><code>Warehouse.collation</code>, <code>Warehouse.caseSensitive</code></li>
+<li><code>workspace</code>: matches the folder name and a manifest in <code>workspaces/</code>.</li>
+<li><code>type</code>: <code>Lakehouse</code>, <code>Notebook</code> or <code>Warehouse</code>.</li>
+<li><code>name</code>: the item&#39;s display name.</li>
+<li><code>description</code>: a string. Fabric caps item descriptions at 256 characters.
+The <code>item-description-length</code> rule in Task 2 checks the length, so the
+schema doesn&#39;t.</li>
+<li><code>owner</code>: the accountable group, one of the <code>groupName</code> values in the
+workspace manifest&#39;s <code>owners</code>. The identity that creates an item, the SPN
+here, becomes its owner in Fabric. The documented APIs that change an owner
+cover only some item types, and none takes a group, so the manifest records
+the group.</li>
+<li><code>sensitivityLabel</code>: required. Items don&#39;t inherit the workspace manifest&#39;s
+label.</li>
+<li><code>tags</code>: a list of tag names. Fabric allows up to 10 on an item. The
+<code>item-tags</code> rule in Task 2 checks the count, so the schema doesn&#39;t.</li>
+<li>One block for the type: <code>lakehouse.schemaEnabled</code>, <code>notebook.source</code> (the
+notebook file, in the same folder) or <code>warehouse.collation</code>. Task 7 adds
+<code>lakehouse.shortcuts</code>. The <code>warehouse-must-set-collation</code> rule in Task 2
+checks <code>collation</code>, so the schema accepts a <code>warehouse</code> block without it.</li>
 </ul>
-</li>
-</ul>
-<p>Add an example for each kind under
-<code>challenges/02-items-as-code/starter/items/&lt;workspace&gt;/</code>.</p>
-<h3 id="task-2-extend-rulespolicyyaml">Task 2 — Extend <code>rules/policy.yaml</code></h3>
-<p>Add rules under a new top-level key <code>items:</code>:</p>
+<p>Save this as <code>items/dev-fin-revenue/lh_bronze_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: Lakehouse
+name: lh_bronze_revenue
+description: &quot;Raw invoice and payment extracts from the finance ERP, landed daily and kept unchanged for replay and audit.&quot;
+owner: grp_fabric_dev_fin_admin
+sensitivityLabel: General
+tags: []
+lakehouse:
+  schemaEnabled: true
+</code></pre>
+<p>Add <code>lh_silver_revenue.yaml</code> the same way, with the description &quot;Cleaned and
+deduplicated invoices with standard currency codes, one row per invoice, ready
+for the gold tables.&quot;</p>
+<p>Save the warehouse as <code>items/dev-fin-revenue/wh_gold_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: Warehouse
+name: wh_gold_revenue
+description: &quot;Gold tables for revenue reporting: a date dimension and daily revenue by product, region and currency.&quot;
+owner: grp_fabric_dev_fin_admin
+sensitivityLabel: Confidential
+tags: [Gold]
+warehouse:
+  collation: Latin1_General_100_CI_AS_KS_WS_SC_UTF8
+</code></pre>
+<p>Two settings are fixed when an item is created: whether a lakehouse has
+schemas, and a warehouse&#39;s collation. Challenge 05&#39;s materialized lake views
+need schema-enabled lakehouses, and Fabric can&#39;t yet add schemas to an existing
+lakehouse. This warehouse is case-insensitive. Without a collation, a new
+warehouse takes the workspace&#39;s default, which is the case-sensitive
+<code>Latin1_General_100_BIN2_UTF8</code> unless changed. To change either setting,
+create a new item and move the data.</p>
+<p>Save the notebook&#39;s manifest as
+<code>items/dev-fin-revenue/nb_silver_clean_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: Notebook
+name: nb_silver_clean_revenue
+description: &quot;Cleans bronze invoices into the silver lakehouse: drops rows without a customer, keeps one row per invoice and upper-cases currency codes.&quot;
+owner: grp_fabric_dev_fin_contributor
+sensitivityLabel: General
+tags: []
+notebook:
+  source: nb_silver_clean_revenue.py
+</code></pre>
+<p>Before writing the notebook, check what Fabric expects. Ask the local Fabric
+MCP server:</p>
+<blockquote>
+<p>Use docs_item-definitions and docs_item-api-spec to show what a Notebook definition contains, and which creationPayload fields Lakehouse and Warehouse accept.</p>
+</blockquote>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/spark-cli
+</code></pre>
+<p>Ask it to write <code>items/dev-fin-revenue/nb_silver_clean_revenue.py</code> in the
+Fabric Git source format, with no default lakehouse. The notebook reads
+<code>lh_bronze_revenue.erp.invoices</code>, drops rows without a <code>customer_id</code>, keeps
+one row per <code>invoice_id</code>, trims and upper-cases <code>currency_code</code>, and writes
+<code>lh_silver_revenue.revenue.invoices</code>. Ask for the file only: the provisioner
+creates the notebook in Task 4. The file must start with
+<code># Fabric notebook source</code>, like this:</p>
+<pre><code class="language-python"># Fabric notebook source
+
+# METADATA ********************
+
+# META {
+# META   &quot;kernel_info&quot;: {
+# META     &quot;name&quot;: &quot;synapse_pyspark&quot;
+# META   }
+# META }
+
+# CELL ********************
+
+from pyspark.sql import functions as F
+
+spark.sql(&quot;CREATE SCHEMA IF NOT EXISTS lh_silver_revenue.revenue&quot;)
+
+invoices = (
+    spark.read.table(&quot;lh_bronze_revenue.erp.invoices&quot;)
+    .where(F.col(&quot;customer_id&quot;).isNotNull())
+    .dropDuplicates([&quot;invoice_id&quot;])
+    .withColumn(&quot;currency_code&quot;, F.upper(F.trim(F.col(&quot;currency_code&quot;))))
+)
+
+invoices.write.mode(&quot;overwrite&quot;).saveAsTable(&quot;lh_silver_revenue.revenue.invoices&quot;)
+
+# METADATA ********************
+
+# META {
+# META   &quot;language&quot;: &quot;python&quot;,
+# META   &quot;language_group&quot;: &quot;synapse_pyspark&quot;
+# META }
+</code></pre>
+<p>With no default lakehouse, the notebook names each table as
+<code>lakehouse.schema.table</code> and holds no lakehouse or workspace IDs. If it needs a
+secret, it reads it at run time with
+<code>notebookutils.credentials.getSecret(&quot;https://kv-contoso-fin.vault.azure.net/&quot;, &quot;&lt;secret-name&gt;&quot;)</code>.
+Task 2 adds a rule that fails any PR with a key pasted in.</p>
+<p>From now on, these manifests are the only way the items change. A description
+or tag edited in the portal or from chat is drift, and the next provisioning
+run puts the manifest&#39;s value back.</p>
+<h3 id="task-2-item-rules">Task 2 — Item rules</h3>
+<p>Keep item rules in a file of their own, <code>rules/items.yaml</code>, so that
+<code>rules/policy.yaml</code> and its identical copy <code>api/policy.yaml</code> stay about
+workspaces:</p>
+<pre><code class="language-yaml">namePatterns:
+  Lakehouse: &#39;^lh_[a-z0-9_]{3,40}$&#39;
+  Notebook: &#39;^nb_[a-z0-9_]{3,60}$&#39;
+  Warehouse: &#39;^wh_[a-z0-9_]{3,40}$&#39;
+description:
+  minLength: 30
+  maxLength: 256
+maxTags: 10
+environments: [sbx, dev]
+immutableFields:
+  Lakehouse: [lakehouse.schemaEnabled]
+  Warehouse: [warehouse.collation]
+secretPatterns:
+  - &#39;AccountKey=&#39;
+  - &#39;SharedAccessSignature=&#39;
+  - &#39;sig=[A-Za-z0-9%]{20,}&#39;
+  - &#39;client_secret\s*=(?!\s*notebookutils\.credentials\.getSecret\()&#39;
+  - &#39;PRIVATE KEY-----&#39;
+</code></pre>
+<p>Add a <code>rules</code> list in the format of <code>rules/policy.yaml</code>, with one entry for
+each rule below, each with <code>severity: block</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Fails when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>item-manifest-path</code></td>
+<td>The file isn&#39;t at <code>items/&lt;workspace&gt;/&lt;name&gt;.yaml</code>, or <code>workspaces/</code> has no manifest for <code>&lt;workspace&gt;</code>.</td>
+</tr>
+<tr>
+<td><code>item-schema</code></td>
+<td>The manifest doesn&#39;t match <code>schemas/item.schema.json</code>.</td>
+</tr>
+<tr>
+<td><code>item-naming</code></td>
+<td>The name doesn&#39;t match the pattern for its type.</td>
+</tr>
+<tr>
+<td><code>item-description-length</code></td>
+<td>The description is shorter than 30 or longer than 256 characters.</td>
+</tr>
+<tr>
+<td><code>item-owner-group</code></td>
+<td><code>owner</code> isn&#39;t the <code>groupName</code> of a Group in the workspace manifest&#39;s <code>owners</code>.</td>
+</tr>
+<tr>
+<td><code>item-label-at-least-workspace</code></td>
+<td>The label isn&#39;t in <code>approvedSensitivityLabels</code> in <code>rules/policy.yaml</code>, or comes before the workspace manifest&#39;s label in that list.</td>
+</tr>
+<tr>
+<td><code>item-tags</code></td>
+<td>There are more than 10 tags. With <code>LIVE_CHECKS=true</code>, also a tag that List Tags doesn&#39;t return.</td>
+</tr>
+<tr>
+<td><code>item-environment</code></td>
+<td>The workspace manifest&#39;s <code>environment</code> isn&#39;t <code>sbx</code> or <code>dev</code>.</td>
+</tr>
+<tr>
+<td><code>notebook-source-format</code></td>
+<td>The notebook file is missing, doesn&#39;t start with <code># Fabric notebook source</code>, or sets <code>default_lakehouse</code> in its metadata.</td>
+</tr>
+<tr>
+<td><code>notebook-no-hardcoded-secret</code></td>
+<td>The notebook file matches an entry in <code>secretPatterns</code>.</td>
+</tr>
+<tr>
+<td><code>warehouse-must-set-collation</code></td>
+<td>A warehouse manifest has no <code>collation</code>.</td>
+</tr>
+<tr>
+<td><code>immutable-field-changed</code></td>
+<td>A field in <code>immutableFields</code> differs from the manifest on <code>main</code>, read with <code>git show origin/main:&lt;path&gt;</code>. If the file isn&#39;t on <code>main</code> yet, the rule passes.</td>
+</tr>
+</tbody></table>
+<p>Items reach <code>stg</code> and <code>prd</code> through deployment pipelines in
+<a href="challenge-08-deployment-pipelines.html">challenge 08</a>, so <code>items/</code> covers
+only <code>sbx</code> and <code>dev</code> workspaces.
+<a href="challenge-09-onelake-catalog-metadata.html">Challenge 09</a> keeps production
+item descriptions and tags in <code>catalog/</code>.</p>
+<h3 id="task-3-check-every-pr">Task 3 — Check every PR</h3>
+<p>Write <code>scripts/validate_items.py</code>, modeled on <code>scripts/validate.py</code>. It checks
+the manifests under <code>items/</code> and writes <code>items-report.md</code>. It exits 0 when
+every rule passes, 1 on a failure and 2 when a live check gets a 401 or 403.
+Add <code>items-report.md</code> to <code>.gitignore</code>.</p>
+<p>With <code>--changed-only</code>, check each changed manifest and each manifest whose
+<code>notebook.source</code> file changed. When <code>workspaces/&lt;workspace&gt;.yaml</code> changed,
+check every manifest in <code>items/&lt;workspace&gt;/</code>. Like <code>validate.py</code>, check every
+manifest when a file under <code>rules/</code>, <code>schemas/</code> or <code>scripts/</code> changes, or when
+<code>git diff</code> fails. A list of changed manifests alone misses a PR that changes
+only a notebook or only a workspace&#39;s label.</p>
+<p>In <code>.github/workflows/validate.yml</code>, add <code>&#39;items/**&#39;</code> to
+<code>on.pull_request.paths</code>, and add two steps at the end of the job:</p>
+<pre><code class="language-yaml">      - name: Validate items
+        if: ${{ !cancelled() }}
+        env:
+          LIVE_CHECKS: ${{ vars.LIVE_CHECKS || &#39;false&#39; }}
+        run: python scripts/validate_items.py --changed-only
+
+      - name: Sticky PR comment (items)
+        if: ${{ !cancelled() &amp;&amp; hashFiles(&#39;items-report.md&#39;) != &#39;&#39; }}
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: item-validation
+          path: items-report.md
+</code></pre>
+<p><code>!cancelled()</code> runs the item checks even when the workspace checks fail, so a
+PR shows both reports. It skips them when the run is canceled.</p>
+<p>Open a PR with the files from Tasks 1 to 3, and merge it when the check
+passes.</p>
+<p><strong>Deliberate failure:</strong> open a second PR that cuts the notebook&#39;s description
+to 20 characters, adds <code>AccountKey=not-a-real-key</code> to its source, and changes
+the warehouse&#39;s collation to <code>Latin1_General_100_BIN2_UTF8</code>. All three must
+fail.</p>
+<h3 id="task-4-provision-items-on-merge">Task 4 — Provision items on merge</h3>
+<p>The workflow runs unattended as the SPN, and no MCP tool runs there, so the
+provisioner calls the Fabric REST APIs. Write <code>scripts/provision_items.py</code>:</p>
+<ol>
+<li>Add item helpers to <code>scripts/_fabric.py</code>, built on <code>_request</code> and <code>_paged</code>
+so they keep its retries and raise <code>AuthError</code> on 401 or 403:
+<code>list_items</code>, <code>get_item</code>, <code>create_item</code>, <code>update_item</code>,
+<code>get_item_definition</code>, <code>update_item_definition</code>, <code>apply_item_tags</code> and
+<code>unapply_item_tags</code>.</li>
+<li>For each folder under <code>items/</code>, find the workspace with
+<code>get_workspace_by_name</code>. If the SPN can&#39;t see it, fail that folder&#39;s
+manifests and go on.</li>
+<li>Call List Items once per workspace, and match manifests on type and display
+name.</li>
+<li>Create each missing item with Create Item
+(<code>POST /v1/workspaces/{workspaceId}/items</code>). A lakehouse gets
+<code>&quot;creationPayload&quot;: {&quot;enableSchemas&quot;: true}</code>, because REST doesn&#39;t enable
+schemas unless asked. A warehouse gets
+<code>&quot;creationPayload&quot;: {&quot;defaultCollation&quot;: &quot;&lt;collation&gt;&quot;}</code>, as in the
+collation article&#39;s Create Item sample. The Create Warehouse reference
+names the field <code>collationType</code>, so after creating the warehouse, read
+<code>properties.collationType</code> with Get Warehouse and fail the entry if it
+differs. A notebook gets a definition with one part, <code>notebook-content.py</code>,
+holding the file as <code>InlineBase64</code>. A request can&#39;t carry both a definition
+and a creation payload. Create Item can answer 202 with an empty body, and
+<code>_request</code> returns it as is: poll the <code>Location</code> URL, honoring
+<code>Retry-After</code>, until the operation succeeds or fails.</li>
+<li>For existing items, read the description and tags with Get Item, and update
+a changed description with Update Item. For a notebook, compare the
+<code>notebook-content.py</code> part of Get Item Definition with the file, and call
+Update Item Definition when they differ. Both calls can answer 202: poll
+them as in step 4. When Get Item Definition&#39;s operation succeeds, read the
+definition with Get Operation Result.</li>
+<li>Map tag names to IDs with one List Tags call, as <code>provision.py</code> does. Apply
+missing tags with Apply Tags and remove extra ones with Unapply Tags.</li>
+</ol>
+<p>Write only what changed. Apply Tags and Unapply Tags need Contributor or higher
+on the workspace. The tag APIs allow 25 requests a minute, so back off on HTTP
+429; <code>_fabric.py</code> already honors <code>Retry-After</code>.</p>
+<p>Exit 0 when every manifest applied, 1 when any manifest failed, and 3 on a 401
+or 403, which stops the run, as <code>provision.py</code> does. With <code>DRY_RUN=true</code>, log
+the plan and call no API. Never delete an item: one without a manifest shows up
+in the drift report, and a person decides what to do with it.</p>
+<p>The provisioner doesn&#39;t set sensitivity labels: the SPN isn&#39;t in a label
+publishing policy, so it can&#39;t apply one. Create Item accepts a
+<code>sensitivityLabelSettings</code> object, but leave it out: its default strategy,
+<code>ApplyOrFail</code>, fails the whole request when the label can&#39;t be applied, and
+the other strategy, <code>Ignore</code>, creates the item without the label. Apply each
+item&#39;s label by hand in its settings.
+<a href="challenge-03-domains-capacities-sensitivity.html">Challenge 03</a>, Task 5,
+covers the other routes. Its route 1, the domain&#39;s default label, may already
+label a new lakehouse, notebook or warehouse. That route never replaces a
+label someone applied by hand, and it skips semantic models and reports. If
+route 1 applied a higher label than the manifest&#39;s, leave it: item drift flags
+only a lower one.</p>
+<p>Once <a href="challenge-08-deployment-pipelines.html">challenge 08</a> connects
+<code>dev-fin-revenue</code> to Git, Git owns the notebook&#39;s content and each item&#39;s
+description: stop updating them there, and keep tags.</p>
+<p>In <code>.github/workflows/provision.yml</code>, add <code>&#39;items/**&#39;</code> to <code>paths</code>, and add this
+step after &quot;Provision workspaces&quot;:</p>
+<pre><code class="language-yaml">      - name: Provision items
+        env:
+          DRY_RUN: ${{ vars.DRY_RUN || &#39;false&#39; }}
+        run: python scripts/provision_items.py
+</code></pre>
+<p>Merging this change starts the workflow, because it touches <code>scripts/**</code>.
+Check that the four items exist, then run the workflow again from the Actions
+tab. In the second run, the <strong>Provision items</strong> step must write nothing.
+<strong>Provision workspaces</strong> still updates each workspace&#39;s description and
+capacity on every run.</p>
+<h3 id="task-5-report-item-drift">Task 5 — Report item drift</h3>
+<p>Extend <code>check()</code> in <code>scripts/drift.py</code>. For each managed workspace with a
+folder under <code>items/</code>, take its ID from the inventory <code>check()</code> already builds.
+Skip a workspace the SPN can&#39;t see: <code>drift.py</code> already lists it as not visible.
+Call List Items, then Get Item for each item. Skip <code>SQLEndpoint</code> items, which
+Fabric creates with each lakehouse.</p>
+<p>Report:</p>
 <ul>
-<li><code>naming-per-kind</code> (regex by <code>kind</code>)</li>
-<li><code>description-min-length</code> (≥ 60)</li>
-<li><code>lakehouse-must-have-owner-group</code></li>
-<li><code>notebook-no-hardcoded-secret</code> (regex check against the notebook payload)</li>
-<li><code>warehouse-must-set-collation</code></li>
-<li><code>sensitivity-inherits-or-stricter</code> (item label must be ≥ workspace label)</li>
+<li>items with no manifest, and manifests with no item;</li>
+<li>descriptions and tags that differ from the manifest;</li>
+<li>items with no sensitivity label.</li>
 </ul>
-<p>Document the new rules in your team&#39;s <code>challenge.md</code> notes.</p>
-<h3 id="task-3-extend-the-validator">Task 3 — Extend the validator</h3>
-<p>Edit <code>scripts/validate.py</code> (or add <code>scripts/validate_items.py</code> for clarity) to:</p>
-<ol>
-<li>Load all <code>items/**/*.yaml</code> manifests.</li>
-<li>Validate against <code>schemas/item.schema.json</code>.</li>
-<li>Enforce the new policy rules.</li>
-<li>Emit findings into the existing sticky comment, grouped by file.</li>
-</ol>
-<h3 id="task-4-extend-the-provisioner">Task 4 — Extend the provisioner</h3>
-<p>Edit <code>scripts/provision.py</code> (or add <code>scripts/provision_items.py</code>) to:</p>
-<ol>
-<li>For each item manifest, look up its parent workspace by display name.</li>
-<li>Idempotently create the item if absent, update if present.</li>
-<li>Use <code>core_create-item</code> semantics: load the JSON item definition from the
-manifest, POST to <code>/workspaces/{ws}/items</code>, poll long-running operations.</li>
-<li>Apply role assignments and tags.</li>
-</ol>
-<p>Use the <strong>Fabric local MCP</strong> <code>docs_item-definitions</code> tool <em>at design time</em> to
-pull the canonical schema for each item kind into your manifest examples.</p>
-<h3 id="task-5-scaffold-real-content-with-skills">Task 5 — Scaffold real content with Skills</h3>
-<p>For lakehouses and notebooks, use <strong><code>spark-authoring-cli</code></strong> from chat:</p>
-<pre><code>@spark-authoring-cli In workspace &quot;dev-plt-myteam-playground&quot;, scaffold a notebook
-&quot;nb_silver_clean&quot; that reads &quot;lh_bronze_raw.events&quot; and writes to
-&quot;lh_silver_clean.events_clean&quot; with deduplication on (event_id, timestamp).
+<p>Once challenge 03 has added <code>rules/labels.yaml</code>, also flag an item whose label
+has a lower <code>priority</code> there than its manifest&#39;s label. Challenge 03 checks
+the label floor across the workspace.</p>
+<p>Write the findings under <code>## Items</code>, add an &quot;Items with drift&quot; bullet to the
+summary, and count them as drift in what <code>check()</code> returns.</p>
+<p>When it finds drift, <code>drift.py</code> exits 2, and the shipped <code>drift.yml</code> opens a
+new issue, &quot;Fabric workspace drift detected&quot;, labeled <code>drift</code> and
+<code>governance</code>, with the report as its body. Each run opens a new issue until the
+drift is gone, and the workflow never closes them, so close them yourself after
+a clean rerun. On 401 or 403 <code>drift.py</code> exits 3, which fails the job instead;
+keep those codes for the new checks.</p>
+<h3 id="task-6-build-the-gold-tables-and-check-from-chat">Task 6 — Build the gold tables and check from chat</h3>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Fabric Data Warehouse MCP server, which <code>/sqldw-cli</code> uses to run T-SQL — <a href="https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server" target="_blank" rel="noopener">Learn</a>. GA route: save the DDL below as <code>items/dev-fin-revenue/wh_gold_revenue.sql</code> yourself and run it in the warehouse&#39;s SQL query editor.</p>
+</blockquote>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/sqldw-cli
 </code></pre>
-<p>For warehouses, use <strong><code>sqldw-authoring-cli</code></strong>:</p>
-<pre><code>@sqldw-authoring-cli In workspace &quot;dev-plt-myteam-playground&quot;, create a warehouse
-&quot;wh_marts_finance&quot; with a &quot;dim_date&quot; dimension table and a &quot;fact_orders&quot; fact
-table. Set collation Latin1_General_100_CI_AS_SC_UTF8.
+<p>Ask it to create two tables in <code>wh_gold_revenue</code>, and to save the DDL to
+<code>items/dev-fin-revenue/wh_gold_revenue.sql</code>:</p>
+<pre><code class="language-sql">CREATE TABLE dbo.dim_date (
+    date_key int NOT NULL,
+    calendar_date date NOT NULL,
+    calendar_year smallint NOT NULL,
+    calendar_quarter smallint NOT NULL,
+    calendar_month smallint NOT NULL,
+    month_name varchar(9) NOT NULL
+);
+
+CREATE TABLE dbo.fact_revenue (
+    date_key int NOT NULL,
+    product_id varchar(20) NOT NULL,
+    region_code varchar(10) NOT NULL,
+    currency_code char(3) NOT NULL,
+    invoice_count int NOT NULL,
+    revenue_amount decimal(18, 2) NOT NULL
+);
 </code></pre>
-<p>Commit the scaffolded artifacts under <code>items/&lt;workspace&gt;/</code> and open the PR.</p>
-<h3 id="task-6-add-an-itemsyml-workflow">Task 6 — Add an <code>items.yml</code> workflow</h3>
-<p>Add <code>.github/workflows/items.yml</code>, modelled on <code>validate.yml</code>, with <code>paths:</code>
-filters for <code>items/**</code>, <code>schemas/item.schema.json</code>, and <code>scripts/validate_items.py</code>.</p>
-<p>Wire item provisioning into <code>provision.yml</code> (same merge → environment gate
-→ apply flow as Challenge 01).</p>
+<p>The Skill connects as you, so you need a role in <code>dev-fin-revenue</code> through one
+of its owner groups. Merge the <code>.sql</code> file through a PR: it&#39;s the reviewed
+record of the schema, because the provisioner doesn&#39;t run DDL. From challenge
+08, Git integration stores the warehouse schema as a SQL database project.</p>
+<p>Then ask the Core MCP:</p>
+<blockquote>
+<p>List the items in dev-fin-revenue with each one&#39;s description, sensitivity label and tags. Then get the definition of nb_silver_clean_revenue, decode notebook-content.py, and compare it with items/dev-fin-revenue/nb_silver_clean_revenue.py in this repo.</p>
+</blockquote>
+<p>The answer comes from <code>list_items</code>, <code>get_item</code> and <code>get_item_definition</code>. If it
+shows no sensitivity label for an item, check with Get Item over REST.
+Promoting these items to <code>stg-fin-revenue</code> and <code>prd-fin-revenue</code> is
+<a href="challenge-08-deployment-pipelines.html">challenge 08</a>.</p>
+<h3 id="task-7-declare-shortcuts-and-their-authentication-mode">Task 7 — Declare shortcuts and their authentication mode</h3>
+<p>Finance keeps exchange rates once, in a shared reference lakehouse, and other
+lakehouses read them through OneLake shortcuts instead of copying them. A
+shortcut is item configuration, so it gets a manifest entry and a PR check.
+Its authentication mode decides whose identity reads the target, though T-SQL
+in its default mode reads a passthrough shortcut as the lakehouse owner. An
+existing shortcut&#39;s mode can&#39;t change.</p>
+<p>First, add the reference data. Save <code>workspaces/dev-fin-core.yaml</code>:</p>
+<pre><code class="language-yaml">name: dev-fin-core
+environment: dev
+team: fin
+domain: dom-fin-corp
+subDomain: sdm-fin-rev
+description: &quot;Development workspace for shared finance reference data, such as exchange rates, read by other finance workspaces.&quot;
+capacity: contosononprodf2
+region: northeurope
+sensitivityLabel: General
+costCenter: CC-1001
+owners:
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_dev_fin_admin&gt;
+    role: Admin
+    groupName: grp_fabric_dev_fin_admin
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_dev_fin_contributor&gt;
+    role: Contributor
+    groupName: grp_fabric_dev_fin_contributor
+</code></pre>
+<p>Save the lakehouse as <code>items/dev-fin-core/lh_fin_ref.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-core
+type: Lakehouse
+name: lh_fin_ref
+description: &quot;Shared finance reference data, such as exchange rates, that other finance lakehouses read through OneLake shortcuts.&quot;
+owner: grp_fabric_dev_fin_admin
+sensitivityLabel: General
+tags: []
+lakehouse:
+  schemaEnabled: true
+</code></pre>
+<p>Save the notebook&#39;s manifest as <code>items/dev-fin-core/nb_fin_ref_load.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-core
+type: Notebook
+name: nb_fin_ref_load
+description: &quot;Loads sample exchange rates into lh_fin_ref.finance.fx_rates. In this lab it writes fixed rows instead of reading a rates feed.&quot;
+owner: grp_fabric_dev_fin_contributor
+sensitivityLabel: General
+tags: []
+notebook:
+  source: nb_fin_ref_load.py
+</code></pre>
+<p>Save the notebook as <code>items/dev-fin-core/nb_fin_ref_load.py</code>:</p>
+<pre><code class="language-python"># Fabric notebook source
+
+# METADATA ********************
+
+# META {
+# META   &quot;kernel_info&quot;: {
+# META     &quot;name&quot;: &quot;synapse_pyspark&quot;
+# META   }
+# META }
+
+# CELL ********************
+
+from datetime import date
+
+from pyspark.sql import functions as F
+
+spark.sql(&quot;CREATE SCHEMA IF NOT EXISTS lh_fin_ref.finance&quot;)
+
+rates = spark.createDataFrame(
+    [
+        (&quot;GBP&quot;, date(2026, 11, 2), 1.0),
+        (&quot;CHF&quot;, date(2026, 11, 2), 1.12),
+        (&quot;SEK&quot;, date(2026, 11, 2), 13.6),
+        (&quot;JPY&quot;, date(2026, 11, 2), 190.5),
+    ],
+    [&quot;currency_code&quot;, &quot;rate_date&quot;, &quot;rate&quot;],
+)
+
+(
+    rates.withColumn(&quot;rate&quot;, F.col(&quot;rate&quot;).cast(&quot;decimal(18,6)&quot;))
+    .write.mode(&quot;overwrite&quot;)
+    .saveAsTable(&quot;lh_fin_ref.finance.fx_rates&quot;)
+)
+
+# METADATA ********************
+
+# META {
+# META   &quot;language&quot;: &quot;python&quot;,
+# META   &quot;language_group&quot;: &quot;synapse_pyspark&quot;
+# META }
+</code></pre>
+<p>The rates are sample values, in units of each currency per one GBP. Merge the
+four files in one PR: <code>provision.yml</code> creates the workspace, then its two
+items. Then run the notebook once. Ask the local server:</p>
+<blockquote>
+<p>Run nb_fin_ref_load in dev-fin-core with jobs_run-on-demand-item-job and job type RunNotebook, then check it with jobs_get-item-job-instance until it finishes.</p>
+</blockquote>
+<p>The job tools run as you, so you need a role in <code>dev-fin-core</code> through one of
+its owner groups.</p>
+<p>Next, declare the shortcut. Add an optional <code>lakehouse.shortcuts</code> list to
+<code>schemas/item.schema.json</code>, with these fields in each entry:</p>
+<ul>
+<li><code>path</code>: where the shortcut appears, ending in its name, such as
+<code>Tables/dbo/fx_rates</code>.</li>
+<li><code>target</code>: <code>onelake://&lt;workspace&gt;/&lt;item&gt;/&lt;path&gt;</code> for a OneLake target, or an
+<code>https://</code> URL for external storage.</li>
+<li><code>mode</code>: <code>passthrough</code> or <code>delegated</code>.</li>
+<li><code>justification</code>: say who reads through the connection&#39;s identity, and why.
+The <code>shortcut-delegated-justified</code> rule requires it for <code>delegated</code>, so the
+schema doesn&#39;t.</li>
+</ul>
+<p>The lakehouse&#39;s <code>owner</code> owns its shortcuts. Add the shortcut to
+<code>items/dev-fin-revenue/lh_silver_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: Lakehouse
+name: lh_silver_revenue
+description: &quot;Cleaned and deduplicated invoices with standard currency codes, one row per invoice, ready for the gold tables.&quot;
+owner: grp_fabric_dev_fin_admin
+sensitivityLabel: General
+tags: []
+lakehouse:
+  schemaEnabled: true
+  shortcuts:
+    - path: Tables/dbo/fx_rates
+      target: onelake://dev-fin-core/lh_fin_ref/Tables/finance/fx_rates
+      mode: passthrough
+</code></pre>
+<p>The shortcut goes in <code>dbo</code> because every schema-enabled lakehouse has that
+schema, while <code>revenue</code> exists only after the silver notebook runs.</p>
+<p>Add three rules to <code>rules/items.yaml</code>, each with <code>severity: block</code>, and check
+them in <code>scripts/validate_items.py</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Fails when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>shortcut-target-declared</code></td>
+<td>An <code>onelake://</code> target names a workspace with no manifest in <code>workspaces/</code>, a workspace whose <code>environment</code> differs from the lakehouse&#39;s workspace, or an item with no manifest under <code>items/&lt;workspace&gt;/</code>.</td>
+</tr>
+<tr>
+<td><code>shortcut-delegated-justified</code></td>
+<td>A <code>delegated</code> entry has no <code>justification</code>, or an <code>https://</code> target isn&#39;t <code>delegated</code>.</td>
+</tr>
+<tr>
+<td><code>shortcut-mode-changed</code></td>
+<td>An entry&#39;s <code>mode</code> differs from the entry with the same <code>path</code> in the manifest on <code>main</code>. If the file or the entry isn&#39;t on <code>main</code> yet, the rule passes.</td>
+</tr>
+</tbody></table>
+<p>The environment check keeps a dev lakehouse from reading production data
+through a shortcut.</p>
+<p>Then add a shortcut pass to <code>scripts/provision_items.py</code>, after every item
+exists:</p>
+<ol>
+<li>Add <code>list_shortcuts</code> and <code>create_shortcut</code> to <code>scripts/_fabric.py</code>, built
+on <code>_request</code> and <code>_paged</code>. List Shortcuts is
+<code>GET /v1/workspaces/{workspaceId}/items/{itemId}/shortcuts</code>.</li>
+<li>List the shortcuts of each lakehouse whose manifest has <code>shortcuts</code>, once
+per lakehouse.</li>
+<li>For an <code>onelake://</code> target, find the workspace with <code>get_workspace_by_name</code>
+and the item with List Items. If either is missing, fail that entry, so the
+run exits 1, and go on.</li>
+<li>Create each missing <code>passthrough</code> shortcut, as in the request below.</li>
+<li>If a shortcut at an entry&#39;s path points somewhere else, fail the entry.
+Never send <code>CreateOrOverwrite</code>, and never delete a shortcut: as with items,
+a person decides.</li>
+<li>Skip <code>delegated</code> entries, and log that a person must create them.</li>
+</ol>
+<p>For <code>fx_rates</code>, split <code>path</code> into the folder and the name, and send no
+<code>connectionId</code>:</p>
+<pre><code class="language-text">POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{lakehouseId}/shortcuts?shortcutConflictPolicy=Abort
+</code></pre>
+<pre><code class="language-json">{
+  &quot;path&quot;: &quot;Tables/dbo&quot;,
+  &quot;name&quot;: &quot;fx_rates&quot;,
+  &quot;target&quot;: {
+    &quot;oneLake&quot;: {
+      &quot;workspaceId&quot;: &quot;&lt;id-of-dev-fin-core&gt;&quot;,
+      &quot;itemId&quot;: &quot;&lt;id-of-lh_fin_ref&gt;&quot;,
+      &quot;path&quot;: &quot;Tables/finance/fx_rates&quot;
+    }
+  }
+}
+</code></pre>
+<p>Creating a shortcut needs Write on the lakehouse and Read on the target. The
+SPN created both workspaces, so it&#39;s an Admin in each. With passthrough,
+OneLake reads the target as the user who reads <code>fx_rates</code>, for example from a
+notebook, so that user needs read access to <code>lh_fin_ref</code>. The two workspaces
+share owner groups, so their members have it.</p>
+<p>T-SQL reads differently. The lakehouse&#39;s SQL analytics endpoint starts in
+delegated identity mode: it reads the target as the lakehouse owner, and its
+SQL permissions decide who sees the rows. The owner is the SPN, because it
+created the lakehouse, and Learn&#39;s troubleshooting for these queries says the
+owner can&#39;t be a service principal. Before you query <code>fx_rates</code> with T-SQL, a
+member of <code>grp_fabric_dev_fin_admin</code>, the lakehouse&#39;s <code>owner</code> in its manifest,
+takes it over: in the lakehouse&#39;s settings, on the <strong>About</strong> tab, select
+<strong>Take over</strong>. That needs read and write permissions on the lakehouse. The new
+owner also needs read access to <code>lh_fin_ref</code>.</p>
+<p>Merge these changes in one PR. The provisioner creates <code>fx_rates</code>, and a
+second run leaves it alone.</p>
+<p>The provisioner creates only passthrough shortcuts, because the Create
+Shortcut reference documents no mode field. Its OneLake target takes an
+optional <code>connectionId</code>, but the reference doesn&#39;t say that one makes a
+shortcut delegated. A person creates delegated shortcuts in the lakehouse
+explorer: under <strong>Connection method</strong>, choose <strong>Delegated identity</strong> instead of
+<strong>Pass-through (default)</strong>, then choose the connection&#39;s authentication kind,
+such as an organizational account or a service principal.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-28): Delegated OneLake shortcuts — <a href="https://learn.microsoft.com/fabric/fundamentals/whats-new#features-currently-in-preview" target="_blank" rel="noopener">Learn</a>. GA route: passthrough authentication.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Passthrough</th>
+<th>Delegated</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Identity that reads the target</td>
+<td>The user who reads the shortcut, except T-SQL in delegated identity mode (the default) and Direct Lake over SQL, which read as the item owner</td>
+<td>A connection&#39;s identity, such as an organizational account or a service principal</td>
+</tr>
+<tr>
+<td>Who needs access to the target</td>
+<td>Every reader, or the item owner for those engines</td>
+<td>The connection&#39;s identity</td>
+</tr>
+<tr>
+<td>What a reader sees</td>
+<td>What they can read at the target</td>
+<td>The intersection of their access at the shortcut and the connection identity&#39;s access at the target</td>
+</tr>
+<tr>
+<td>OneLake in the same tenant</td>
+<td>Default</td>
+<td>Optional, chosen at creation</td>
+</tr>
+<tr>
+<td>OneLake in another tenant, or external storage such as S3 or ADLS</td>
+<td>Not available</td>
+<td>Always</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>GA</td>
+<td>Preview for OneLake to OneLake</td>
+</tr>
+</tbody></table>
+<p>To switch a shortcut between modes, Learn says to delete it and create it
+again. List Shortcuts documents no mode field either, so the manifest is the
+record of each shortcut&#39;s mode, and <code>shortcut-mode-changed</code> stops a PR from
+changing it. To change a mode, use two PRs. The first removes the entry. After
+it merges, a person deletes the shortcut in the lakehouse explorer or with the
+Core MCP&#39;s <code>onelake_delete_shortcut</code>, which keeps the target data. The second
+PR adds the entry back with the new mode.</p>
+<p>Check the result from chat. Ask the Core MCP:</p>
+<blockquote>
+<p>List the shortcuts in lh_silver_revenue in dev-fin-revenue, then get fx_rates and show its target.</p>
+</blockquote>
+<p>The answer comes from <code>onelake_list_shortcuts</code> and <code>onelake_get_shortcut</code>. In
+the lakehouse explorer, <code>fx_rates</code> appears under <code>Tables/dbo</code> and shows the
+four rates.</p>
+<p><strong>Deliberate failure:</strong> open a PR that changes the entry&#39;s <code>mode</code> to
+<code>delegated</code> with no <code>justification</code>, and adds a <code>passthrough</code> entry at
+<code>Tables/dbo/fx_rates_old</code> with the target
+<code>onelake://dev-fin-core/lh_fin_reference/Tables/finance/fx_rates</code>. All three
+shortcut rules must fail.</p>
+<p><a href="challenge-10-onelake-security-as-code.html">Challenge 10</a>, Task 5, adds
+shortcut drift to <code>drift.py</code> and has the security team approve delegated
+shortcuts. Once challenge 08 connects <code>dev-fin-revenue</code> to Git, the
+lakehouse&#39;s shortcuts are also stored in its <code>shortcuts.metadata.json</code>, and a
+Git update creates, updates or deletes shortcuts to match that file. Git then
+owns them, as it owns the notebook&#39;s content: remove the shortcut pass, and
+change a shortcut in the manifest and in that file in the same PR, so the
+rules still review it.</p>
+<p>Deployment pipelines remap a OneLake shortcut whose target is in the same
+workspace, but never auto-bind a reference to an item in another workspace
+(<a href="https://learn.microsoft.com/fabric/cicd/cross-workspace-dependency-binding#dependency-binding-compatibility" target="_blank" rel="noopener">Learn</a>),
+so each later stage&#39;s <code>fx_rates</code> still points at <code>dev-fin-core</code>. If a pipeline
+deploys this lakehouse, update it after each deployment, in the portal or with
+the OneLake APIs, because each one overwrites the target lakehouse&#39;s shortcuts.</p>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> At least one lakehouse, one notebook, and one warehouse exist in your
-workspace because a manifest under <code>items/</code> was merged.</li>
-<li class="task"><input disabled="" type="checkbox"> An item manifest with a missing description blocks the PR.</li>
-<li class="task"><input disabled="" type="checkbox"> The agent (via local MCP) can fetch the item definition for any of your
-items and the JSON matches the manifest you committed.</li>
+<li class="task"><input disabled="" type="checkbox"> The four items in <code>dev-fin-revenue</code> and the two in <code>dev-fin-core</code> exist
+with the descriptions, tags and labels from their manifests.</li>
+<li class="task"><input disabled="" type="checkbox"> The three changes in the Task 3 deliberate failure each fail validation.</li>
+<li class="task"><input disabled="" type="checkbox"> In a second provisioning run, the Provision items step writes nothing.</li>
+<li class="task"><input disabled="" type="checkbox"> An item you create by hand appears under <code>## Items</code> in the drift report,
+and the provisioner leaves it alone.</li>
+<li class="task"><input disabled="" type="checkbox"> A tag you remove in the portal shows up as drift, and a manual
+<code>provision.yml</code> run puts it back.</li>
+<li class="task"><input disabled="" type="checkbox"> From chat, the Core MCP confirms that the notebook in Fabric matches
+<code>items/dev-fin-revenue/nb_silver_clean_revenue.py</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>fx_rates</code> appears under <code>Tables/dbo</code> in <code>lh_silver_revenue</code> with the
+rows of <code>lh_fin_ref.finance.fx_rates</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> The Task 7 deliberate failure fails all three shortcut rules.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li><strong>Table-level governance for lakehouses.</strong> Add an optional <code>tables:</code> block to
-the lakehouse manifest with required column descriptions; validate by running
-a notebook (in dry-run mode) that introspects the lakehouse schema.</li>
-<li><strong>OneSecurity for warehouses.</strong> Capture row- and column-level security policies
-in the warehouse manifest; apply via SQLDW skill.</li>
-<li><strong><code>bulk_move_items</code>.</strong> Add a <code>folder:</code> field to item manifests and reconcile
-using <code>bulk_move_items</code> so items end up in the right folder.</li>
+<li><strong>Column descriptions.</strong> Challenge 09&#39;s stretch goal for table and column
+descriptions also applies to the silver and gold tables here.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Fabric Data Warehouse MCP server, which <code>/sqldw-cli</code> uses to run T-SQL — <a href="https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server" target="_blank" rel="noopener">Learn</a>. GA route: run the statements in the SQL query editor.</p>
+</blockquote>
+<ul>
+<li><strong>Row-level security.</strong> Ask <code>/sqldw-cli</code> for a security policy on
+<code>fact_revenue</code> that filters rows by <code>region_code</code>, and keep the DDL in
+<code>wh_gold_revenue.sql</code>.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Workspace folder REST APIs — <a href="https://learn.microsoft.com/rest/api/fabric/core/folders/create-folder" target="_blank" rel="noopener">Learn</a>. GA route: none; stretch task.</p>
+</blockquote>
+<ul>
+<li><strong>Folders.</strong> Add an optional <code>folder</code> to the manifest. Have the provisioner
+create missing folders and move items into them with Bulk Move Items, up to
+50 items per call. The Core MCP tools are <code>create_folder</code> and
+<code>bulk_move_items</code>.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-01): Item relations API (beta) — <a href="https://learn.microsoft.com/rest/api/fabric/core/items" target="_blank" rel="noopener">Learn</a>. GA route: the scanner API&#39;s lineage output (Power BI admin API; no Fabric API yet), which documents only data sources and upstream dataflows, datamarts and datasets, not lakehouses, notebooks or warehouses.</p>
+</blockquote>
+<ul>
+<li><strong>Lineage check.</strong> In <code>drift.py</code>, call
+<a href="https://learn.microsoft.com/rest/api/fabric/core/items/get-upstream-relations(beta)" target="_blank" rel="noopener">Get Upstream Relations</a>
+with <code>beta=true</code> for each item that has a manifest, and flag any upstream
+item that has none.</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li><strong>Local MCP first.</strong> Use <code>docs_item-definitions</code> and <code>docs_api-examples</code> to get
-payload shapes. Pull the schema, fill in the manifest, then commit.</li>
-<li><strong>Core MCP for verification.</strong> After provisioning, ask
-<code>&quot;Get the definition of &lt;item&gt; in &lt;workspace&gt;&quot;</code> and diff against the manifest.</li>
+<li>The local server&#39;s <code>docs_</code> tools read bundled documentation and never touch
+your tenant.</li>
+<li><code>create_item</code> and <code>update_item</code> work from chat, but an item or description
+changed that way is drift until a manifest says so. Try things in chat, then
+put the result in a manifest.</li>
+<li><code>get_item_definition</code> returns each part in Base64. Ask Copilot to decode it
+before comparing it with the repo.</li>
+<li>No MCP tool applies tags, so the scripts call REST. No MCP tool changes an
+existing item&#39;s sensitivity label either; the local server&#39;s
+<code>core_create-item</code> can set one only when it creates an item.</li>
+<li><code>onelake_list_shortcuts</code> and <code>onelake_get_shortcut</code> only read shortcuts.
+<code>onelake_create_shortcut</code> and <code>onelake_delete_shortcut</code> change them: declare
+a shortcut in its lakehouse manifest rather than creating it from chat, so
+the rules review it. Deleting a shortcut keeps the target data.</li>
 </ul>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>Skills generate code; your manifest is still the source of truth. After a Skill
-scaffolds a notebook, copy the notebook payload into the manifest&#39;s
-<code>definition:</code> block, <strong>not</strong> the other way around.</li>
+<li>Ask <code>spark-cli</code> for the Fabric Git source format and no default lakehouse,
+and tell it to write the file only. Its authoring mode otherwise ends by
+creating or updating the notebook in Fabric, which is the provisioner&#39;s job.</li>
+<li><code>sqldw-cli</code> runs as you, not as the SPN. Keep every DDL change in
+<code>wh_gold_revenue.sql</code>, so the PR review sees it.</li>
+<li>If the Skills aren&#39;t installed, run these from a terminal:</li>
+</ul>
+<pre><code class="language-bash">copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<h2 id="repository-files">Repository files</h2>
+<p>This challenge extends these files in the repo root:</p>
+<ul>
+<li><code>scripts/_fabric.py</code> (item and shortcut helpers) and <code>scripts/drift.py</code></li>
+<li><code>.github/workflows/validate.yml</code> and <code>.github/workflows/provision.yml</code></li>
+<li><code>.gitignore</code></li>
+</ul>
+<p>It adds:</p>
+<ul>
+<li><code>workspaces/dev-fin-revenue.yaml</code> and <code>workspaces/dev-fin-core.yaml</code></li>
+<li><code>items/&lt;workspace&gt;/*.yaml</code>, with each notebook&#39;s <code>.py</code> file and each
+warehouse&#39;s <code>.sql</code> file</li>
+<li><code>schemas/item.schema.json</code></li>
+<li><code>rules/items.yaml</code></li>
+<li><code>scripts/validate_items.py</code> and <code>scripts/provision_items.py</code></li>
 </ul>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="doc-mcp-and-skills.html"><code>docs/mcp-and-skills.md</code></a></li>
-<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items" target="_blank" rel="noopener">Fabric items REST API</a></li>
-<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/spark-authoring-cli" target="_blank" rel="noopener">Skills for Fabric — Spark authoring CLI</a></li>
-<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/sqldw-authoring-cli" target="_blank" rel="noopener">Skills for Fabric — SQLDW authoring CLI</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/item-management/item-management-overview" target="_blank" rel="noopener">Item management overview</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items/list-items" target="_blank" rel="noopener">List Items REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items/create-item" target="_blank" rel="noopener">Create Item REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items/get-item" target="_blank" rel="noopener">Get Item REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/items/update-item" target="_blank" rel="noopener">Update Item REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/notebook-definition" target="_blank" rel="noopener">Notebook definition</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/warehouse-definition" target="_blank" rel="noopener">Warehouse definition</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas" target="_blank" rel="noopener">Lakehouse schemas</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-warehouse/collation" target="_blank" rel="noopener">Warehouse collation</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/tags/apply-tags" target="_blank" rel="noopener">Apply Tags REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/tags/unapply-tags" target="_blank" rel="noopener">Unapply Tags REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/tags/list-tags" target="_blank" rel="noopener">List Tags REST API</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/notebook-source-control-deployment" target="_blank" rel="noopener">Notebook source control and deployment</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/onelake-shortcut-security" target="_blank" rel="noopener">OneLake shortcut security</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/shortcuts/create-onelake-shortcut" target="_blank" rel="noopener">Create a same-tenant OneLake shortcut</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/onelake-shortcuts/create-shortcut" target="_blank" rel="noopener">Create Shortcut REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/onelake-shortcuts/list-shortcuts" target="_blank" rel="noopener">List Shortcuts REST API</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines" target="_blank" rel="noopener">Lakehouse Git integration and deployment pipelines</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Core MCP tools</a></li>
+<li><a href="doc-mcp-and-skills.html">MCP servers and Skills</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/spark-cli" target="_blank" rel="noopener"><code>spark-cli</code> skill</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/sqldw-cli" target="_blank" rel="noopener"><code>sqldw-cli</code> skill</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-design-the-item-manifest">Task 1 — Design the item manifest</a><a class="lvl-3" href="#task-2-extend-rulespolicyyaml">Task 2 — Extend rules/policy.yaml</a><a class="lvl-3" href="#task-3-extend-the-validator">Task 3 — Extend the validator</a><a class="lvl-3" href="#task-4-extend-the-provisioner">Task 4 — Extend the provisioner</a><a class="lvl-3" href="#task-5-scaffold-real-content-with-skills">Task 5 — Scaffold real content with Skills</a><a class="lvl-3" href="#task-6-add-an-itemsyml-workflow">Task 6 — Add an items.yml workflow</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-describe-each-item">Task 1 — Describe each item</a><a class="lvl-3" href="#task-2-item-rules">Task 2 — Item rules</a><a class="lvl-3" href="#task-3-check-every-pr">Task 3 — Check every PR</a><a class="lvl-3" href="#task-4-provision-items-on-merge">Task 4 — Provision items on merge</a><a class="lvl-3" href="#task-5-report-item-drift">Task 5 — Report item drift</a><a class="lvl-3" href="#task-6-build-the-gold-tables-and-check-from-chat">Task 6 — Build the gold tables and check from chat</a><a class="lvl-3" href="#task-7-declare-shortcuts-and-their-authentication-mode">Task 7 — Declare shortcuts and their authentication mode</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#repository-files">Repository files</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>
