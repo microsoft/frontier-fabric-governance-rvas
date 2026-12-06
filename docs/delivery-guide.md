@@ -22,8 +22,8 @@ and improve it through delivery feedback.
   engagement, or self-paced enablement.
 - Use it to codify a customer's standards, generate their first auditable
   artifacts, and seed a long-lived governance repo they own.
-- Don't use it as a CTF. Solutions are linked from each challenge; coaching
-  the *why* matters more than withholding the *how*.
+- Don't use it as a CTF. Coaching the *why* matters more than withholding
+  the *how*.
 
 ## 2. Delivery formats
 
@@ -33,10 +33,10 @@ format reuses the same `challenges/` content; only scope and timing change.
 | Format | Duration | Audience | Coverage | Notes |
 |---|---|---|---|---|
 | **Express demo** | 90 min | Execs, architects | Walk through 00 + 01 already-provisioned | No hands-on; live narration of an existing PR + run |
-| **1-day immersion** | 6–7 hrs | Platform + data engineers | 00 → 01 → pick **two** of 02-08 | Skip Capstone; finish with a guided demo |
-| **2-day RVAS** | 12–14 hrs | Mixed teams of 3–5 | 00 → 01 → 4-5 of 02-08 → Capstone | Default format; judging + prizes optional |
-| **Multi-week engagement** | 4–8 weeks | Customer platform team | All 10, in real tenant, real workloads | Coach attends weekly working sessions; ends with a customer-owned fork |
-| **Self-paced enablement** | rolling | Individuals | Any subset | Read-only solutions, async coach Q&A |
+| **1-day immersion** | 6–7 hrs | Platform + data engineers | 00 → 01 → pick **two** of 02, 03, 04, 11, and 12 (12 needs 03) | Skip Capstone; finish with a guided demo |
+| **2-day RVAS** | 12–14 hrs | Mixed teams of 3–5 | 00 → 01 → four or five of 02–05, 07, 08, 11, and 12, split across sub-teams in dependency order → Capstone | Default format; judging + prizes optional |
+| **Multi-week engagement** | 5–9 weeks | Customer platform team | Every challenge, in a real tenant, on real workloads | Coach attends weekly working sessions; ends with the customer's own private copy |
+| **Self-paced enablement** | rolling | Individuals | Any subset | Async coach Q&A |
 
 > **Rule of thumb:** every team needs Challenge 00 done **before** the clock
 > starts on the actual workshop. Don't burn workshop time on tenant + identity
@@ -49,36 +49,65 @@ for the challenges.
 
 ### 3.1 Tenant + identity
 
-- [ ] Fabric tenant identified, capacity provisioned (F2+; **F4+** if you plan to
-      run Challenges 05 or 07).
-- [ ] One SPN per team **or** one shared SPN with per-team federated credentials
-      created. Use the layout in [`docs/identity-model.md`](identity-model.md).
-- [ ] Tenant settings toggled per [`docs/setup.md`](setup.md). Allow ≥ 15 min
-      for propagation before you smoke-test.
-- [ ] SPN granted **Fabric Administrator** and **Capacity Admin** roles.
-- [ ] Sensitivity labels (Public/General/Confidential/Highly Confidential)
-      exist in Purview and are scoped to the SPN's publishing group.
+- [ ] An F SKU, F2 or larger, not a trial. `approvedCapacities` names two
+      capacities, one for sbx, dev, and stg and one for prd; in a lab, both
+      can be the same capacity (see [`docs/setup.md`](setup.md)).
+- [ ] Notebooks started interactively or through the API don't queue: when
+      the capacity's Spark VCores are all in use, a new run fails with HTTP
+      430. Challenges 02, 05, 08, 11, and 13 run notebooks this way, so on a
+      small shared capacity have teams take turns, or use a larger SKU
+      ([Learn](https://learn.microsoft.com/fabric/data-engineering/spark-job-concurrency-and-queueing)).
+- [ ] One SPN per team, or one shared SPN with federated credentials for
+      each team's copy ([Federated credentials](identity-model.md#federated-credentials)).
+      An app takes at most 20 federated credentials and each copy needs
+      three, so a shared SPN covers at most six teams
+      ([Learn](https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations)).
+      Unless everyone who can push is trusted, pick one of the options in
+      [Pull request runs](identity-model.md#pull-request-runs).
+- [ ] A Fabric administrator turned on the [`docs/setup.md`](setup.md) tenant
+      settings for the SPN's security group, and a capacity admin gave the
+      group Contributor permissions on each capacity. Allow ≥ 15 min before
+      you smoke-test, and up to an hour for Challenge 06's AI settings.
+- [ ] The SPN is never a Fabric administrator or a capacity admin, and is in
+      no sensitivity label publishing policy
+      ([What it never gets](identity-model.md#what-it-never-gets)).
+- [ ] People booked: a Fabric administrator with the sensitivity labels in
+      their publishing policy, a capacity admin for each capacity, a
+      Privileged Role Administrator or Global Administrator for Microsoft
+      Graph admin consent, and a compliance administrator for Challenge
+      03's label and DLP tasks.
+- [ ] One tenant per team, or a shared tenant with unique workspace names
+      (see [The workspace name is taken](troubleshooting.md#the-workspace-name-is-taken))
+      and `DRIFT_UNMANAGED_PATTERN` set. In a shared tenant, Challenge 12
+      runs plan-only and Challenge 11 keeps tenant-level Private Link off.
 
 ### 3.2 GitHub
 
-- [ ] Org for the event chosen; each team will fork into it (or get a
-      pre-created repo with branch protection already configured).
-- [ ] Repo variables present: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
-      `FABRIC_CAPACITY_ID`, `DEFAULT_OWNER_UPN`, `LIVE_CHECKS`.
-- [ ] `production` environment created with required reviewer.
-- [ ] Branch protection on `main`: required PR review, required `validate`
-      status check, CODEOWNERS review, restrict pushes to GitHub Actions.
+- [ ] A GitHub Enterprise Cloud org that allows Copilot CLI. Each team works
+      in its own private copy of this repo (Challenge 00 § Task 1).
+- [ ] Repo variables `AZURE_TENANT_ID` and `AZURE_CLIENT_ID`, plus the
+      optional ones in [`docs/setup.md`](setup.md) (e.g.,
+      `FABRIC_CAPACITY_ID`, `LIVE_CHECKS`, `DRIFT_UNMANAGED_PATTERN`).
+- [ ] `production` environment created with required reviewers, and its
+      deployments limited to `main`.
+- [ ] A ruleset on `main` (Challenge 00 § Task 9): a required PR, Code
+      Owners review, the `validate` status check, and no force pushes.
+- [ ] The `fabric-gov` self-hosted runner online, the workflows enabled
+      under **Actions**, and the CODEOWNERS team replaced.
 
 ### 3.3 Per-participant prerequisites
 
 Send participants **one week ahead**:
 
 - [ ] Microsoft Entra ID account in the event tenant (or guest invite).
-- [ ] VS Code + GitHub Copilot extension **or** GitHub Copilot CLI installed.
-- [ ] Python 3.12+, Git, Azure CLI installed locally.
-- [ ] Fabric Core MCP and Fabric local MCP installed and authenticated
-      (see [`docs/mcp-and-skills.md`](mcp-and-skills.md)).
-- [ ] At least one Skill for Fabric installed (e.g., `spark-authoring-cli`).
+- [ ] GitHub Copilot CLI installed, with a Copilot plan that allows it. VS
+      Code with GitHub Copilot can also use the MCP servers.
+- [ ] Node.js 22+, Python 3.12+, Git, Azure CLI, and GitHub CLI installed
+      locally.
+- [ ] The `fabric` MCP server added and signed in, and `fabric-local` added
+      with `az login` done (see [`docs/mcp-and-skills.md`](mcp-and-skills.md)).
+- [ ] The `fabric-skills` plugin installed. Teams doing Challenge 07 also
+      install `powerbi-authoring`.
 - [ ] Smoke-test prompts from Challenge 00 § Task 8 all return useful answers.
 
 ### 3.4 Coaching capacity
@@ -112,9 +141,9 @@ Agendas assume Challenge 00 is **complete** before day 1.
 | 09:00 | Kickoff + Blueprint overview | 15 min slides, 15 min repo walkthrough |
 | 09:30 | Challenge 01 — Workspace as code | Everyone does this |
 | 11:30 | Break | |
-| 11:45 | Pick one of: 02 / 04 / 03 | Coach assigns based on customer pain |
+| 11:45 | Pick one of: 02 / 03 / 04 / 11 | Coach assigns based on customer pain |
 | 13:00 | Lunch | |
-| 14:00 | Pick one of: 05 / 06 / 08 | Heavier hands-on |
+| 14:00 | Pick another of: 02 / 03 / 04 / 11 / 12 (12 needs 03) | Coach assigns based on customer pain |
 | 16:30 | Show & tell (10 min/team) | No formal judging |
 | 17:00 | Retro + feedback form | |
 
@@ -127,9 +156,9 @@ Agendas assume Challenge 00 is **complete** before day 1.
 | 09:00 | Kickoff, team formation, blueprint overview |
 | 09:30 | Challenge 01 (all teams) |
 | 11:30 | Break |
-| 11:45 | Challenge 02 OR 03 OR 04 (team choice) |
+| 11:45 | Challenges 02 and 03 split across sub-teams, OR 04 OR 11 (team choice) |
 | 13:00 | Lunch |
-| 14:00 | Challenge 05 OR 06 (team choice) |
+| 14:00 | Challenge 05 (needs 02 and 03) OR 04 OR 11 OR 12 (team choice; 12 needs 03) |
 | 16:00 | Break |
 | 16:15 | Stretch goal sprint OR start Capstone planning |
 | 17:00 | Day 1 retro |
@@ -139,11 +168,13 @@ Agendas assume Challenge 00 is **complete** before day 1.
 | Time | Block |
 |---|---|
 | 09:00 | Standup — what's blocking each team |
-| 09:30 | Challenge 07 OR 08 (team choice) |
+| 09:30 | Challenge 08 (needs 05) OR 07 (team choice) |
 | 12:00 | Lunch |
 | 13:00 | Capstone build |
 | 16:00 | Demos (10 min/team, see § 6) |
 | 17:00 | Judging + awards + retro + feedback form |
+
+Challenge 06 needs 08, so it doesn't fit in two days. Offer it as a follow-up.
 
 ### 4.3 Multi-week customer engagement
 
@@ -152,12 +183,13 @@ Agendas assume Challenge 00 is **complete** before day 1.
 | 0 | Pre-flight (§ 3); kickoff call |
 | 1 | Challenges 00 + 01 in customer tenant |
 | 2 | Challenge 02 (items) + Challenge 03 (domains/capacities) |
-| 3 | Challenge 04 (RBAC) |
-| 4 | Challenge 05 (medallion) on a real customer use-case |
-| 5 | Challenge 06 (data agent) |
-| 6 | Challenge 07 (audit + observability) |
-| 7 | Challenge 08 (promotion pipelines) |
-| 8 | Capstone — production cutover of one real workload; retro; handover |
+| 3 | Challenge 04 (RBAC) + Challenge 11 (network guardrails) |
+| 4 | Challenge 05 (medallion) on a real customer use-case + Challenge 10 (OneLake security) |
+| 5 | Challenge 07 (audit + observability) + Challenge 12 (tenant settings) |
+| 6 | Challenge 08 (promotion pipelines) |
+| 7 | Challenge 06 (data agent) + Challenge 09 (catalog metadata) |
+| 8 | Challenge 13 (Purview Data Governance transition) |
+| 9 | Capstone — production cutover of one real workload; retro; handover |
 
 ## 5. Per-challenge facilitator cards
 
@@ -165,15 +197,24 @@ Agendas assume Challenge 00 is **complete** before day 1.
 > Challenge 00 complete. Halve for solo experts, double for first-timers.
 
 ### Challenge 00 — Setup
-- **Difficulty:** Medium · **Duration:** 90–120 min · **Dependencies:** none
+- **Difficulty:** Medium · **Duration:** 120–150 min · **Dependencies:** none
 - **Coach watch-outs:**
-  - Federated-credential subject typos cause `AADSTS70021`; subject is
-    case-sensitive (see [`docs/troubleshooting.md`](troubleshooting.md) § OIDC).
+  - If Azure sign-in fails with `AADSTS700213` or `AADSTS70021`, compare the
+    subject in the error with the federated credentials. Matching is
+    case-sensitive, and repos with immutable subjects use the
+    `repo:<owner>@<owner-id>/<repo>@<repo-id>` prefix (see
+    [Sign-in and permissions](troubleshooting.md#sign-in-and-permissions)).
   - Tenant settings take **up to 15 min** to propagate; participants will
     re-run and assume they broke things.
-  - Microsoft Graph MCP is *optional* but unlocks Challenge 04 UPN → objectId
-    resolution — install it now to save context-switching later.
-- **Done when:** all four smoke-test prompts in § Task 8 return useful answers.
+  - Anyone who can push a branch can make `validate` sign in as the SPN, so
+    keep each copy private and limit who can push
+    ([Pull request runs](identity-model.md#pull-request-runs)).
+  - The Microsoft MCP Server for IT Admins is an optional stretch goal. It
+    finds users and groups by name and runs as the signed-in user, never the
+    SPN ([IT Admins server](mcp-and-skills.md#optional-microsoft-mcp-server-for-it-admins)).
+- **Done when:** the § Task 8 smoke-test prompts called tools from both MCP
+  servers, the smoke-test PR passed `validate`, and a manual drift run signed
+  in through OIDC and opened a drift issue.
 
 ### Challenge 01 — Workspace as code
 - **Difficulty:** Foundational · **Duration:** 90–120 min · **Dependencies:** 00
@@ -182,12 +223,16 @@ Agendas assume Challenge 00 is **complete** before day 1.
     how validation blocks a bad request.
   - Drift detection requires participants to make an out-of-band change in the
     portal; some will be reluctant to "break" things. Encourage it.
-  - The `managed-by:` marker is what enables drift to distinguish managed vs
-    unmanaged — point it out explicitly in the workspace description.
-- **Done when:** one PR-created workspace exists, drift cycle exercised end-to-end.
+  - Drift matches workspaces to manifests by name and writes no marker. In a
+    shared tenant, set `DRIFT_UNMANAGED_PATTERN` so other teams' workspaces
+    don't show as unmanaged.
+- **Done when:** `dev-plt-myteam-playground` and `dev-plt-sample-hello` exist
+  with the role assignments in their manifests; a drift report listed the
+  three portal changes and the fix cleared them; and a merged PR retired
+  `dev-plt-decom-test`.
 
 ### Challenge 02 — Items as code
-- **Difficulty:** Medium · **Duration:** 120–180 min · **Dependencies:** 00, 01
+- **Difficulty:** Medium · **Duration:** 150–210 min · **Dependencies:** 00, 01
 - **Coach watch-outs:**
   - Item kinds have different naming regexes; participants often start with one
     and forget to parameterize.
@@ -195,84 +240,183 @@ Agendas assume Challenge 00 is **complete** before day 1.
     rather than reconstructing them from web search.
   - Skills generate code; **manifest stays the source of truth**. Watch for
     teams treating Skill output as authoritative.
-- **Done when:** ≥ 1 lakehouse + 1 notebook + 1 warehouse exist via PR; missing
-  description blocks a PR.
+  - A shortcut's authentication mode can't change once it exists (§ Task 7).
+- **Done when:** the items exist with the descriptions, tags, and labels in
+  their manifests; the deliberate failures fail validation; a second run
+  writes nothing; and a tag removed in the portal shows as drift until a
+  `provision.yml` run restores it.
 
-### Challenge 03 — Domains, capacities, sensitivity
-- **Difficulty:** Medium · **Duration:** 120–180 min · **Dependencies:** 00, 01
+### Challenge 03 — Domains, capacities and sensitivity labels
+- **Difficulty:** Medium · **Duration:** 180–240 min · **Dependencies:** 00, 01
 - **Coach watch-outs:**
-  - Requires SPN to be **Fabric Administrator** (admin APIs) and member of the
-    Purview MIP scope (label apply). Verify before starting.
+  - The SPN calls the domain and scanner APIs through the two admin API
+    tenant settings; it's never a Fabric administrator. Verify before
+    starting.
   - Label-promotion CODEOWNERS rule is easy to mis-scope — review the path
     glob with the team.
-  - Sensitivity-label apply via the Power BI admin API is the most likely
-    permission failure mode.
-- **Done when:** prd-* workspace on a dev-only capacity fails validation; portal
-  label removal opens a drift issue.
+  - People apply labels (§ Task 5), not the SPN. Book a Fabric administrator
+    with the labels in their publishing policy, and a compliance
+    administrator to map label names to IDs.
+  - § Task 2 needs a capacity admin of each capacity.
+- **Done when:** `prd-fin-revenue` on `contosononprodf2` fails
+  `capacity-allowed-for-env`; a portal domain move or label removal makes
+  drift exit 2 and open an issue; and a `prd-*.yaml` change can't merge
+  without a `fabric-security` approval.
 
 ### Challenge 04 — Access & RBAC lifecycle
-- **Difficulty:** Medium · **Duration:** 120–180 min · **Dependencies:** 00, 01
+- **Difficulty:** Medium · **Duration:** 150–210 min · **Dependencies:** 00, 01
 - **Coach watch-outs:**
   - Group-first vs User-by-exception is the whole challenge. If teams default
     to User principals, redirect early.
-  - JIT break-glass is a stretch concept — make sure they understand the
-    auto-expiry follow-up PR before they leave.
-  - Use Microsoft Graph MCP for UPN → objectId resolution. Without it,
-    teams may spend 30 min finding the right GUID.
-- **Done when:** a `User Admin on prd-*` PR is blocked; quarterly review
-  workflow opens a PR against an expiring binding.
+  - JIT break-glass is a core task (§ Task 5): the `break-glass` label sets a
+    24-hour `expiresOn`, and within an hour of expiry the assignment is gone
+    and a PR removes the binding.
+  - The SPN's Microsoft Graph application permissions resolve UPNs. The
+    Microsoft MCP Server for IT Admins is optional and runs as the signed-in
+    user.
+- **Done when:** a PR that adds a User Admin to a workspace whose manifest
+  says `environment: prd` is blocked; the review workflow opens a PR for an
+  expiring binding; and a break-glass assignment is gone within an hour of
+  expiry.
 
-### Challenge 05 — Medallion bootstrap
-- **Difficulty:** Medium-High · **Duration:** 180–240 min · **Dependencies:** 00, 01, 02
+### Challenge 05 — Medallion architecture bootstrap
+- **Difficulty:** Medium-High · **Duration:** 240–330 min · **Dependencies:** 00, 01, 02, 03
 - **Coach watch-outs:**
-  - F4+ capacity strongly recommended; F2 causes Spark queueing.
-  - The `e2e-medallion-architecture` skill is composable; teams can scope
-    to two tiers rather than the full Bronze/Silver/Gold set.
-  - Capturing Skill output back into `items/` (`capture_medallion_output.py`)
-    is what makes drift work later. Don't skip.
-- **Done when:** one medallion manifest produces ≥ 3 workspaces, ≥ 3
-  lakehouses, ≥ 1 certified semantic model.
+  - Notebook runs fail with HTTP 430 when the capacity's Spark VCores are all
+    in use; on a small shared capacity, have teams take turns (see § 3.1).
+  - Ask the `e2e-medallion-architecture` Skill only for the layers you need,
+    and for files only.
+  - `semantic-model-authoring` comes with `fabric-skills`; this challenge
+    doesn't need `powerbi-authoring`.
+  - A person certifies the gold items (§ Task 6), because no API writes
+    endorsement. Decide before the event who can certify.
+- **Done when:** bronze, silver, and gold hold data and gold refreshes at
+  04:00 UTC; `sm_gold_revenue` was created from the repo's files and reads
+  gold in Direct Lake mode; both gold items are Certified and labeled
+  Confidential; and drift flags an endorsement mismatch until they're
+  certified again.
 
-### Challenge 06 — Fabric Data Agent governance
-- **Difficulty:** High · **Duration:** 180–240 min · **Dependencies:** 00, 01, 02, 03, 04
+### Challenge 06 — Fabric data agent governance
+- **Difficulty:** High · **Duration:** 210–300 min · **Dependencies:** 00, 01, 02, 03, 04, 05, 08
 - **Coach watch-outs:**
-  - This challenge has the **strictest prereq chain** — confirm 04 is done.
-  - RAI lint is opinionated; tailor `rules/agent/banned_phrases.yaml` to the
-    customer's policy *before* the event.
-  - Requires Fabric Data Agent feature enabled on the capacity; check ahead.
+  - This challenge has the **strictest prereq chain** — confirm 05 and 08 are
+    done, so the gold layer is in `prd-fin-revenue`.
+  - Agree the banned phrases with the customer *before* the event; teams add
+    them to `rules/agent/banned_phrases.yaml` in § Task 3.
+  - Needs a paid F2+ or P1+ capacity, with sources in the same region as the
+    agent's capacity. AI tenant settings take up to an hour to apply, and the
+    cross-geo settings are needed only outside the EU data boundary and the
+    US.
   - Purview DSPM stretch goal requires Purview integration set up — flag as
     advanced.
-- **Done when:** one agent answers an example question with Confidential gold
-  data; an unmanaged data source PR is blocked.
+- **Done when:** the agent is published and shared with
+  `sg-fin-revenue-agent-users`, and a test account in the group gets answers
+  from every declared source; `agents/evidence/` holds the example questions
+  and the refusal, and a dated review of the AI tenant settings (§ Task 7);
+  and drift reports the throwaway agent as unmanaged.
 
 ### Challenge 07 — Audit & observability
-- **Difficulty:** High (densest Skills usage) · **Duration:** 240–300 min · **Dependencies:** 00, 01, 02
+- **Difficulty:** High (densest Skills usage) · **Duration:** 390–480 min · **Dependencies:** 00, 01
 - **Coach watch-outs:**
-  - Four authoring skills + one consumption skill in one challenge — pace
-    accordingly. Some teams will only finish Eventhouse + dashboard.
-  - GitHub webhook configuration is often blocked by org policy; have a
-    fallback (admin-API export option in § Task 4).
-  - Activator reflexes can spam channels — set test thresholds high, then
-    tighten after smoke test.
-- **Done when:** PR events appear in `pr_events` within 60 s; one Activator
-  reflex has fired.
+  - Five Skills plus the Core MCP across eleven tasks — pace accordingly.
+    Some teams will only finish § Task 1 to § Task 3.
+  - The webhook (§ Task 3) needs `gh` with admin rights on the team's copy.
+    There's no fallback, so check before the event.
+  - Needs an Azure subscription for the Function app and key vault, plus
+    Azure Functions Core Tools.
+  - Activator rules use change conditions. A state condition such as
+    **Is greater than** sends an email every hour (§ Task 8).
+  - § Task 10 and § Task 11 need a Fabric administrator and a capacity admin,
+    and the Capacity Metrics app needs a Power BI license.
+  - With both plugins installed, a warning about `powerbi-modeling-mcp` is
+    expected ([Skills for Fabric](mcp-and-skills.md#skills-for-fabric)).
+- **Done when:** a PR in the team's copy shows up in `pr_events()`, and the
+  three rejected `provision` runs sent an email within the hour.
 
 ### Challenge 08 — Deployment pipelines
-- **Difficulty:** Medium-High · **Duration:** 180–240 min · **Dependencies:** 00, 01, 02
+- **Difficulty:** Medium-High · **Duration:** 300–420 min · **Dependencies:** 00, 01, 02, 03, 05
 - **Coach watch-outs:**
-  - Requires dev/stg/prd workspace trio under management before promotion
-    works — many teams arrive with only dev.
-  - Rollback flow (`revert/prd`) is a stretch for most teams; demo it rather
-    than have everyone implement.
-  - PR-label triggers are subtle; participants often forget the
-    `pull_request: types: [labeled]` event.
-- **Done when:** `promote/stg` label promotes items dev → stg; `promote/prd`
-  triggers the production environment gate.
+  - Requires a manifest per stage: dev from Challenge 02, stg from Challenge
+    05, and prd from Challenge 03 § Task 3. Many teams arrive with only dev.
+  - Rollback is a core task (§ Task 7): revert the merge on `main` and
+    promote the revert. There's no `revert/prd` label, and data doesn't roll
+    back.
+  - The promote workflow runs on `pull_request_target` with
+    `types: [labeled]`; participants often expect `pull_request`.
+- **Done when:** `promote/stg` deploys only the declared items to stg;
+  `promote/prd` waits for a production reviewer; and after a promoted
+  revert, stg and prd hold the earlier definitions.
+
+### Challenge 09 — OneLake catalog metadata
+- **Difficulty:** Medium · **Duration:** 120–180 min · **Dependencies:** 00, 01, 02, 03, 05
+- **Coach watch-outs:**
+  - The tag APIs allow 25 requests a minute.
+  - No API writes endorsement, so decide before the event who certifies.
+  - Each drift run opens a new issue; close them after a clean rerun.
+  - Govern isn't available when Private Link is activated; the Skill's
+    report is the view there.
+- **Done when:** a merge sets descriptions and tags with no portal clicks;
+  removing certification in the portal opens an Endorsement finding; and the
+  coverage report shows no governed item without a description or a tag.
+
+### Challenge 10 — OneLake security as code
+- **Difficulty:** High · **Duration:** 180–240 min · **Dependencies:** 00, 01, 02, 04
+- **Coach watch-outs:**
+  - A user, not the SPN, owns `lh_sales`, and its SQL analytics endpoint uses
+    User's identity access mode.
+  - Roles restrict only Viewers and users with item Read, so the test
+    identity must be a Viewer.
+  - Use security groups that aren't mail-enabled.
+  - § Task 5 needs the tenant setting that lets apps external to Fabric
+    access OneLake data.
+- **Done when:** a merge updates the roles on `lh_sales` with no portal
+  clicks; a role edited in the portal makes the next apply stop and open a
+  `drift/onelake-security` issue; and the denied-read test passes.
+
+### Challenge 11 — Network exfiltration guardrails
+- **Difficulty:** High · **Duration:** 180–240 min · **Dependencies:** 00, 01
+- **Coach watch-outs:**
+  - Needs an F SKU, not a trial, and lab workspaces only.
+  - Re-register `Microsoft.Network` on the Azure subscription before
+    starting.
+  - In the protected workspace, Spark sessions take about 3–5 min to start
+    and PyPI installs fail.
+  - Don't turn on tenant-level Private Link in a shared tenant (§ Task 7).
+- **Done when:** a merge sets the workspace's network policy and each network
+  PR gets a plan comment; and `docs/network-design.md` records the tenant
+  Private Link decision and who runs the external share audit.
+
+### Challenge 12 — Tenant settings and policies as code
+- **Difficulty:** Medium · **Duration:** 120–180 min · **Dependencies:** 00, 01, 03
+- **Coach watch-outs:**
+  - Run plan-only in a shared tenant.
+  - § Task 6 or § Task 7 needs a lab-only capacity, with a capacity admin on
+    the team.
+  - Fabric policies aren't available in West Europe, North Europe, or West
+    US; there, do § Task 7 instead of § Task 6.
+  - The Copilot defaults change on 2026-12-08 (§ Task 5, Preview).
+- **Done when:** a merged `tenant/settings.yaml` change updates the setting,
+  or posts a plan in plan-only mode; and a portal change opens a drift issue
+  with a Tenant settings finding.
+
+### Challenge 13 — Purview Data Governance transition assessment
+- **Difficulty:** High · **Duration:** 180–240 min · **Dependencies:** 00, 01, 02, 03, 04, 05, 09
+- **Coach watch-outs:**
+  - Start with the synthetic export (27 CSV files). Self-serve analytics is
+    Preview; the synthetic export is the GA route.
+  - The pilot needs the silver and gold layers with data in
+    `prd-fin-revenue`; without them, pilot in `dev-fin-revenue`.
+  - The certifier needs write permission on both gold items and must be in a
+    security group named in the certification setting.
+  - Only a real export needs the Data Governance Administrator role.
+- **Done when:** `purview_export` holds the 27 tables of the synthetic
+  export; every inventory row has a bucket and a source; and
+  `scripts/validate_transition.py` passes on `main`.
 
 ### Capstone — End-to-end integration
 - **Difficulty:** Integration · **Duration:** 240–360 min · **Dependencies:** any 5+
 - **Coach watch-outs:**
-  - Limit scope: ask teams to pick **5 challenges** and stop.
+  - Limit scope: ask teams to pick **any 5+ challenges** and stop.
   - The judging rubric ([`challenges/capstone/challenge.md`](../challenges/capstone/challenge.md))
     is the source of truth — use it as the demo checklist too.
   - The 10-minute demo is a hard limit. Practice ahead.
@@ -290,7 +434,7 @@ the Capstone rubric in real time.
 2. The sticky validate comment (passing).
 3. The provision run with environment approval timestamp.
 4. The Fabric portal showing the live resources.
-5. The governance dashboard filtered to this team's pipeline.
+5. The Governance Health report, if the team did Challenge 07.
 6. (If they did Challenge 06) the agent answering a sample question.
 7. (Optional) an injected drift event with the detector catching it.
 
@@ -302,16 +446,16 @@ the Capstone rubric in real time.
 
 ## 7. Coaching playbook
 
-1. **Coach the *why*, not the *how*.** Solutions are linked. The goal is for
-   teams to understand the trade-off (e.g., "why CODEOWNERS *and* environment
-   gate?"), not to type faster.
+1. **Coach the *why*, not the *how*.** The goal is for teams to understand
+   the trade-off (e.g., "why CODEOWNERS *and* environment gate?"), not to
+   type faster.
 2. **Push teams to the agent first.** If a team is stuck writing a payload,
    ask "did you try the local MCP `docs_*` tool for that item kind?" before
    handing them the answer.
 3. **Encourage the deliberate-failure task in every challenge.** Watching a
    policy block a bad PR is more memorable than watching a good PR pass.
 4. **Surface the audit trail.** Every action a team takes should leave a
-   trace: PR, sticky comment, workflow run, marker. Show teams where to
+   trace: PR, sticky comment, workflow run, drift issue. Show teams where to
    find it.
 5. **Time-box stretch goals.** If a team is behind on the main task,
    redirect them away from stretch goals.
@@ -320,12 +464,13 @@ the Capstone rubric in real time.
 
 | Symptom | First thing to try |
 |---|---|
-| `401` from Fabric Core MCP | Re-add MCP server in VS Code; re-auth. |
-| `AADSTS70021` | Verify federated credential subject string exactly matches. |
-| 403 from Fabric REST in workflow | Wait 15 min for tenant settings; verify SPN is in capacity admins. |
+| `401` from the `fabric` MCP server | Run `/mcp auth fabric`; if that fails, remove and re-add the server. |
+| `AADSTS700213` or `AADSTS70021` | Compare the subject in the error with the federated credentials; matching is case-sensitive. |
+| 403 from Fabric REST in workflow | Read the hint the script prints; tenant settings take up to 15 min. Never make the SPN a Fabric or capacity administrator. |
 | `429 Too Many Requests` | The retry in `scripts/_fabric.py` is already handling it; wait. |
-| "Skill not available" | Confirm both MCP servers + the Skill are installed; restart agent. |
-| Drift detector silent | Check the `managed-by:` marker is in the workspace description. |
+| "Skill not available" | Add the `fabric` server (`fabric-skills` doesn't add it), trust the folder, and restart the session. |
+| `drift` never runs | Enable it under **Actions**, and check the `fabric-gov` runner is online. |
+| A new drift issue every day | In a shared tenant, set `DRIFT_UNMANAGED_PATTERN`. After fixing the drift, run **drift** and close the old issues. |
 
 Full catalog in [`docs/troubleshooting.md`](troubleshooting.md).
 
@@ -367,7 +512,7 @@ Feedback maps to one of four PR types. Use the type as the PR title prefix.
 |---|---|---|
 | `fix:` | Bug or doc rot in an existing challenge | Broken link in 03; outdated screenshot in 07 |
 | `enhance:` | Sharpen an existing challenge | Add a new policy rule to 01; clearer success criteria in 04 |
-| `adapt:` | Customer-specific variant kept alongside the original | A "regulated insurance" variant of 06 that adds Purview DSPM gating |
+| `adapt:` | Customer-specific variant kept alongside the original | A "regulated insurance" variant of 06 that makes its Purview review of data agent use a required task |
 | `feat:` | Brand-new challenge | A "Data Mesh federated governance" challenge for tenants using multiple domains |
 
 > **Every PR that adds or changes challenge content must keep the contract
@@ -384,12 +529,10 @@ For a customer request handled through a `feat:` PR, the new challenge folder
       objectives, Prerequisites, Tasks, Success criteria, Stretch goals,
       MCP tips, Skills tips, References.
 - [ ] Difficulty + duration estimate added to § 5 of this guide.
-- [ ] Dependency listed in § 5 of this guide and in the README learning-path
-      diagram if it's a first-class node.
+- [ ] Dependencies listed in § 5 of this guide, and the challenge added to its
+      stage in the README learning-path diagram.
 - [ ] At least one MCP tool reference and one Skill reference.
 - [ ] At least one deliberate-failure task (a PR that should be blocked).
-- [ ] A `solution/` reference implementation (or a link to one in a private
-      branch if the customer asked for confidentiality).
 - [ ] Troubleshooting entries added to [`docs/troubleshooting.md`](troubleshooting.md)
       for the new failure modes you anticipate.
 - [ ] An entry in `deliveries/<yyyy-mm-dd>-*.md` documenting which customer
@@ -424,7 +567,7 @@ A variant must:
 | **After every delivery** | Retro PR with `deliveries/<date>-*.md` + issues |
 | **Monthly** | Lead facilitator triages open feedback issues into `fix` / `enhance` / `adapt` / `feat` PRs |
 | **Quarterly** | Review § 5 durations + difficulty ratings against the latest deliveries and update |
-| **Annually** | Re-evaluate the learning-path graph in the README — are 10 challenges still the right shape? |
+| **Annually** | Re-evaluate the learning-path graph in the README — are the challenges still the right shape? |
 
 ## 9. Suggested feedback questions
 
@@ -444,11 +587,12 @@ Drop these into your feedback form verbatim if useful:
 ## 10. References
 
 - [`README.md`](../README.md) — project front door and learning-path diagram
-- [`docs/challenges-overview.md`](challenges-overview.md) — customer-facing visual tour of the 10 challenges
+- [`docs/challenges-overview.md`](challenges-overview.md) — customer-facing visual tour of the challenges
 - [`docs/setup.md`](setup.md) — one-time operator runbook
 - [`docs/identity-model.md`](identity-model.md) — OIDC, federated credentials, SPN scopes
 - [`docs/mcp-and-skills.md`](mcp-and-skills.md) — Fabric MCP + Skills install and usage
 - [`docs/workspace-approval-workflow.md`](workspace-approval-workflow.md) — Challenge 01 design reference
 - [`docs/troubleshooting.md`](troubleshooting.md) — shared error catalog
 - [`docs/glossary.md`](glossary.md) — Fabric + governance terminology
-- [`challenges/`](../challenges/) — the 10 participant-facing challenges
+- [`docs/persona-training-plan.md`](persona-training-plan.md) — challenge order, Learn training, and certifications by persona
+- [`challenges/`](../challenges/) — the participant-facing challenges

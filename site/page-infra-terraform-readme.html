@@ -102,46 +102,52 @@
 <li><strong>Terraform CLI</strong><pre><code class="language-bash">brew install hashicorp/tap/terraform
 </code></pre>
 </li>
-<li><strong>Enable azd&#39;s Terraform support</strong> (still in alpha):<pre><code class="language-bash">azd config set alpha.terraform on
-</code></pre>
-</li>
-<li><strong>azd &gt;= 1.10</strong> and <strong>Azure CLI</strong> logged in (<code>az login</code>).</li>
+<li><strong>azd &gt;= 1.10</strong> and <strong>Azure CLI</strong>, both signed in (<code>az login</code> and
+<code>azd auth login</code>). azd&#39;s Terraform support is in beta and needs no feature
+flag (<a href="https://learn.microsoft.com/azure/developer/azure-developer-cli/use-terraform-for-azd" target="_blank" rel="noopener">Learn</a>).</li>
+<li><strong>Resource group <code>rg-&lt;environment name&gt;</code>.</strong> <code>main.tf</code> reads it but doesn&#39;t
+create it, so create it in the azd environment&#39;s subscription before the
+first <code>azd up</code> (see
+<a href="doc-m365-agent.html#deploying-the-backend">Deploying the backend</a>).</li>
 </ol>
 <h2 id="migrating-the-existing-fwg-dev-deployment-from-bicep-to-terraform">Migrating the existing <code>fwg-dev</code> deployment from Bicep to Terraform</h2>
 <p>The existing environment was provisioned by Bicep. Import its resources into
 Terraform state, then check the plan before applying changes:</p>
-<pre><code class="language-bash">cd infra/terraform
-
-# 1. Initialise (downloads the azurerm provider, no remote backend yet)
+<ol>
+<li>Go to the module folder and download the azurerm provider. There&#39;s no
+remote backend yet, so the state stays local.<pre><code class="language-bash">cd infra/terraform
 terraform init
-
-# 2. Pin the existing resource-name token so generated names match what&#39;s live.
-#    This is already set in .azure/fwg-dev/.env via the AZURE_RESOURCE_TOKEN
-#    azd env var; the import.sh defaults to it. Verify:
-echo &quot;Live token: xxxxxxxxxxxxx&quot;
-
-# 3. Import every live resource into local state
-bash import.sh
-
-# 4. Confirm zero/cosmetic drift
-terraform plan -var-file=main.tfvars.json
 </code></pre>
+</li>
+<li>Pin the existing resource-name token so generated names match what&#39;s live.
+It&#39;s already set in <code>.azure/fwg-dev/.env</code> through the <code>AZURE_RESOURCE_TOKEN</code>
+azd env var, and <code>import.sh</code> defaults to it. Verify:<pre><code class="language-bash">echo &quot;Live token: xxxxxxxxxxxxx&quot;
+</code></pre>
+</li>
+<li>Import every live resource into local state:<pre><code class="language-bash">bash import.sh
+</code></pre>
+</li>
+<li>Confirm the plan shows no drift, or only cosmetic drift:<pre><code class="language-bash">terraform plan -var-file=main.tfvars.json
+</code></pre>
+</li>
+</ol>
 <p>Expected outcome: <code>terraform plan</code> should report <strong>No changes</strong> (or only
-benign tag/setting drift such as deprecated <code>min_tls_version</code>). If it proposes
+benign tag/setting drift such as <code>min_tls_version</code>). If it proposes
 recreating anything, <em>do not apply</em>. Identify the differing attribute and
 adjust <code>main.tf</code> to match the deployed resource before switching.</p>
 <p>After a clean plan, set the resource token in the azd env so it survives
 across <code>azd up</code> runs:</p>
 <pre><code class="language-bash">azd env set AZURE_RESOURCE_TOKEN xxxxxxxxxxxxx
 </code></pre>
-<p>Then you can deploy normally:</p>
-<pre><code class="language-bash">azd provision   # runs `terraform apply`
-azd deploy api  # zips api/ and pushes to the same Function App
+<p>Then you can deploy normally. <code>azd provision</code> runs <code>terraform apply</code>, and
+<code>azd deploy api</code> zips <code>api/</code> and pushes it to the same Function App:</p>
+<pre><code class="language-bash">azd provision
+azd deploy api
 </code></pre>
 <h2 id="fresh-deployment-new-environment">Fresh deployment (new environment)</h2>
-<p>For a new environment:</p>
-<pre><code class="language-bash">azd config set alpha.terraform on
-azd env new &lt;new-env-name&gt;
+<p>For a new environment, create its resource group before <code>azd up</code>:</p>
+<pre><code class="language-bash">azd env new &lt;new-env-name&gt; --subscription &lt;your-subscription-id&gt; --location &lt;region&gt;
+az group create --subscription &lt;your-subscription-id&gt; --name rg-&lt;new-env-name&gt; --location &lt;region&gt;
 azd up
 </code></pre>
 <p>The Terraform module will derive a fresh <code>resource_token</code> from a SHA-256 hash
@@ -185,7 +191,7 @@ remain stable across both providers when you use the same
 <tbody><tr>
 <td>azd integration</td>
 <td>GA</td>
-<td>Alpha (<code>azd config set alpha.terraform on</code>)</td>
+<td>Beta (no feature flag)</td>
 </tr>
 <tr>
 <td>Flex Consumption FC1 Function App</td>

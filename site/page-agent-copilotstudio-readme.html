@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fabric Workspace Provisioner — Copilot Studio agent (Function-App-free) · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="This Microsoft Copilot Studio version of the Fabric Workspace Provisioner uses Power Platform flows and the GitHub connector:">
+  <meta name="description" content="This Microsoft Copilot Studio version of the Fabric Workspace Provisioner uses agent flows that call the GitHub REST API:">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@
   <header class="container hero hero-compact" data-stage="intelligent">
     <div class="eyebrow"><span class="eyebrow-line"></span>Agents</div>
     <h1 class="doc-h1">Fabric Workspace Provisioner — Copilot Studio agent (Function-App-free)</h1>
-    <p class="doc-tagline">This Microsoft Copilot Studio version of the Fabric Workspace Provisioner uses Power Platform flows and the GitHub connector:</p>
+    <p class="doc-tagline">This Microsoft Copilot Studio version of the Fabric Workspace Provisioner uses agent flows that call the GitHub REST API:</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/agent/copilotstudio/README.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -54,20 +54,20 @@
       <div class="doc-layout">
         <article class="prose">
 <p>This <strong>Microsoft Copilot Studio</strong> version of the Fabric Workspace Provisioner
-uses <strong>Power Platform flows and the GitHub connector</strong>:</p>
-<pre><code>User in Teams / Power Apps / Web
+uses <strong>agent flows that call the GitHub REST API</strong>:</p>
+<pre><code class="language-text">User in Teams / SharePoint / Power Apps
         │
         ▼
 Copilot Studio agent  (this folder)
         │
-        ├──► InvokeFlow → &quot;FWG - Get Policy&quot;            (Power Automate)
-        │                       └─ GitHub: Get file content (rules/policy.yaml)
+        ├──► InvokeFlow → &quot;FWG - Get Policy&quot;                (agent flow)
+        │                       └─ HTTP: GET contents/rules/policy.yaml
         │
-        └──► InvokeFlow → &quot;FWG - Submit Workspace Request&quot; (Power Automate)
-                                ├─ GitHub: Create a reference  (new branch)
-                                ├─ GitHub: Create or update file content
-                                │     (workspaces/&lt;name&gt;.yaml)
-                                └─ GitHub: Create a pull request
+        └──► InvokeFlow → &quot;FWG - Submit Workspace Request&quot;  (agent flow)
+                                ├─ HTTP: GET git/ref/heads/main
+                                ├─ HTTP: POST git/refs  (new branch)
+                                ├─ HTTP: PUT contents/workspaces/&lt;name&gt;.yaml
+                                └─ HTTP: POST pulls
                                           │
                                           ▼
                           .github/workflows/validate.yml  (the deterministic gate)
@@ -75,6 +75,8 @@ Copilot Studio agent  (this folder)
                                           ▼
                        Reviewer approval → merge → provision.yml
 </code></pre>
+<p>Both flows first read a GitHub token from Azure Key Vault through a Secret
+environment variable.</p>
 <p><strong>This request path needs no Azure Function App.</strong> The <code>api/</code>, <code>infra/</code>, and
 <code>agent/appPackage/</code> folders support the alternative M365 agent path, not this
 option. See &quot;Migration&quot; below before retiring them.</p>
@@ -84,7 +86,7 @@ option. See &quot;Migration&quot; below before retiring them.</p>
 <tr>
 <th>Concern</th>
 <th>Old design (Function App)</th>
-<th>This design (Power Automate native)</th>
+<th>This design (agent flows)</th>
 </tr>
 </thead>
 <tbody><tr>
@@ -95,12 +97,12 @@ option. See &quot;Migration&quot; below before retiring them.</p>
 <tr>
 <td>Code we maintain</td>
 <td><code>api/</code>, <code>infra/</code>, OpenAPI plugin</td>
-<td>A few flow steps in the portal</td>
+<td>Two agent flows built in the portal</td>
 </tr>
 <tr>
 <td>GitHub credential storage</td>
 <td>Function App settings + Key Vault</td>
-<td>Power Automate connection (OAuth) or Key Vault via PA connector</td>
+<td>Fine-grained token in Key Vault, read by the flows through a Secret environment variable</td>
 </tr>
 <tr>
 <td>Validation source of truth</td>
@@ -113,64 +115,57 @@ option. See &quot;Migration&quot; below before retiring them.</p>
 <td>Power Fx in topic, instant</td>
 </tr>
 <tr>
-<td>Function App cold start</td>
-<td>~1–3 s on Function App</td>
-<td>No Function App</td>
-</tr>
-<tr>
 <td>Tenant isolation</td>
 <td>Hosted in your Azure subscription</td>
 <td>Hosted in your Power Platform environment</td>
 </tr>
 </tbody></table>
+<p>The flows use the HTTP action because the Power Automate GitHub connector has
+no actions to read or write repository files.</p>
 <p>The policy gate is <code>.github/workflows/validate.yml</code>, which runs
 <code>scripts/validate.py</code>. The agent&#39;s Power Fx checks give early feedback on
 regex and enum errors; they do not replace CI validation.</p>
 <h2 id="copilot-studio-capabilities">Copilot Studio capabilities</h2>
-<p>Currently wired up:</p>
+<p>The agent uses:</p>
 <ol>
-<li><strong>Power Automate cloud flow with the GitHub connector</strong> — replaces
-<code>/api/submit</code> (and <code>/api/policy</code>).</li>
-<li><strong>Power Fx in topics</strong> — replaces <code>/api/validate</code>.</li>
-<li><strong>Knowledge sources (FileKnowledgeSource)</strong> — grounded answers about
-the approval process and the <code>why</code> behind the policy.</li>
-<li><strong>Conversation-scoped variables (<code>Global.PolicyCache</code>)</strong> — cache the
-allow-lists once per session.</li>
+<li><strong><a href="https://learn.microsoft.com/microsoft-copilot-studio/advanced-flow" target="_blank" rel="noopener">Agent flows</a>
+with the HTTP action</strong>, which replace <code>/api/submit</code> and <code>/api/policy</code>.</li>
+<li><strong>Power Fx in topics</strong>, which replaces <code>/api/validate</code>.</li>
+<li><strong>Knowledge sources (<code>FileKnowledgeSource</code>)</strong> for grounded answers about
+the approval process and the reasons behind the policy.</li>
+<li><strong>A conversation variable (<code>Global.PolicyCache</code>)</strong> that caches the policy
+file once per conversation.</li>
+<li><strong>Microsoft Entra ID authentication.</strong> The request topic sends
+<code>System.User.Email</code> to the submit flow as <code>requesterEmail</code>. The variable
+has a value only when the agent authenticates users
+(<a href="https://learn.microsoft.com/microsoft-copilot-studio/advanced-end-user-authentication#authentication-variables" target="_blank" rel="noopener">authentication variables</a>).</li>
 </ol>
-<p>Optional additions are described under &quot;Optional enhancements&quot; below:</p>
-<ol start="5">
-<li><strong>Approvals connector</strong> — Teams approval before the PR is opened.</li>
-<li><strong>Office 365 Users connector</strong> — auto-fill the requester&#39;s email into
-<code>owners[0]</code> so users only have to type their teammates.</li>
-<li><strong>Microsoft Teams connector</strong> — post the PR URL into a governance
-channel after submission.</li>
-<li><strong>Adaptive Cards</strong> — show the parsed manifest back to the user with
-confirm / cancel before submission.</li>
-<li><strong>Authenticated agent + Microsoft Entra SSO</strong> — capture
-<code>User.PrincipalName</code> instead of asking for <code>requesterEmail</code>.</li>
-</ol>
+<p>&quot;Optional enhancements&quot; below covers approvals, Teams posts and other
+additions.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
 <li>VS Code extension <code>ms-copilotstudio.vscode-copilotstudio</code></li>
 <li>The <code>skills-for-copilot-studio</code> plugin under <code>~/.copilot/installed-plugins/</code></li>
 <li>A Microsoft Copilot Studio environment in your tenant</li>
-<li>A GitHub identity with <code>contents:write</code> and <code>pull-requests:write</code> on the
-governance repo. Two acceptable forms:<ul>
-<li><strong>A dedicated bot user</strong> with a fine-scoped PAT (rotated quarterly).</li>
-<li><strong>A GitHub App</strong> installed on the org and authenticated via the
-Power Automate GitHub connector&#39;s OAuth (preferred where supported).</li>
+<li>A fine-grained personal access token for a dedicated bot account, limited
+to the governance repo, with <strong>Contents</strong> and <strong>Pull requests</strong> set to
+read and write. Give it an expiry date and rotate it before then. Your
+organization must allow fine-grained tokens and may need to approve this
+one.</li>
+<li>An Azure Key Vault in the same tenant as the Power Platform environment</li>
 </ul>
-</li>
-</ul>
+<p>The flows use a token, not a GitHub App: an app needs a JWT signed with its
+private key (RS256) to get each installation token, and flow expressions
+can&#39;t sign one.</p>
 <h2 id="repository-layout-this-folder">Repository layout (this folder)</h2>
-<pre><code>agent/copilotstudio/
+<pre><code class="language-text">agent/copilotstudio/
 ├── README.md                              # This runbook
 ├── agent.mcs.yml                          # Display name, instructions, starters
-├── settings.mcs.yml                       # Stub — replaced by portal pull
+├── settings.mcs.yml                       # Stub, replaced by the clone
 ├── topics/
 │   ├── greeting.topic.mcs.yml             # OnConversationStart welcome
 │   ├── show-policy.topic.mcs.yml          # → FWG - Get Policy flow
-│   ├── request-workspace.topic.mcs.yml    # 13-field slot-fill, Power Fx pre-flight, → FWG - Submit Workspace Request flow
+│   ├── request-workspace.topic.mcs.yml    # Slot-fill, Power Fx pre-flight, → FWG - Submit Workspace Request flow
 │   └── knowledge-search.topic.mcs.yml     # OnUnknownIntent generative answers
 ├── actions/
 │   ├── get-policy.action.mcs.yml          # InvokeFlowTaskAction stub
@@ -182,11 +177,14 @@ Power Automate GitHub connector&#39;s OAuth (preferred where supported).</li>
 </code></pre>
 <p>The <code>*.mcs.yml</code> files are <strong>scaffolds</strong>. The flow IDs and connection
 references are filled in only after you create the corresponding objects
-in the portal and run the plugin&#39;s <code>pull</code>.</p>
-<p>Search for <code>&lt;TODO-</code> to find the placeholders.</p>
+in the portal and run the plugin&#39;s <code>clone</code>.</p>
+<p>Search for <code>&lt;your-</code> to find the placeholders.
+<code>crXXX_fabricWorkspaceProvisioner</code> stands for the agent&#39;s real
+<code>schemaName</code>. The clone in step 6 writes the real <code>settings.mcs.yml</code>, and
+step 7 sets the prefix in <code>variables/policy-cache.variable.mcs.yml</code>.</p>
 <h2 id="connect-the-agent-and-flows">Connect the agent and flows</h2>
-<p>The plugin model is <strong>portal-first</strong>: create the agent and the two cloud
-flows in the Power Platform portal, then pull / push YAML.</p>
+<p>The plugin model is <strong>portal-first</strong>: create the agent and the two agent
+flows in Copilot Studio, then clone the agent and push YAML.</p>
 <h3 id="1-create-the-agent-shell">1. Create the agent shell</h3>
 <p>In Copilot Studio (<code>copilotstudio.microsoft.com</code>):</p>
 <ol>
@@ -195,9 +193,48 @@ flows in the Power Platform portal, then pull / push YAML.</p>
 <li>Copy <code>agent.mcs.yml</code>&#39;s <code>instructions</code> and <code>starters</code> into the portal.</li>
 <li><strong>Save</strong>. You now have an empty agent with a real <code>schemaName</code>.</li>
 </ol>
-<h3 id="2-build-flow-a-fwg-get-policy">2. Build &quot;Flow A: FWG - Get Policy&quot;</h3>
-<p>In Power Automate (<code>make.powerautomate.com</code> → <strong>+ Create → Instant cloud
-flow → When an agent calls the flow</strong>):</p>
+<p>New agents use Microsoft Entra ID authentication. Keep it on under
+<strong>Settings → Security → Authentication</strong>: with <strong>No authentication</strong>,
+<code>System.User.Email</code> is empty and the pull request doesn&#39;t name the
+requester. <strong>Authenticate with Microsoft</strong> signs users in on Teams,
+SharePoint, Power Apps and Microsoft Copilot. For other channels, such as a
+website, choose <strong>Authenticate manually</strong>, or <code>System.User.Email</code> is empty
+there.</p>
+<h3 id="2-store-the-github-token">2. Store the GitHub token</h3>
+<p>The flows read the token through an environment variable of type
+<strong>Secret</strong> that points to a Key Vault secret
+(<a href="https://learn.microsoft.com/power-apps/maker/data-platform/environmentvariables-azure-key-vault-secrets" target="_blank" rel="noopener">Learn</a>).</p>
+<ol>
+<li>Register the <code>Microsoft.PowerPlatform</code> resource provider in the vault&#39;s
+Azure subscription.</li>
+<li>Use the <strong>Azure role-based access control</strong> permission model on the
+vault, and grant <strong>Key Vault Secrets User</strong> to:<ul>
+<li>the people who create or use the environment variable;</li>
+<li>the Dataverse service principal, application ID
+<code>00000007-0000-0000-c000-000000000000</code>.</li>
+</ul>
+</li>
+<li>If the vault firewall is on, allow the Power Platform IP addresses. The
+&quot;Trusted Services Only&quot; option doesn&#39;t cover Power Platform.</li>
+<li>Add the token to the vault as a secret, for example
+<code>&lt;your-github-token-secret&gt;</code>.</li>
+<li>In Power Apps (<code>make.powerapps.com</code>), open the unmanaged solution you use
+for the agent and select <strong>New → More → Environment variable</strong>. Set
+<strong>Data Type</strong> to <strong>Secret</strong> and <strong>Secret Store</strong> to <strong>Azure Key Vault</strong>,
+then enter the subscription ID, resource group, vault name and secret
+name.</li>
+<li>Note the variable&#39;s schema name, for example
+<code>&lt;your-prefix&gt;_GitHubToken</code>. The flows need this name, not the display
+name.</li>
+</ol>
+<p>To rotate the token, add a new version of the Key Vault secret.</p>
+<h3 id="3-build-flow-a-fwg-get-policy">3. Build Flow A: &quot;FWG - Get Policy&quot;</h3>
+<p>In Copilot Studio, open the agent and select <strong>Tools → Add tool → Agent
+flow</strong>. The designer opens with the <strong>When an agent calls the flow</strong> trigger
+and the <strong>Respond to the agent</strong> action. Add these steps between them.
+<code>&lt;repo-url&gt;</code> is the API URL of your governance repo; for the repo
+<code>contoso/fabric-governance</code>, it&#39;s
+<code>https://api.github.com/repos/contoso/fabric-governance</code>.</p>
 <table>
 <thead>
 <tr>
@@ -213,170 +250,209 @@ flow → When an agent calls the flow</strong>):</p>
 </tr>
 <tr>
 <td>1</td>
-<td>GitHub → <strong>Get file content</strong></td>
-<td>Owner: <code>&lt;your-org&gt;</code>, Repo: <code>&lt;governance-repo&gt;</code>, Path: <code>rules/policy.yaml</code>, Branch: <code>main</code></td>
+<td>Microsoft Dataverse → <strong>Perform an unbound action</strong>, renamed <code>GetSecret</code></td>
+<td>Action name: <code>RetrieveEnvironmentVariableSecretValue</code>. Environment variable name: the schema name from step 2. Settings: <strong>Secure Outputs</strong> on.</td>
 </tr>
 <tr>
 <td>2</td>
-<td>Data Operations → <strong>Compose</strong> (<code>policyText</code>)</td>
-<td>Inputs: <code>body(&#39;Get_file_content&#39;)</code></td>
+<td>HTTP → <strong>HTTP</strong>, renamed <code>Get policy</code></td>
+<td>Method: <code>GET</code>. URI: <code>&lt;repo-url&gt;/contents/rules/policy.yaml?ref=main</code>. Headers: see below. Settings: <strong>Secure Inputs</strong> on.</td>
 </tr>
 <tr>
 <td>3</td>
-<td>Built-in → <strong>Initialize variable</strong> (<code>regions</code>, string)</td>
-<td><code>&lt;extract </code>regions:<code> block as comma list — see note below&gt;</code></td>
-</tr>
-<tr>
-<td>4</td>
-<td>Built-in → <strong>Initialize variable</strong> (<code>capacities</code>, string)</td>
-<td>extract <code>capacities:</code> block</td>
-</tr>
-<tr>
-<td>5</td>
-<td>Built-in → <strong>Initialize variable</strong> (<code>approvedDomains</code>, string)</td>
-<td>extract <code>approvedDomains:</code> block</td>
-</tr>
-<tr>
-<td>6</td>
-<td>Built-in → <strong>Initialize variable</strong> (<code>approvedSubDomains</code>, string)</td>
-<td>extract <code>approvedSubDomains:</code> block</td>
-</tr>
-<tr>
-<td>7</td>
-<td>Built-in → <strong>Initialize variable</strong> (<code>policyVersion</code>, string)</td>
-<td>extract <code>version:</code> field</td>
-</tr>
-<tr>
-<td>8</td>
 <td>Respond to the agent</td>
-<td>Outputs: <code>regions</code>, <code>capacities</code>, <code>approvedDomains</code>, <code>approvedSubDomains</code>, <code>policyVersion</code> (all <code>String</code>)</td>
+<td>Output <code>policyYaml</code> (Text): <code>base64ToString(replace(body(&#39;Get_policy&#39;)?[&#39;content&#39;], decodeUriComponent(&#39;%0A&#39;), &#39;&#39;))</code></td>
 </tr>
 </tbody></table>
-<p>Power Automate has no native YAML parser. Options, in order of preference:</p>
-<ul>
-<li><strong>Keep <code>rules/policy.yaml</code> simple</strong> (it already is — flat keys, lists of
-strings) and use a single <code>Filter array</code> + <code>string()</code> + <code>split()</code> chain
-per field. Works for the current schema.</li>
-<li><strong>Maintain <code>rules/policy.json</code></strong> alongside <code>rules/policy.yaml</code>, generated
-by CI on push to <code>main</code>. Then the flow uses <code>Parse JSON</code> directly.</li>
-<li><strong>Run an Azure Logic Apps Standard inline JS step</strong> inside the flow to
-do a real YAML→JSON conversion. Heavier; only worth it if you grow the
-policy schema.</li>
-</ul>
-<h3 id="3-build-flow-b-fwg-submit-workspace-request">3. Build &quot;Flow B: FWG - Submit Workspace Request&quot;</h3>
-<p>Same trigger (&quot;When an agent calls the flow&quot;) with these inputs:</p>
+<p>Every HTTP step in both flows sends these headers:</p>
 <table>
 <thead>
 <tr>
-<th>Name</th>
-<th>Type</th>
+<th>Header</th>
+<th>Value</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>workspaceName</code></td>
-<td>Text</td>
+<td><code>Accept</code></td>
+<td><code>application/vnd.github+json</code></td>
 </tr>
 <tr>
-<td><code>yamlBody</code></td>
-<td>Text</td>
+<td><code>Authorization</code></td>
+<td>Expression <code>concat(&#39;Bearer &#39;, body(&#39;GetSecret&#39;)[&#39;EnvironmentVariableSecretValue&#39;])</code></td>
 </tr>
 <tr>
-<td><code>requesterEmail</code></td>
-<td>Text</td>
+<td><code>X-GitHub-Api-Version</code></td>
+<td><code>2022-11-28</code></td>
 </tr>
 </tbody></table>
-<p><strong>Important</strong>: agent flow inputs/outputs are limited to <strong>String, Number,
-and Boolean</strong> (<a href="https://learn.microsoft.com/microsoft-copilot-studio/advanced-flow-input-output" target="_blank" rel="noopener">reference</a>).
-Pass complex data as a JSON-encoded string and <code>Parse JSON</code> inside the
-flow if needed.</p>
-<table>
-<thead>
-<tr>
-<th>Step</th>
-<th>Action</th>
-<th>Configuration</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>1</td>
-<td>Compose <code>branch</code></td>
-<td><code>request/&lt;workspaceName&gt;-utcNow(&#39;yyyyMMddHHmmss&#39;)</code></td>
-</tr>
-<tr>
-<td>2</td>
-<td>GitHub → <strong>Get a reference</strong></td>
-<td><code>heads/main</code> → captures main SHA</td>
-</tr>
-<tr>
-<td>3</td>
-<td>GitHub → <strong>Create a reference</strong></td>
-<td>Ref: <code>refs/heads/&lt;branch&gt;</code>, SHA from step 2</td>
-</tr>
-<tr>
-<td>4</td>
-<td>Data Operations → <strong>Compose</strong> <code>expandedYaml</code></td>
-<td>Build the final YAML body. Take <code>yamlBody</code> and substitute the trailing <code>ownersJsonRaw: &#39;…&#39;</code> line with a proper YAML <code>owners:</code> block by <code>Parse JSON</code> on the inner string + <code>Select</code> to YAML lines. (See <code>docs/copilot-studio-agent.md</code> for the exact expression.)</td>
-</tr>
-<tr>
-<td>5</td>
-<td>GitHub → <strong>Create or update file content</strong></td>
-<td>Path: <code>workspaces/&lt;workspaceName&gt;.yaml</code>, Branch: <code>&lt;branch&gt;</code>, Content: <code>expandedYaml</code>, Commit message: <code>Add workspace request &lt;workspaceName&gt;</code></td>
-</tr>
-<tr>
-<td>6</td>
-<td>GitHub → <strong>Create a pull request</strong></td>
-<td>Base: <code>main</code>, Head: <code>&lt;branch&gt;</code>, Title: <code>Request workspace &lt;workspaceName&gt;</code>, Body: <code>Submitted via Copilot Studio by &lt;requesterEmail&gt;.</code></td>
-</tr>
-<tr>
-<td>7</td>
-<td>Respond to the agent</td>
-<td><code>pullRequestUrl</code>, <code>pullRequestNumber</code> (cast to String), <code>branch</code>, <code>submitted</code>=<code>true</code>, <code>error</code>=<code>&quot;&quot;</code></td>
-</tr>
-</tbody></table>
-<p>Wrap steps 2-6 in a <strong>Try-Catch (Scope + Configure run after)</strong> so a
-failure routes to a &quot;Respond&quot; with <code>submitted=false</code> and the GitHub
-error details in <code>error</code>.</p>
-<h3 id="4-add-both-flows-to-the-agent">4. Add both flows to the agent</h3>
-<p>In Copilot Studio → agent → <strong>Actions</strong> → <strong>+ Add an action</strong>:</p>
+<p><strong>Secure Inputs</strong> keeps the token out of the run history. Leave <strong>Secure
+Outputs</strong> off on the HTTP steps so the run history shows GitHub&#39;s error
+messages.</p>
+<p>In the <strong>Respond to the agent</strong> settings, keep <strong>Asynchronous response</strong> off
+(under <strong>Networking</strong>). Name the flow <code>FWG - Get Policy</code> and select
+<strong>Publish</strong>.</p>
+<h3 id="4-build-flow-b-fwg-submit-workspace-request">4. Build Flow B: &quot;FWG - Submit Workspace Request&quot;</h3>
+<p>Create a second agent flow the same way and add three <strong>Text</strong> inputs to the
+trigger: <code>workspaceName</code>, <code>yamlBody</code> and <code>requesterEmail</code>.</p>
+<p>In the steps below, replace each <code>&lt;...&gt;</code> with what it names: an input from
+<strong>Dynamic content</strong>, or an expression in which an input name stands for that
+input. <code>&lt;repo-url&gt;</code> is the same as in Flow A. Every HTTP
+step sends the headers from step 3 plus <code>Content-Type: application/json</code>,
+with <strong>Secure Inputs</strong> on.</p>
 <ol>
-<li>Pick <strong>Flow</strong> → <strong>FWG - Get Policy</strong> → Save.</li>
-<li>Repeat for <strong>FWG - Submit Workspace Request</strong>.</li>
+<li><p><strong>Compose</strong>, renamed <code>Branch</code>:
+<code>request/&lt;workspaceName&gt;-&lt;utcNow(&#39;yyyyMMddHHmmss&#39;)&gt;</code>.</p>
+</li>
+<li><p><strong>Scope</strong>, renamed <code>Try</code>. Steps 3 to 8 go inside it.</p>
+</li>
+<li><p><code>GetSecret</code>, as in Flow A.</p>
+</li>
+<li><p><strong>HTTP</strong>, renamed <code>Get main</code>: <code>GET &lt;repo-url&gt;/git/ref/heads/main</code>. The
+commit SHA is <code>body(&#39;Get_main&#39;)?[&#39;object&#39;]?[&#39;sha&#39;]</code>.</p>
+</li>
+<li><p><strong>HTTP</strong>, renamed <code>Create branch</code>: <code>POST &lt;repo-url&gt;/git/refs</code> with this
+body:</p>
+<pre><code class="language-json">{
+  &quot;ref&quot;: &quot;refs/heads/&lt;outputs(&#39;Branch&#39;)&gt;&quot;,
+  &quot;sha&quot;: &quot;&lt;body(&#39;Get_main&#39;)?[&#39;object&#39;]?[&#39;sha&#39;]&gt;&quot;
+}
+</code></pre>
+</li>
+<li><p><strong>HTTP</strong>, renamed <code>Create file</code>:
+<code>PUT &lt;repo-url&gt;/contents/workspaces/&lt;workspaceName&gt;.yaml</code> with this body:</p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;Add workspace request &lt;workspaceName&gt;&quot;,
+  &quot;content&quot;: &quot;&lt;base64(yamlBody)&gt;&quot;,
+  &quot;branch&quot;: &quot;&lt;outputs(&#39;Branch&#39;)&gt;&quot;
+}
+</code></pre>
+<p>The body has no <code>sha</code>, so this step can only create a file. If
+<code>workspaces/&lt;workspaceName&gt;.yaml</code> already exists, GitHub returns 422.</p>
+</li>
+<li><p><strong>HTTP</strong>, renamed <code>Open pull request</code>: <code>POST &lt;repo-url&gt;/pulls</code> with this
+body:</p>
+<pre><code class="language-json">{
+  &quot;title&quot;: &quot;Request workspace &lt;workspaceName&gt;&quot;,
+  &quot;head&quot;: &quot;&lt;outputs(&#39;Branch&#39;)&gt;&quot;,
+  &quot;base&quot;: &quot;main&quot;,
+  &quot;body&quot;: &quot;Submitted via Copilot Studio by &lt;requesterEmail&gt;.&quot;
+}
+</code></pre>
+</li>
+<li><p><strong>Respond to the agent</strong> with these outputs:</p>
+<table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Type</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>pullRequestUrl</code></td>
+<td>Text</td>
+<td><code>body(&#39;Open_pull_request&#39;)?[&#39;html_url&#39;]</code></td>
+</tr>
+<tr>
+<td><code>pullRequestNumber</code></td>
+<td>Text</td>
+<td><code>string(body(&#39;Open_pull_request&#39;)?[&#39;number&#39;])</code></td>
+</tr>
+<tr>
+<td><code>branch</code></td>
+<td>Text</td>
+<td><code>outputs(&#39;Branch&#39;)</code></td>
+</tr>
+<tr>
+<td><code>submitted</code></td>
+<td>Yes/No</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>error</code></td>
+<td>Text</td>
+<td>Empty (expression <code>&#39;&#39;</code>)</td>
+</tr>
+</tbody></table>
+</li>
+<li><p>After <code>Try</code>, add a second <strong>Respond to the agent</strong> with the same five
+outputs: <code>submitted</code> is <code>false</code>, <code>error</code> is
+<code>The GitHub request failed. See the flow run history.</code>, and the others
+are empty. In its <strong>Configure run after</strong> settings, select <strong>has
+failed</strong>, <strong>has timed out</strong> and <strong>is skipped</strong> for <code>Try</code>, and clear <strong>is
+successful</strong>.</p>
+</li>
 </ol>
-<p>For each, set the display name and AI description from the matching YAML
-in <code>actions/</code>.</p>
-<h3 id="5-pull-the-agent-locally">5. Pull the agent locally</h3>
-<pre><code>/copilot-studio:copilot-studio-manage pull
+<p>Keep <strong>Asynchronous response</strong> off in both <strong>Respond to the agent</strong> actions.
+Name the flow <code>FWG - Submit Workspace Request</code> and select <strong>Publish</strong>.</p>
+<p>A failed run can leave its <code>request/...</code> branch behind; delete it in GitHub.</p>
+<h3 id="5-add-both-flows-to-the-agent">5. Add both flows to the agent</h3>
+<p>A published flow isn&#39;t a tool yet. In the agent, select <strong>Tools → Add a tool
+→ Flow</strong>, pick <strong>FWG - Get Policy</strong>, select <strong>Add and configure</strong>, and then
+<strong>Save</strong>. Repeat for <strong>FWG - Submit Workspace Request</strong>.</p>
+<p>For each, set the name and description from the matching YAML in
+<code>actions/</code>.</p>
+<p>On <strong>FWG - Submit Workspace Request</strong>, clear <strong>Allow agent to decide
+dynamically when to use the tool</strong>: open the agent&#39;s <strong>Tools</strong> page, select
+the tool, clear the option under <strong>Details</strong> and select <strong>Save</strong>. The agent
+then uses the tool only when a topic calls it
+(<a href="https://learn.microsoft.com/microsoft-copilot-studio/add-tools-custom-agent" target="_blank" rel="noopener">Learn</a>),
+so every submission passes the request topic&#39;s Power Fx pre-flight and
+takes <code>requesterEmail</code> from <code>System.User.Email</code>. The option is selected by
+default under generative orchestration; left on, it lets the agent call the
+flow with a manifest it wrote and an email address taken from the chat.
+Keep it selected for <strong>FWG - Get Policy</strong>.</p>
+<h3 id="6-clone-the-agent-locally">6. Clone the agent locally</h3>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/copilot-studio:copilot-studio-manage clone
 </code></pre>
-<p>The two <code>actions/*.action.mcs.yml</code> files are now overwritten with the
-portal-generated versions, including real <code>flowId</code> GUIDs.</p>
-<h3 id="6-merge-in-the-topics-instructions-from-this-folder">6. Merge in the topics + instructions from this folder</h3>
-<p>Replace the empty topics with the ones from <code>topics/</code> (overwriting the
-pulled blanks). The two <code>InvokeFlowAction</code> blocks have <code>&lt;TODO-flowId-…&gt;</code>
-placeholders — substitute the real <code>flowId</code> GUIDs from step 5.</p>
-<p>Push:</p>
-<pre><code>/copilot-studio:copilot-studio-manage push
+<p>The clone creates a folder for the agent and writes <code>.mcs/conn.json</code>, which
+<code>push</code> and <code>pull</code> use to find the agent. Its action files carry each flow&#39;s
+real <code>flowId</code>.</p>
+<h3 id="7-merge-in-the-topics-and-the-variable">7. Merge in the topics and the variable</h3>
+<ol>
+<li>Copy the four files in this folder&#39;s <code>topics/</code> into the clone&#39;s
+<code>topics/</code> folder.</li>
+<li>Copy <code>variables/policy-cache.variable.mcs.yml</code> into the clone&#39;s
+<code>variables/</code> folder, and create the folder if it&#39;s missing.
+<code>show-policy.topic.mcs.yml</code> uses <code>Global.PolicyCache</code>; without this file
+the topic has an error and the agent can&#39;t be published.</li>
+<li>In the clone&#39;s copy of the variable file, replace
+<code>crXXX_fabricWorkspaceProvisioner</code> with the root <code>schemaName</code> from the
+clone&#39;s <code>settings.mcs.yml</code>.</li>
+<li>Replace <code>&lt;your-get-policy-flow-id&gt;</code> in <code>show-policy.topic.mcs.yml</code> and
+<code>&lt;your-submit-flow-id&gt;</code> in <code>request-workspace.topic.mcs.yml</code> with the
+<code>flowId</code> values from step 6.</li>
+</ol>
+<p>Then push:</p>
+<pre><code class="language-text">/copilot-studio:copilot-studio-manage push
 </code></pre>
-<h3 id="7-add-the-knowledge-source">7. Add the knowledge source</h3>
-<p>In the portal <strong>Knowledge</strong> tab → <strong>+ Add knowledge</strong> → <strong>Files</strong>, upload:</p>
+<h3 id="8-add-the-knowledge-source">8. Add the knowledge source</h3>
+<p>In the portal <strong>Knowledge</strong> tab, select <strong>+ Add knowledge → Files</strong> and
+upload:</p>
 <ul>
 <li><code>rules/policy.yaml</code></li>
+<li><code>docs/governance-rules.md</code></li>
 <li><code>docs/setup.md</code></li>
 <li><code>docs/workspace-approval-workflow.md</code></li>
 <li><code>schemas/workspace.schema.json</code></li>
 </ul>
-<p>Pull again to materialize <code>knowledge/governance-docs.knowledge.mcs.yml</code>
-with the real Dataverse file IDs.</p>
-<h3 id="8-test">8. Test</h3>
-<pre><code>/copilot-studio:copilot-studio-test
+<p>Then pull to materialize <code>knowledge/governance-docs.knowledge.mcs.yml</code>
+with the real Dataverse file IDs:</p>
+<pre><code class="language-text">/copilot-studio:copilot-studio-manage pull
 </code></pre>
-<p>Cover at minimum:</p>
+<h3 id="9-test">9. Test</h3>
+<pre><code class="language-text">/copilot-studio:copilot-studio-test
+</code></pre>
+<p>Cover at least:</p>
 <ul>
-<li>&quot;What regions are allowed?&quot; → calls <strong>FWG - Get Policy</strong>, returns the
-current <code>rules/policy.yaml</code> allow-lists.</li>
-<li>&quot;Request a new workspace&quot; with a deliberately invalid <code>costCenter</code> →
-Power Fx pre-flight blocks before the flow is called.</li>
-<li>A fully valid request → calls <strong>FWG - Submit Workspace Request</strong>,
-returns a real PR URL.</li>
+<li>&quot;What teams are approved?&quot; calls <strong>FWG - Get Policy</strong> and shows the
+current <code>rules/policy.yaml</code>. Asked again in the same conversation, the
+agent skips &quot;Looking up…&quot; and shows the cached policy.</li>
+<li>&quot;Request a new workspace&quot; with cost center <code>12345</code>: the Power Fx
+pre-flight blocks the request before the flow runs.</li>
+<li>A fully valid request calls <strong>FWG - Submit Workspace Request</strong> and
+returns a pull request URL.</li>
 </ul>
 <h2 id="optional-enhancements">Optional enhancements</h2>
 <p>Add these only if the delivery needs them:</p>
@@ -388,45 +464,45 @@ returns a real PR URL.</li>
 </tr>
 </thead>
 <tbody><tr>
-<td>Pre-PR approval in Teams</td>
-<td>Add an <strong>Approvals → Start and wait for an approval</strong> step at the top of Flow B. Reject branch → <code>submitted=false</code>, <code>error=&quot;Rejected by &lt;approver&gt;&quot;</code>.</td>
+<td>Approval before the pull request opens</td>
+<td>The pull request review already gates provisioning. For an earlier approval, add <strong>Approvals → Start and wait for an approval</strong> to Flow B after <strong>Respond to the agent</strong>, and move the GitHub steps after it. An agent flow must respond within 100 seconds, but actions after the response keep running. The agent then gets no pull request URL, so change the topic&#39;s result messages and send the URL another way, such as a Teams post.</td>
 </tr>
 <tr>
-<td>Auto-fill <code>owners[0]</code> with the requester</td>
-<td>Enable <strong>Authenticated agent (Microsoft Entra)</strong>, drop the <code>q_owners_*</code> question, build owners from <code>User.PrincipalName</code> + <code>User.DisplayName</code> in the Power Fx YAML build.</td>
+<td>Add the requester as an owner</td>
+<td>In the topic&#39;s YAML build, append <code>{&quot;principalType&quot;:&quot;User&quot;,&quot;identifier&quot;:&quot;&lt;System.User.Email&gt;&quot;,&quot;role&quot;:&quot;Member&quot;}</code> to <code>Topic.OwnersJson</code>. The owner rules still apply, so users still provide the group owners.</td>
 </tr>
 <tr>
-<td>Post PR URL to a governance Teams channel</td>
-<td>Add a <strong>Teams → Post message in chat or channel</strong> step at the end of Flow B.</td>
+<td>Post the pull request URL to a governance Teams channel</td>
+<td>Add <strong>Microsoft Teams → Post message in a chat or channel</strong> to Flow B after <code>Open pull request</code>.</td>
 </tr>
 <tr>
-<td>Confirm/cancel adaptive card</td>
-<td>Replace the final <code>SendActivity</code> in <code>request-workspace.topic</code> with an <code>AdaptiveCardAction</code> that posts the parsed manifest and gates the flow call on the user&#39;s confirm.</td>
+<td>Confirm or cancel with an adaptive card</td>
+<td>In <code>request-workspace.topic</code>, after the YAML build and before the flow call, add an adaptive card that shows the manifest, and call the flow only when the user confirms.</td>
 </tr>
 <tr>
-<td>Lookup manager / department</td>
-<td>Add an <strong>Office 365 Users → Get manager (V2)</strong> step in Flow B to enrich the PR body with org context.</td>
+<td>Look up manager or department</td>
+<td>Add <strong>Office 365 Users → Get manager (V2)</strong> to Flow B to add org context to the pull request description.</td>
 </tr>
 </tbody></table>
 <h2 id="migration-retiring-the-function-app-and-the-m365-declarative-agent">Migration: retiring the Function App and the M365 declarative agent</h2>
 <p>If Copilot Studio will replace the Function App at
-<code>https://fwg-func-xxxxxxxxxxxxx.azurewebsites.net</code> and <code>agent/appPackage/</code>
+<code>https://&lt;your-function-app&gt;.azurewebsites.net</code> and <code>agent/appPackage/</code>
 (M365 declarative agent), use this order:</p>
 <ol>
-<li>Deploy the Copilot Studio agent (steps 1-8 above) and pilot it with
+<li>Deploy the Copilot Studio agent (steps 1-9 above) and pilot it with
 one team for a week.</li>
 <li>Confirm <code>validate.yml</code> catches the same blocking findings as
 the old <code>/api/validate</code>. Compare the results before retiring that path.</li>
 <li>Decide whether to keep the M365 declarative agent path:<ul>
 <li><strong>Keep both</strong>: the Function App stays. Both UIs reach the same PR.</li>
-<li><strong>Drop M365</strong>: delete <code>agent/appPackage/</code>, then run
-<code>terraform destroy</code> in <code>infra/terraform/</code> (or its Bicep equivalent).
-The compute, the OpenAPI plugin, and the GitHub App private-key
-wiring all go away. The governance repo is unchanged.</li>
+<li><strong>Drop M365</strong>: follow
+<a href="doc-copilot-studio-agent.html#decommission-the-function-app-when-ready">Decommission the Function App</a>.
+It removes the compute, the OpenAPI plugin and the GitHub App
+private-key wiring. The governance repo is unchanged.</li>
 </ul>
 </li>
-<li>Update the documentation, including top-level <code>README.md</code>, to remove
-the M365 option if you dropped it.</li>
+<li>If you dropped the M365 option, update the docs that describe it, such
+as <code>docs/m365-agent.md</code> and <code>docs/deployment-handoff.md</code>.</li>
 </ol>
 <p>The CI workflows (<code>.github/workflows/validate.yml</code>,
 <code>.github/workflows/provision.yml</code>) and the rules engine
@@ -434,7 +510,7 @@ the M365 option if you dropped it.</li>
 of this. They remain the governance contract.</p>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-design">Why this design</a><a class="lvl-2" href="#copilot-studio-capabilities">Copilot Studio capabilities</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#repository-layout-this-folder">Repository layout (this folder)</a><a class="lvl-2" href="#connect-the-agent-and-flows">Connect the agent and flows</a><a class="lvl-3" href="#1-create-the-agent-shell">1. Create the agent shell</a><a class="lvl-3" href="#2-build-flow-a-fwg-get-policy">2. Build &amp;quot;Flow A: FWG - Get Policy&amp;quot;</a><a class="lvl-3" href="#3-build-flow-b-fwg-submit-workspace-request">3. Build &amp;quot;Flow B: FWG - Submit Workspace Request&amp;quot;</a><a class="lvl-3" href="#4-add-both-flows-to-the-agent">4. Add both flows to the agent</a><a class="lvl-3" href="#5-pull-the-agent-locally">5. Pull the agent locally</a><a class="lvl-3" href="#6-merge-in-the-topics-instructions-from-this-folder">6. Merge in the topics + instructions from this folder</a><a class="lvl-3" href="#7-add-the-knowledge-source">7. Add the knowledge source</a><a class="lvl-3" href="#8-test">8. Test</a><a class="lvl-2" href="#optional-enhancements">Optional enhancements</a><a class="lvl-2" href="#migration-retiring-the-function-app-and-the-m365-declarative-agent">Migration: retiring the Function App and the M365 declarative agent</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-design">Why this design</a><a class="lvl-2" href="#copilot-studio-capabilities">Copilot Studio capabilities</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#repository-layout-this-folder">Repository layout (this folder)</a><a class="lvl-2" href="#connect-the-agent-and-flows">Connect the agent and flows</a><a class="lvl-3" href="#1-create-the-agent-shell">1. Create the agent shell</a><a class="lvl-3" href="#2-store-the-github-token">2. Store the GitHub token</a><a class="lvl-3" href="#3-build-flow-a-fwg-get-policy">3. Build Flow A: &amp;quot;FWG - Get Policy&amp;quot;</a><a class="lvl-3" href="#4-build-flow-b-fwg-submit-workspace-request">4. Build Flow B: &amp;quot;FWG - Submit Workspace Request&amp;quot;</a><a class="lvl-3" href="#5-add-both-flows-to-the-agent">5. Add both flows to the agent</a><a class="lvl-3" href="#6-clone-the-agent-locally">6. Clone the agent locally</a><a class="lvl-3" href="#7-merge-in-the-topics-and-the-variable">7. Merge in the topics and the variable</a><a class="lvl-3" href="#8-add-the-knowledge-source">8. Add the knowledge source</a><a class="lvl-3" href="#9-test">9. Test</a><a class="lvl-2" href="#optional-enhancements">Optional enhancements</a><a class="lvl-2" href="#migration-retiring-the-function-app-and-the-m365-declarative-agent">Migration: retiring the Function App and the M365 declarative agent</a></nav></aside>
       </div>
     </div>
   </main>

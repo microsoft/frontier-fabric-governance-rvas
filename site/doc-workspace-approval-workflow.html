@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Microsoft Fabric — PR-Based Workspace Creation Approval Workflow · Agentic Governance Blueprint for Fabric</title>
+  <title>PR-based workspace approval workflow · Agentic Governance Blueprint for Fabric</title>
   <meta name="description" content="RVAS note: this is the design reference for Challenge 01 — Workspace as code. If you&#39;re an RVAS (Real Value Acceleration Solutions) participant, start with the">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,7 +42,7 @@
 
   <header class="container hero hero-compact" data-stage="core">
     <div class="eyebrow"><span class="eyebrow-line"></span>Guides &amp; reference</div>
-    <h1 class="doc-h1">Microsoft Fabric — PR-Based Workspace Creation Approval Workflow</h1>
+    <h1 class="doc-h1">PR-based workspace approval workflow</h1>
     <p class="doc-tagline">RVAS note: this is the design reference for Challenge 01 — Workspace as code. If you&#39;re an RVAS (Real Value Acceleration Solutions) participant, start with the</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/docs/workspace-approval-workflow.md" target="_blank" rel="noopener">View source ↗</a>
@@ -59,767 +59,491 @@ Workspace as code</strong>. If you&#39;re an RVAS (Real Value Acceleration Solut
 lab instructions in <a href="challenge-01-workspace-as-code.html"><code>../challenges/01-workspace-as-code/challenge.md</code></a>
 and use this document for deeper background.</p>
 </blockquote>
-<blockquote>
-<p><strong>Status:</strong> Reference design • <strong>Audience:</strong> Platform / Governance / Data Engineering teams
-<strong>Goal:</strong> Treat Fabric workspaces as <strong>declarative infrastructure</strong>. No workspace exists in the tenant unless a YAML manifest for it exists in <code>main</code> of this repo, was reviewed via PR, and was provisioned by a service principal through GitHub Actions.</p>
-</blockquote>
-<hr>
-<h2 id="1-architecture-overview">1. Architecture Overview</h2>
-<h3 id="11-end-to-end-flow-v0">1.1 End-to-end flow (v0)</h3>
-<pre><code>┌──────────┐   1. open PR         ┌─────────────────┐
-│Requester │ ───────────────────► │  Git repo (main)│
-└──────────┘  workspaces/foo.yaml └────────┬────────┘
-                                           │
-                                  2. PR triggers
-                                  ┌────────▼────────┐
-                                  │ validate.yml CI │  schema + rules/policy.yaml
-                                  │  → sticky PR    │  posts pass/fail per rule
-                                  │    comment      │
-                                  └────────┬────────┘
-                                           │ green checks
-                                  3. CODEOWNERS review
-                                  ┌────────▼────────┐
-                                  │ Reviewers:      │
-                                  │  @platform      │
-                                  │  @governance    │
-                                  │  @security (prd)│
-                                  └────────┬────────┘
-                                           │ approved + merged
-                                  4. push to main
-                                  ┌────────▼────────┐
-                                  │ provision.yml CD│  GitHub Environment: &quot;fabric-prod&quot;
-                                  │  OIDC → Entra   │  (manual approval gate)
-                                  │  → Fabric REST  │
-                                  └────────┬────────┘
-                                           │
-        ┌──────────────────────────────────┼──────────────────────────────────┐
-        ▼                ▼                 ▼                ▼                  ▼
-  Create workspace  Assign capacity   Role assignments  Assign domain    Sensitivity label
-  (POST /workspaces)(assignToCapacity)(roleAssignments) (admin PATCH)    (admin API)
-        │                │                 │                │                  │
-        └────────────────┴─────────────────┴────────────────┴──────────────────┘
-                                           │
-                                  5. write tag/marker
-                                  in workspace description:
-                                  `managed-by: gh:org/repo#&lt;sha&gt;`
-                                           │
-                                  6. PR closed, audit log entry
+<p>Each governed workspace has a manifest, <code>workspaces/&lt;name&gt;.yaml</code>, in <code>main</code>. To create or change a workspace, open a pull request that changes its manifest. The <code>validate</code> workflow checks the manifest against the rules and comments with the results, and a code owner reviews the change. After the merge, the <code>provision</code> workflow applies the manifest as a service principal that signs in with OpenID Connect (OIDC), so no secret is stored. A daily <code>drift</code> check compares the tenant with the manifests and opens an issue when they differ.</p>
+<p>The workflows, <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/validate.yml" target="_blank" rel="noopener"><code>validate.yml</code></a>, <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/provision.yml" target="_blank" rel="noopener"><code>provision.yml</code></a> and <a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/drift.yml" target="_blank" rel="noopener"><code>drift.yml</code></a>, are blueprints. They run on a self-hosted runner labeled <code>fabric-gov</code> that you provide, and they&#39;re disabled in this repository. <a href="doc-setup.html#configure-the-repository">One-time setup</a> shows how to turn them on.</p>
+<h2 id="1-architecture">1. Architecture</h2>
+<h3 id="11-flow">1.1 Flow</h3>
+<pre><code class="language-text">requester --&gt; pull request --&gt; validate --&gt; code owner review --&gt; merge to main
+                                                                        |
+                                                                        v
+                                                               production approval
+                                                                        |
+                                                                        v
+issue &lt;-- drift (daily) &lt;-- Fabric tenant &lt;------------------------ provision
 </code></pre>
-<h3 id="111-v1-items-domains-capacities-labels">1.1.1 v1 — items, domains, capacities, labels</h3>
-<blockquote>
-<p>Diagram: same v0 skeleton, but provision step now branches into &#39;workspace&#39; and &#39;items&#39;; new domains/ and capacities/ feed the validator.</p>
-</blockquote>
-<pre><code>
-  workspaces/*.yaml ─┐                          ┌─► create workspace
-  items/&lt;ws&gt;/*.yaml ─┤  validate ─► review ───► │   create items (lakehouse, notebook, warehouse)
-  domains/*.yaml  ───┤  schema+   ─► merge ───► │   assign domain (admin API)
-  capacities/*.yaml ─┤  policy                  │   set sensitivity label (Power BI admin API)
-  rules/policy.yaml ─┘                          └─► write managed-by marker
-</code></pre>
-<h3 id="112-next-releases">1.1.2 Next releases</h3>
-<ul>
-<li><strong>v2 — RBAC lifecycle and access reviews</strong><ul>
-<li>Day 0 — bind. Day 60 — warning. Day 90 — expiry PR auto-opens. Day 91 — binding removed.</li>
-</ul>
-</li>
-<li><strong>v3 — medallion bootstrap &amp; data agent governance</strong><ul>
-<li>Planned <code>medallion/</code> manifest kind using Fabric Skills.</li>
-</ul>
-</li>
-<li><strong>v4 — audit, observability, deployment pipelines</strong><ul>
-<li>GitHub webhooks + Fabric activity → Eventstream → Eventhouse → Power BI dashboard → Activator alerts</li>
-</ul>
-</li>
-</ul>
-<h3 id="12-tenant-setting-prerequisites">1.2 Tenant-setting prerequisites</h3>
-<p>Configured in <strong>Fabric Admin Portal → Tenant settings</strong>:</p>
+<ol>
+<li>A requester opens a pull request that adds or changes a manifest, by hand or through the <a href="doc-copilot-studio-agent.html">Copilot Studio agent</a> or the <a href="doc-m365-agent.html">Microsoft 365 agent</a>.</li>
+<li><code>validate</code> checks each changed manifest against the schema and the rules, and comments on the pull request with the results.</li>
+<li>A code owner reviews the change. Branch protection on <code>main</code> requires that review and a passing <code>validate</code> check.</li>
+<li>The merge starts <code>provision</code>, which waits until a required reviewer of the <code>production</code> environment approves it.</li>
+<li><code>provision.py</code> creates or updates each workspace, then adds missing role assignments and tags.</li>
+<li>Each day, <code>drift.py</code> compares the tenant with the manifests, and the <code>drift</code> workflow opens an issue when they differ.</li>
+</ol>
+<h3 id="12-tenant-settings">1.2 Tenant settings</h3>
+<p>A Fabric administrator enables each of these for specific security groups, including <code>sg-fabric-workspace-provisioner</code>, in <strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>. Where Govern isn&#39;t available, use <strong>Settings</strong> &gt; <strong>Admin portal</strong> &gt; <strong>Tenant settings</strong>. <a href="doc-setup.html#turn-on-the-tenant-settings">One-time setup</a> has the steps.</p>
 <table>
 <thead>
 <tr>
 <th>Setting</th>
-<th>Value</th>
-<th>Scope</th>
+<th>Section</th>
+<th>Needed for</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>Create Fabric items</strong></td>
-<td>Enabled for specific security group</td>
-<td><code>sg-fabric-provisioner</code> only</td>
+<td>Service principals can call Fabric public APIs</td>
+<td>Developer settings</td>
+<td>Every Fabric call</td>
 </tr>
 <tr>
-<td><strong>Create workspaces</strong></td>
-<td>Enabled for specific security group</td>
-<td><code>sg-fabric-provisioner</code> only</td>
+<td>Service principals can create workspaces, connections, and deployment pipelines</td>
+<td>Developer settings</td>
+<td>Creating workspaces. Off by default in new tenants.</td>
 </tr>
 <tr>
-<td><strong>Service principals can use Fabric APIs</strong></td>
-<td>Enabled</td>
-<td><code>sg-fabric-provisioner</code></td>
+<td>Service principals can access read-only admin APIs</td>
+<td>Admin API settings</td>
+<td>The drift check</td>
 </tr>
 <tr>
-<td><strong>Service principals can call admin APIs (read-only)</strong></td>
-<td>Enabled</td>
-<td><code>sg-fabric-provisioner</code></td>
+<td>Service principals can access admin APIs used for updates</td>
+<td>Admin API settings</td>
+<td>Fabric admin APIs that change data, such as assigning workspaces to domains. The shipped scripts don&#39;t use it. Challenge 03 uses it for the domain APIs.</td>
 </tr>
 <tr>
-<td><strong>Service principals can update/delete via admin APIs</strong></td>
-<td>Enabled</td>
-<td><code>sg-fabric-provisioner</code></td>
-</tr>
-<tr>
-<td><strong>Allow service principals to create and use profiles</strong></td>
-<td>Enabled</td>
-<td><code>sg-fabric-provisioner</code></td>
-</tr>
-<tr>
-<td><strong>Block users from creating workspaces in My workspace</strong></td>
-<td>Enabled</td>
-<td>All users (optional but recommended)</td>
+<td>Create workspaces</td>
+<td>Workspace settings</td>
+<td>Creating workspaces. Limit it to the group and a break-glass group so requests go through the repository.</td>
 </tr>
 </tbody></table>
-<blockquote>
-<p>⚠️ Tenant setting changes take <strong>up to 15 minutes</strong> to propagate. Validate before kicking off the first provisioning run.</p>
-</blockquote>
+<p>A change can take up to 15 minutes to take effect (<a href="https://learn.microsoft.com/fabric/admin/about-tenant-settings" target="_blank" rel="noopener">About tenant settings</a>).</p>
 <h3 id="13-identity-model">1.3 Identity model</h3>
 <ul>
-<li><strong>Entra ID app registration:</strong> <code>app-fabric-provisioner</code><ul>
-<li>Member of security group <code>sg-fabric-provisioner</code></li>
-<li>Granted <strong>Fabric Administrator</strong> role (required for domain assignment &amp; admin APIs)</li>
-</ul>
+<li><p><strong>App registration:</strong> <code>gh-fabric-workspace-provisioner</code>. Its service principal is a member of <code>sg-fabric-workspace-provisioner</code>, the group the tenant settings above name.</p>
 </li>
-<li><strong>Federated credentials (OIDC)</strong> — no client secrets:<ul>
-<li>Issuer: <code>https://token.actions.githubusercontent.com</code></li>
-<li>Subject (per environment):<ul>
-<li><code>repo:org/fabric-governance:environment:fabric-nonprod</code></li>
-<li><code>repo:org/fabric-governance:environment:fabric-prod</code></li>
-</ul>
-</li>
-<li>Audience: <code>api://AzureADTokenExchange</code></li>
-</ul>
-</li>
-<li><strong>API permissions</strong> (delegated/application as required):<ul>
-<li><code>https://api.fabric.microsoft.com/.default</code> (application token)</li>
-<li>Power BI Service: <code>Tenant.ReadWrite.All</code> (for admin API surface still under PBI)</li>
-</ul>
-</li>
-<li><strong>Capacity admin:</strong> <code>app-fabric-provisioner</code> added as <strong>Capacity Admin</strong> on every Fabric capacity it should be able to assign workspaces to.</li>
-<li><strong>MIP / Sensitivity labels:</strong> SPN must be granted permission to apply labels (Purview → Information Protection → label scope includes the SPN&#39;s group).</li>
-</ul>
-<hr>
-<h2 id="2-repository-layout">2. Repository Layout</h2>
-<pre><code>fabric-governance/
-├── README.md
-├── docs/
-│   └── workspace-approval-workflow.md     ← this document
-├── workspaces/
-│   ├── prd-fin-revenue-reporting.yaml
-│   ├── dev-mkt-experiments.yaml
-│   └── stg-ops-telemetry.yaml
-├── schemas/
-│   └── workspace.schema.json
-├── rules/
-│   ├── policy.yaml                        ← declarative rule set
-│   └── allowlists/
-│       ├── capacities.yaml
-│       ├── domains.yaml
-│       ├── sensitivity-labels.yaml
-│       └── cost-centers.yaml
-├── scripts/
-│   ├── validate.py                        ← schema + rules engine
-│   ├── provision.py                       ← idempotent provisioner
-│   ├── audit_drift.py                     ← nightly drift detector
-│   └── lib/
-│       ├── fabric_client.py
-│       └── entra_client.py
-├── .github/
-│   ├── CODEOWNERS
-│   └── workflows/
-│       ├── validate.yml
-│       ├── provision.yml
-│       └── audit-drift.yml
-└── .gitignore
-</code></pre>
-<hr>
-<h2 id="3-starter-rule-set">3. Starter Rule Set</h2>
-<p><code>rules/policy.yaml</code> — rules are data, not code, so governance can evolve via PR.</p>
-<pre><code class="language-yaml">version: 1
-rules:
-  - id: naming-convention
-    severity: block
-    description: Workspace name must match &lt;env&gt;-&lt;bu&gt;-&lt;purpose&gt;
-    check:
-      type: regex
-      field: name
-      pattern: &#39;^(prd|stg|dev|sbx)-[a-z0-9]{2,6}-[a-z0-9-]{3,40}$&#39;
-
-  - id: required-capacity
-    severity: block
-    description: Capacity must be on the per-environment allow-list
-    check:
-      type: allowlist
-      field: capacity.id
-      source: rules/allowlists/capacities.yaml
-      partition_by: environment
-
-  - id: required-owners
-    severity: block
-    description: At least 2 owners; must be Entra security groups (no users)
-    check:
-      type: composite
-      all:
-        - { type: min_length, field: roleAssignments.admins, value: 2 }
-        - { type: foreach, field: roleAssignments.admins,
-            rule: { type: principal_kind, equals: Group } }
-        - { type: foreach, field: roleAssignments.admins,
-            rule: { type: entra_group_exists } }
-
-  - id: domain-assignment
-    severity: block
-    description: Workspace must be assigned to an approved Fabric domain
-    check:
-      type: allowlist
-      field: domain
-      source: rules/allowlists/domains.yaml
-
-  - id: sensitivity-label
-    severity: block
-    description: Sensitivity label is required and must be approved
-    check:
-      type: allowlist
-      field: sensitivityLabel
-      source: rules/allowlists/sensitivity-labels.yaml
-
-  - id: environment-tag
-    severity: block
-    description: environment field must match name prefix
-    check:
-      type: cross_field_match
-      left: environment
-      right_regex_group: { field: name, pattern: &#39;^([a-z]+)-&#39;, group: 1 }
-
-  - id: cost-center
-    severity: block
-    description: cost-center must exist in finance allow-list
-    check:
-      type: allowlist
-      field: costCenter
-      source: rules/allowlists/cost-centers.yaml
-
-  - id: region
-    severity: block
-    description: workspace.region must equal capacity.region
-    check:
-      type: cross_field_equal
-      left: region
-      right: capacity.region
-
-  - id: description
-    severity: block
-    description: Description &gt;= 30 chars and must mention business purpose
-    check:
-      type: composite
-      all:
-        - { type: min_length, field: description, value: 30 }
-        - { type: regex, field: description,
-            pattern: &#39;(?i)(purpose|use case|enables|supports)&#39; }
-
-  - id: quota-per-team
-    severity: warn
-    description: Owning group cannot own more than N workspaces per env
-    check:
-      type: quota
-      group_by: [roleAssignments.admins[0], environment]
-      max:
-        prd: 10
-        stg: 20
-        dev: 50
-        sbx: 100
-      source: fabric_admin_api   # live lookup
-
-  - id: prod-extra-approval
-    severity: block
-    description: prd-* requires governance + security CODEOWNERS approval
-    check:
-      type: codeowners_required
-      when: { field: environment, equals: prd }
-      teams: [&#39;@org/fabric-governance&#39;, &#39;@org/security&#39;]
-
-  - id: no-personal-workspaces
-    severity: block
-    description: Reject personal/My workspace style names
-    check:
-      type: regex_not
-      field: name
-      pattern: &#39;(?i)(my[- ]?workspace|personal|sandbox-[a-z]+\.[a-z]+)&#39;
-</code></pre>
-<p>Severity semantics:</p>
+<li><p><strong>Federated credentials (OIDC)</strong>, so there are no client secrets. Each trusts GitHub Actions tokens for one subject, with the audience <code>api://AzureADTokenExchange</code>. There&#39;s one subject per workflow:</p>
 <ul>
-<li><code>block</code> → fails the check, blocks PR merge.</li>
-<li><code>warn</code> → posts a warning comment, does not block.</li>
+<li><code>&lt;prefix&gt;:pull_request</code> for <code>validate</code></li>
+<li><code>&lt;prefix&gt;:ref:refs/heads/main</code> for <code>drift</code></li>
+<li><code>&lt;prefix&gt;:environment:production</code> for <code>provision</code></li>
 </ul>
-<hr>
-<h2 id="4-sample-manifest">4. Sample Manifest</h2>
-<p><code>workspaces/prd-fin-revenue-reporting.yaml</code></p>
-<pre><code class="language-yaml">apiVersion: fabric.governance/v1
-kind: Workspace
-metadata:
-  name: prd-fin-revenue-reporting
-  environment: prd
-  costCenter: CC-10421
-  region: westeurope
-spec:
-  description: &gt;
-    Production workspace supporting the Finance Revenue Reporting use case.
-    Hosts the gold-layer lakehouse, certified semantic model, and executive
-    Power BI reports consumed by the CFO org. Purpose: monthly close + daily
-    revenue tracking.
-  capacity:
-    id: 11111111-2222-3333-4444-555555555555
-    name: cap-fabric-prd-weu-01
-    region: westeurope
-  domain:
-    name: Finance
-    id: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
-  sensitivityLabel: Confidential\Finance
-  roleAssignments:
-    admins:
-      - { kind: Group, id: 00000000-0000-0000-0000-000000000a01, displayName: sg-fabric-fin-admins }
-      - { kind: Group, id: 00000000-0000-0000-0000-000000000a02, displayName: sg-platform-oncall }
-    members:
-      - { kind: Group, id: 00000000-0000-0000-0000-000000000b01, displayName: sg-fabric-fin-engineers }
-    contributors: []
-    viewers:
-      - { kind: Group, id: 00000000-0000-0000-0000-000000000c01, displayName: sg-cfo-readers }
-  tags:
-    owner-team: finance-data-platform
-    data-classification: confidential
-    backup-tier: gold
-    on-call: pagerduty:finance-data
+<p><code>&lt;prefix&gt;</code> is <code>repo:&lt;owner&gt;@&lt;owner-id&gt;/&lt;repo&gt;@&lt;repo-id&gt;</code> for a repository that uses immutable subjects and <code>repo:&lt;owner&gt;/&lt;repo&gt;</code> otherwise. <a href="doc-setup.html#add-the-federated-credentials">One-time setup</a> has the issuer and shows how to find your prefix.</p>
+</li>
+<li><p><strong>Capacities:</strong> the group has Contributor permissions on each approved capacity. With the Admin role on the workspace, that&#39;s enough to assign a workspace to a capacity (<a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/assign-to-capacity" target="_blank" rel="noopener">Assign To Capacity</a>).</p>
+</li>
+<li><p><strong>Microsoft Graph:</strong> the application permissions <code>GroupMember.Read.All</code> (or <code>Group.Read.All</code>) and <code>User.Read.All</code>, to check owner groups and look up owner users.</p>
+</li>
+<li><p><strong>Never:</strong> the Fabric administrator role, a capacity administrator role, or Power BI or Fabric permissions that need admin consent, such as <code>Tenant.ReadWrite.All</code>. Admin APIs reject a service principal that has them. It isn&#39;t in a sensitivity label publishing policy either: labels go on items, and the admin label APIs accept only a user who is a Fabric administrator.</p>
+</li>
+</ul>
+<p><a href="doc-identity-model.html">Identity model</a> explains each grant.</p>
+<h3 id="14-extending-the-design">1.4 Extending the design</h3>
+<p>The shipped scripts govern workspaces only. The other challenges extend the same pull request flow:</p>
+<ul>
+<li><a href="challenge-02-items-as-code.html">Challenge 02</a>: every lakehouse, notebook and warehouse gets a manifest in <code>items/&lt;workspace&gt;/</code>.</li>
+<li><a href="challenge-03-domains-capacities-sensitivity.html">Challenge 03</a>: each workspace&#39;s domain, capacity and sensitivity label change only through a pull request. Challenge 03 extends <code>provision.py</code> to assign each workspace to its subdomain. The service principal still can&#39;t apply labels, so people label the items (<a href="#9-limitations-and-gotchas">§9</a>).</li>
+<li><a href="challenge-04-access-rbac-lifecycle.html">Challenge 04</a>: role assignments live in <code>access/</code>, go to groups first and carry an <code>expiresOn</code> date. A quarterly review keeps them current, and stale assignments open remediation pull requests.</li>
+<li><a href="challenge-05-medallion-bootstrap.html">Challenge 05</a>: one pull request scaffolds the Bronze, Silver and Gold layers and their notebooks with the <code>e2e-medallion-architecture</code> Skill, and declares each layer&#39;s sensitivity label and endorsement.</li>
+<li><a href="challenge-06-data-agent-governance.html">Challenge 06</a>: production data agents are created only through a pull request. Validation checks each agent manifest against its schema, allows only sources that have a manifest in the repo and a label at or below the agent&#39;s clearance, and lints the agent&#39;s instructions. A stretch goal reviews data agent use in Microsoft Purview: no Fabric API, Core MCP tool or Skill reads the Copilot Interaction records that Purview keeps for data agents, so the review happens in the Purview portal and is recorded in the repo.</li>
+<li><a href="challenge-07-audit-observability.html">Challenge 07</a>: events land in an Eventhouse, feed a Power BI report and trigger Activator alerts. Fabric events come from <a href="https://learn.microsoft.com/fabric/real-time-hub/explore-fabric-events" target="_blank" rel="noopener">Real-Time hub</a>. <a href="https://learn.microsoft.com/fabric/admin/track-user-activities" target="_blank" rel="noopener">Activity data</a> comes from the Microsoft Purview audit log or <a href="https://learn.microsoft.com/rest/api/power-bi/admin/get-activity-events" target="_blank" rel="noopener">Get Activity Events</a> (Power BI admin API; no Fabric API yet), which returns one UTC day per call, covers the last 28 days and allows 200 requests an hour. To bring in webhooks, relay them through an Azure Function or Logic App into the Eventstream <a href="https://learn.microsoft.com/fabric/real-time-intelligence/event-streams/add-source-custom-app" target="_blank" rel="noopener">custom endpoint</a>. The HTTP source (Preview) polls an endpoint rather than receiving calls.</li>
+<li><a href="challenge-08-deployment-pipelines.html">Challenge 08</a>: content moves from dev to stg to prd through deployment pipelines, gated by pull request labels and the same <code>production</code> approval.</li>
+</ul>
+<h2 id="2-repository-layout">2. Repository layout</h2>
+<p>The workflow uses these files:</p>
+<pre><code class="language-text">.github/
+  CODEOWNERS                     who reviews which paths
+  workflows/
+    validate.yml                 pull requests: runs validate.py
+    provision.yml                merges to main: runs provision.py
+    drift.yml                    daily: runs drift.py
+rules/policy.yaml                rules and allow lists
+schemas/workspace.schema.json    manifest schema
+scripts/
+  rules_engine.py                the rules
+  validate.py                    checks manifests and writes the report
+  provision.py                   creates and updates workspaces
+  drift.py                       compares the tenant with the manifests
+  _fabric.py                     Fabric and Microsoft Graph calls
+  requirements.txt
+workspaces/
+  dev-plt-sample-hello.yaml      sample manifest
+api/                             Microsoft 365 agent backend, with copies of the rules
 </code></pre>
-<hr>
-<h2 id="5-sample-validation-workflow">5. Sample Validation Workflow</h2>
-<p><code>.github/workflows/validate.yml</code></p>
-<pre><code class="language-yaml">name: validate-workspace-request
-
-on:
-  pull_request:
-    paths:
-      - &#39;workspaces/**.yaml&#39;
-      - &#39;rules/**&#39;
-      - &#39;schemas/**&#39;
-
-permissions:
-  contents: read
-  pull-requests: write   # for sticky comment
-  id-token: write        # for OIDC quota lookups (read-only admin API)
-
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    environment: fabric-readonly   # SPN with admin read scope only
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with: { python-version: &#39;3.12&#39; }
-
-      - run: pip install -r scripts/requirements.txt
-
-      - name: Detect changed manifests
-        id: changes
-        run: |
-          git fetch origin ${{ github.base_ref }}
-          CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD \
-            -- &#39;workspaces/*.yaml&#39; | tr &#39;\n&#39; &#39; &#39;)
-          echo &quot;files=$CHANGED&quot; &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
-
-      - uses: azure/login@v2
-        with:
-          client-id:     ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id:     ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          allow-no-subscriptions: true
-
-      - name: Run schema + policy validation
-        id: validate
-        run: |
-          python scripts/validate.py \
-            --schema schemas/workspace.schema.json \
-            --policy rules/policy.yaml \
-            --files ${{ steps.changes.outputs.files }} \
-            --report report.md \
-            --junit  report.xml
-        continue-on-error: true
-
-      - name: Upload report
-        uses: actions/upload-artifact@v4
-        with: { name: validation-report, path: report.* }
-
-      - name: Sticky PR comment
-        uses: marocchino/sticky-pull-request-comment@v2
-        with:
-          header: fabric-workspace-validation
-          path: report.md
-
-      - name: Fail if blocking rules failed
-        if: steps.validate.outcome == &#39;failure&#39;
-        run: exit 1
+<p><code>api/policy.yaml</code>, <code>api/rules_engine.py</code> and <code>api/workspace.schema.json</code> are copies of <code>rules/policy.yaml</code>, <code>scripts/rules_engine.py</code> and <code>schemas/workspace.schema.json</code> for the <a href="doc-m365-agent.html">Microsoft 365 agent</a>. Keep each pair identical. The <a href="doc-copilot-studio-agent.html">Copilot Studio agent</a> doesn&#39;t use them; it opens pull requests through agent flows. Two other workflows, <code>agent-build.yml</code> and <code>pages.yml</code>, build the Microsoft 365 agent package and publish this site. Neither calls Fabric.</p>
+<h2 id="3-rules">3. Rules</h2>
+<p><a href="doc-governance-rules.html#rules">Governance rules</a> lists every rule, its level and what it checks. A blocking finding fails the check; a warning doesn&#39;t. These rules shape the workflow:</p>
+<ul>
+<li>Names follow <code>&lt;environment&gt;-&lt;team&gt;-&lt;workload&gt;</code>, such as <code>prd-fin-revenue</code> (<a href="doc-governance-rules.html#workspace-names">Workspace names</a>). The manifest&#39;s <code>environment</code> and <code>team</code> must equal the first two segments (<code>name-segments-match-fields</code>).</li>
+<li>Save each manifest as <code>workspaces/&lt;name&gt;.yaml</code>, where <code>&lt;name&gt;</code> is its <code>name</code>. <code>validate</code> blocks any other path (<code>manifest-filename</code>). <code>provision</code> and <code>drift</code> read only <code>.yaml</code> files, so they ignore a <code>.yml</code> manifest.</li>
+<li>A manifest with <code>environment: prd</code> needs the sensitivity label Confidential or Highly Confidential and at least two group owners (<code>prod-extra-controls</code>). Production rules key on <code>environment</code>, never on the name.</li>
+<li><code>owner-groups-exist</code> and <code>tags-exist-in-tenant</code> check the tenant with the job&#39;s sign-in, and run only when the <code>LIVE_CHECKS</code> variable is <code>true</code>. Read <a href="doc-identity-model.html#pull-request-runs">Pull request runs</a> before you add the pull request credential. <code>validate</code> signs in only when <code>LIVE_CHECKS</code> is <code>true</code>, but a pull request can change the workflow to sign in anyway.</li>
+<li>No rule enforces <code>quotas.perGroupPerEnv</code> yet (<a href="doc-governance-rules.html#capacities-environments-and-quotas">Capacities, environments and quotas</a>).</li>
+</ul>
+<h2 id="4-manifest">4. Manifest</h2>
+<p>This manifest passes every rule while <code>LIVE_CHECKS</code> is off. To try it, save it as <code>workspaces/prd-fin-revenue.yaml</code>. Before you turn on the live checks, replace the placeholder object IDs and group names with your own groups.</p>
+<pre><code class="language-yaml">name: prd-fin-revenue
+environment: prd
+team: fin
+domain: dom-fin-corp
+subDomain: sdm-fin-rev
+description: &quot;Curated revenue tables and reports for finance month-end close.&quot;
+capacity: contosoprodf4
+region: northeurope
+sensitivityLabel: Confidential
+costCenter: CC-2042
+owners:
+  - principalType: Group
+    identifier: 00000000-0000-0000-0000-000000000a01
+    groupName: grp_fabric_prd_fin_admin
+    role: Admin
+  - principalType: Group
+    identifier: 00000000-0000-0000-0000-000000000a02
+    groupName: grp_fabric_prd_plt_admin
+    role: Admin
+  - principalType: Group
+    identifier: 00000000-0000-0000-0000-000000000b01
+    groupName: grp_fabric_prd_fin_member
+    role: Member
+  - principalType: Group
+    identifier: 00000000-0000-0000-0000-000000000c01
+    groupName: grp_powerbi_prd_fin_viewer
+    role: Viewer
+tags:
+  - Finance
 </code></pre>
-<p><code>report.md</code> produced by <code>validate.py</code> looks like:</p>
-<pre><code class="language-markdown">### Fabric Workspace Validation — `prd-fin-revenue-reporting.yaml`
-
-| Rule | Severity | Result |
-|---|---|---|
-| naming-convention | block | ✅ pass |
-| required-capacity | block | ✅ pass |
-| required-owners | block | ✅ pass |
-| domain-assignment | block | ✅ pass |
-| sensitivity-label | block | ✅ pass |
-| environment-tag | block | ✅ pass |
-| cost-center | block | ✅ pass |
-| region | block | ✅ pass |
-| description | block | ✅ pass |
-| quota-per-team | warn | ⚠️ team owns 9/10 prd workspaces |
-| prod-extra-approval | block | ⏳ awaiting @org/security |
-| no-personal-workspaces | block | ✅ pass |
-
-**Overall:** ✅ checks pass — awaiting CODEOWNERS approval.
-</code></pre>
-<hr>
-<h2 id="6-sample-provisioning-workflow">6. Sample Provisioning Workflow</h2>
-<p><code>.github/workflows/provision.yml</code></p>
-<pre><code class="language-yaml">name: provision-workspace
-
-on:
-  push:
-    branches: [main]
-    paths: [&#39;workspaces/**.yaml&#39;]
-
-permissions:
-  contents: read
-  id-token: write
-
-concurrency:
-  group: fabric-provision-${{ github.ref }}
-  cancel-in-progress: false
-
-jobs:
-  plan:
-    runs-on: ubuntu-latest
-    outputs:
-      manifests: ${{ steps.diff.outputs.files }}
-      env:       ${{ steps.diff.outputs.env }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 2 }
-      - id: diff
-        run: |
-          CHANGED=$(git diff --name-only HEAD~1 HEAD -- &#39;workspaces/*.yaml&#39; | tr &#39;\n&#39; &#39; &#39;)
-          echo &quot;files=$CHANGED&quot; &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
-          # If any prd-*.yaml changed → require prod environment
-          if echo &quot;$CHANGED&quot; | grep -q &#39;/prd-&#39;; then
-            echo &quot;env=fabric-prod&quot;    &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
-          else
-            echo &quot;env=fabric-nonprod&quot; &gt;&gt; &quot;$GITHUB_OUTPUT&quot;
-          fi
-
-  apply:
-    needs: plan
-    runs-on: ubuntu-latest
-    environment: ${{ needs.plan.outputs.env }}    # manual approval on fabric-prod
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: &#39;3.12&#39; }
-      - run: pip install -r scripts/requirements.txt
-
-      - uses: azure/login@v2
-        with:
-          client-id:     ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id:     ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          allow-no-subscriptions: true
-
-      - name: Provision (idempotent)
-        env:
-          GH_REPO:    ${{ github.repository }}
-          GH_SHA:     ${{ github.sha }}
-        run: |
-          python scripts/provision.py \
-            --files ${{ needs.plan.outputs.manifests }} \
-            --marker &quot;managed-by:gh:${GH_REPO}@${GH_SHA}&quot;
-</code></pre>
-<h3 id="61-provisioner-behavior-scriptsprovisionpy">6.1 Provisioner behavior (<code>scripts/provision.py</code>)</h3>
-<p>Pseudocode for the idempotent operations:</p>
-<pre><code class="language-python">TOKEN = az_get_token(&quot;https://api.fabric.microsoft.com/.default&quot;)
-HDR   = {&quot;Authorization&quot;: f&quot;Bearer {TOKEN}&quot;}
-BASE  = &quot;https://api.fabric.microsoft.com/v1&quot;
-
-def upsert(manifest, marker):
-    existing = find_workspace_by_name(manifest.metadata.name)
-    if existing and marker_in_description(existing, &quot;managed-by:gh:&quot;):
-        ws_id = existing.id
-        patch_workspace(ws_id, manifest, marker)
-    elif existing:
-        raise RuntimeError(
-            f&quot;Workspace {manifest.metadata.name} exists but is unmanaged. &quot;
-            &quot;Adopt it via scripts/adopt.py first.&quot;
-        )
-    else:
-        ws_id = create_workspace(manifest, marker)
-
-    assign_capacity(ws_id, manifest.spec.capacity.id)
-    sync_role_assignments(ws_id, manifest.spec.roleAssignments)
-    assign_domain(ws_id, manifest.spec.domain.id)          # admin API
-    apply_sensitivity_label(ws_id, manifest.spec.sensitivityLabel)
-    return ws_id
-</code></pre>
-<h3 id="62-rest-calls-used">6.2 REST calls used</h3>
+<p>Validation reads every field. The scripts act on fewer:</p>
 <table>
 <thead>
 <tr>
-<th>Operation</th>
-<th>Method &amp; URL</th>
-<th>Body / Notes</th>
+<th>Field</th>
+<th><code>provision.py</code></th>
+<th><code>drift.py</code></th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Create workspace</td>
-<td><code>POST {BASE}/workspaces</code></td>
-<td><code>{ &quot;displayName&quot;: &quot;...&quot;, &quot;description&quot;: &quot;&lt;user desc&gt;\n\nmanaged-by:gh:org/repo@&lt;sha&gt;&quot; }</code></td>
+<td><code>name</code></td>
+<td>Finds the workspace by exact name, or creates it</td>
+<td>Matches the workspace by exact name</td>
 </tr>
 <tr>
-<td>Find by name</td>
-<td><code>GET  {BASE}/workspaces?$filter=displayName eq &#39;...&#39;</code></td>
-<td>paginated</td>
+<td><code>description</code></td>
+<td>Sets it on every run</td>
+<td>Compares it, if the service principal has a role on the workspace</td>
 </tr>
 <tr>
-<td>Update workspace</td>
-<td><code>PATCH {BASE}/workspaces/{id}</code></td>
-<td>description / displayName</td>
+<td><code>capacity</code></td>
+<td>Puts the workspace on it on every run</td>
+<td>Doesn&#39;t compare it</td>
 </tr>
 <tr>
-<td>Assign capacity</td>
-<td><code>POST {BASE}/workspaces/{id}/assignToCapacity</code></td>
-<td><code>{ &quot;capacityId&quot;: &quot;...&quot; }</code></td>
+<td><code>owners</code></td>
+<td>Adds missing role assignments</td>
+<td>Reports owners with no access or another role, and anyone else with access</td>
 </tr>
 <tr>
-<td>Unassign capacity</td>
-<td><code>POST {BASE}/workspaces/{id}/unassignFromCapacity</code></td>
-<td>—</td>
+<td><code>tags</code></td>
+<td>Applies missing tags</td>
+<td>Reports missing tags and extra tags</td>
 </tr>
 <tr>
-<td>List role assignments</td>
-<td><code>GET  {BASE}/workspaces/{id}/roleAssignments</code></td>
-<td>reconcile loop</td>
+<td><code>domain</code>, <code>subDomain</code></td>
+<td>Doesn&#39;t assign them</td>
+<td>Doesn&#39;t compare them</td>
 </tr>
 <tr>
-<td>Add role assignment</td>
-<td><code>POST {BASE}/workspaces/{id}/roleAssignments</code></td>
-<td><code>{ &quot;principal&quot;: {...}, &quot;role&quot;: &quot;Admin|Member|Contributor|Viewer&quot; }</code></td>
+<td><code>sensitivityLabel</code></td>
+<td>Doesn&#39;t apply it; labels go on items</td>
+<td>Doesn&#39;t compare it</td>
 </tr>
 <tr>
-<td>Update role</td>
-<td><code>PATCH {BASE}/workspaces/{id}/roleAssignments/{principalId}</code></td>
-<td>—</td>
-</tr>
-<tr>
-<td>Delete role</td>
-<td><code>DELETE {BASE}/workspaces/{id}/roleAssignments/{principalId}</code></td>
-<td>drift removal</td>
-</tr>
-<tr>
-<td>Assign domain</td>
-<td><code>POST https://api.fabric.microsoft.com/v1/admin/domains/{domainId}/assignWorkspaces</code></td>
-<td><code>{ &quot;workspacesIds&quot;: [&quot;...&quot;] }</code></td>
-</tr>
-<tr>
-<td>Sensitivity label</td>
-<td><code>POST https://api.powerbi.com/v1.0/myorg/admin/workspaces/{id}/sensitivityLabel</code></td>
-<td>requires admin + MIP perms</td>
+<td><code>environment</code>, <code>team</code>, <code>region</code>, <code>costCenter</code></td>
+<td>Doesn&#39;t use them</td>
+<td>Doesn&#39;t use them</td>
 </tr>
 </tbody></table>
-<p>All calls use retries with exponential backoff on <code>429</code>/<code>5xx</code>, honoring <code>Retry-After</code>.</p>
-<hr>
-<h2 id="7-approval-model">7. Approval Model</h2>
-<h3 id="71-githubcodeowners">7.1 <code>.github/CODEOWNERS</code></h3>
-<pre><code># Default: platform team owns the framework
-*                                @org/fabric-platform
-
-# Any workspace manifest change needs governance
-/workspaces/*.yaml               @org/fabric-platform @org/fabric-governance
-
-# Production manifests additionally need security
-/workspaces/prd-*.yaml           @org/fabric-platform @org/fabric-governance @org/security
-
-# Rules and schemas: governance + security only
-/rules/                          @org/fabric-governance @org/security
-/schemas/                        @org/fabric-governance @org/security
-/scripts/                        @org/fabric-platform   @org/security
-/.github/workflows/              @org/fabric-platform   @org/security
+<p>Challenge 03 extends both scripts: <code>provision.py</code> assigns each workspace to its subdomain and fails the run when a capacity or domain assignment fails, and <code>drift.py</code> compares each workspace&#39;s domain and capacity and its items&#39; labels.</p>
+<p>To check a manifest and preview the provisioning plan on your machine, run these from the repository root:</p>
+<pre><code class="language-bash">python3 -m venv .venv
+.venv/bin/pip install -r scripts/requirements.txt
+.venv/bin/python scripts/validate.py workspaces/prd-fin-revenue.yaml
+DRY_RUN=true .venv/bin/python scripts/provision.py
 </code></pre>
-<h3 id="72-branch-protection-on-main">7.2 Branch protection on <code>main</code></h3>
-<ul>
-<li>Require PR before merge.</li>
-<li>Require <strong>2 approving reviews</strong> (3 for <code>prd-*</code> via CODEOWNERS expansion).</li>
-<li>Require review from CODEOWNERS.</li>
-<li>Require status checks: <code>validate-workspace-request / validate</code>.</li>
-<li><strong>Dismiss stale approvals</strong> on new commits.</li>
-<li>Require <strong>linear history</strong> (squash merge only).</li>
-<li>Restrict who can push to <code>main</code> to GitHub Actions only.</li>
-<li>Require <strong>signed commits</strong>.</li>
-</ul>
-<h3 id="73-github-environments">7.3 GitHub Environments</h3>
-<table>
-<thead>
-<tr>
-<th>Environment</th>
-<th>Reviewers</th>
-<th>Wait timer</th>
-<th>Secrets</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>fabric-readonly</code></td>
-<td>none (CI only)</td>
-<td>0</td>
-<td><code>AZURE_CLIENT_ID</code> (read-only SPN)</td>
-</tr>
-<tr>
-<td><code>fabric-nonprod</code></td>
-<td><code>@org/fabric-platform</code></td>
-<td>0</td>
-<td>provisioner SPN client id</td>
-</tr>
-<tr>
-<td><code>fabric-prod</code></td>
-<td><code>@org/fabric-governance</code> AND <code>@org/security</code> (required reviewers)</td>
-<td>10 min</td>
-<td>provisioner SPN client id</td>
-</tr>
-</tbody></table>
-<p>After merge, a human must click <strong>Approve</strong> at the <code>fabric-prod</code> environment gate before provisioning a prd workspace.</p>
-<hr>
-<h2 id="8-audit-drift-detection">8. Audit &amp; Drift Detection</h2>
-<p><code>.github/workflows/audit-drift.yml</code></p>
-<pre><code class="language-yaml">name: audit-drift
-on:
-  schedule: [{ cron: &#39;17 2 * * *&#39; }]   # 02:17 UTC nightly
-  workflow_dispatch:
+<h2 id="5-validation">5. Validation</h2>
+<p><code>validate</code> runs on each pull request that changes <code>workspaces/</code>, <code>rules/</code>, <code>schemas/</code>, <code>scripts/</code> or its own workflow file. It runs <code>python scripts/validate.py --changed-only</code>, which checks the manifests the pull request adds or changes. If the pull request changes <code>rules/</code>, <code>schemas/</code> or <code>scripts/</code>, or the comparison with the base branch fails, it checks every manifest. After challenge 03, a change to <code>domains/</code> or <code>capacities/</code> starts <code>validate</code> too, a change to <code>domains/</code> makes it check every manifest, and when <code>LIVE_CHECKS</code> is <code>true</code> the job also runs <code>python scripts/apply_domains.py --dry-run</code>. After challenge 08, a change to <code>pipelines/</code> or <code>fabric/</code> starts it too.</p>
+<p>A pull request that adds or changes no manifest and changes nothing in those folders, such as one that only deletes a manifest or edits the workflow, gets &quot;No workspace manifests changed in this PR&quot; (<a href="doc-troubleshooting.html#validate-reports-no-workspace-manifests-changed-in-this-pr">Troubleshooting</a>). After challenge 03, the report lists the domain and capacity files on every run, so that message no longer appears.</p>
+<p>With <code>LIVE_CHECKS</code> set to <code>true</code>, a failed sign-in doesn&#39;t fail the job: the live rules report &quot;live check skipped&quot; warnings instead (<a href="doc-troubleshooting.html#live-check-skipped">Troubleshooting</a>). A 401 or 403 from a live check stops validation with exit code 2, and the report says no manifest has a result.</p>
+<p><code>validate</code> posts its report as one comment and updates that comment on each run, even when the check fails. Warnings don&#39;t fail the check. For the manifest in <a href="#4-manifest">§4</a>, the comment reads:</p>
+<pre><code class="language-text"># Workspace request validation
 
-permissions:
-  contents: read
-  issues:   write
-  id-token: write
+**Overall:** ✅ PASS
 
-jobs:
-  audit:
-    runs-on: ubuntu-latest
-    environment: fabric-readonly
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: &#39;3.12&#39; }
-      - run: pip install -r scripts/requirements.txt
-      - uses: azure/login@v2
-        with:
-          client-id:     ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id:     ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          allow-no-subscriptions: true
-      - run: python scripts/audit_drift.py --open-issues
+## `workspaces/prd-fin-revenue.yaml`
+- ✅ All rules passed.
 </code></pre>
-<p><code>audit_drift.py</code> logic:</p>
+<p>Change these fields:</p>
+<pre><code class="language-yaml">capacity: contosononprodf2
+sensitivityLabel: General
+owners:
+  - principalType: Group
+    identifier: 00000000-0000-0000-0000-000000000a01
+    groupName: finance-admins
+    role: Admin
+  - principalType: User
+    identifier: owner@contoso.com
+    role: Member
+</code></pre>
+<p>The check then fails:</p>
+<pre><code class="language-text"># Workspace request validation
+
+**Overall:** ❌ FAIL
+
+## `workspaces/prd-fin-revenue.yaml`
+- ❌ **capacity-allowed-for-env** (block): capacity &#39;contosononprodf2&#39; does not allow environment &#39;prd&#39;
+- ⚠️ **owner-group-naming** (warn): group display name &#39;finance-admins&#39; does not match grp_&lt;fabric|powerbi&gt;_&lt;env&gt;_&lt;team&gt;_&lt;role&gt;
+- ❌ **prod-extra-controls** (block): environment prd requires sensitivityLabel Confidential or Highly Confidential
+- ❌ **prod-extra-controls** (block): environment prd requires at least 2 Group owners
+</code></pre>
+<h2 id="6-provisioning">6. Provisioning</h2>
+<p><code>provision</code> runs when a push to <code>main</code> changes <code>workspaces/</code>, <code>rules/</code>, <code>scripts/</code> or its own workflow file, and when someone runs it from the <strong>Actions</strong> tab. A change to <code>schemas/</code> alone doesn&#39;t start it. <code>provision.py</code> doesn&#39;t read <code>schemas/</code>, so a schema change alone has nothing to apply. Every run waits for approval of the <code>production</code> environment, then signs in and runs <code>provision.py</code>, which applies every manifest in <code>workspaces/</code>, not only the changed ones. After challenge 03, a push that changes <code>domains/</code> or <code>capacities/</code> starts <code>provision</code> too, and each run applies the domain manifests with <code>python scripts/apply_domains.py</code> before it runs <code>provision.py</code>.</p>
+<p>For each manifest, <code>provision.py</code>:</p>
 <ol>
-<li><code>GET https://api.fabric.microsoft.com/v1/admin/workspaces</code> (paginated) → live inventory.</li>
-<li>Load all <code>workspaces/*.yaml</code> → desired inventory.</li>
-<li>Compute three sets:<ul>
-<li><strong>Unmanaged</strong> — exists in tenant, no manifest, no <code>managed-by:</code> marker → opens issue tagged <code>drift/unmanaged</code>.</li>
-<li><strong>Drifted</strong> — exists in both, but live state differs (capacity, roles, domain, label, description) → opens issue tagged <code>drift/configuration</code> with a diff in the body.</li>
-<li><strong>Orphaned manifest</strong> — manifest in repo, workspace deleted in tenant → opens issue tagged <code>drift/orphan-manifest</code>.</li>
-</ul>
-</li>
-<li>Reuses an existing open issue if the same key already has one (no duplicates).</li>
+<li>Resolves the capacity. A <code>capacity</code> that isn&#39;t in <code>approvedCapacities</code> in <code>rules/policy.yaml</code> is an error, even in a dry run. Otherwise it uses the entry&#39;s <code>capacityId</code>. While that&#39;s a placeholder, it uses the <code>FABRIC_CAPACITY_ID</code> variable, which applies to every such entry, production included. Without the variable, it looks for a capacity of that name that the service principal can see.</li>
+<li>Finds the workspace by exact name among the workspaces the service principal has a role on. If there&#39;s none, it creates the workspace on the capacity. If there&#39;s one, it sets the description and assigns the workspace to the capacity.</li>
+<li>Adds each owner&#39;s missing role assignment. For a <code>User</code> owner given by user principal name, it looks up the user&#39;s object ID in Microsoft Graph first.</li>
 </ol>
-<p>Issue body template:</p>
-<pre><code class="language-markdown">## Drift detected: `prd-fin-revenue-reporting`
-
-**Type:** configuration drift
-**Detected:** 2025-01-14T02:17:00Z
-**Workspace ID:** 11111111-...
-
-### Differences
-
-| Field | Manifest | Live |
-|---|---|---|
-| capacity.id | cap-prd-weu-01 | cap-prd-weu-02 |
-| roleAssignments.admins | [sg-fin-admins, sg-oncall] | [sg-fin-admins, sg-oncall, alice@contoso] |
-
-### Remediation
-
-- Open a PR re-asserting the manifest, or
-- Open a PR updating the manifest to match live state (with justification).
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Apply Workspace Tags API — <a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags" target="_blank" rel="noopener">Learn</a>. GA route: apply the tags in the Fabric portal, in the workspace settings under Tags.</p>
+</blockquote>
+<ol start="4">
+<li>Applies the manifest&#39;s missing tags, if it lists any. It looks each name up among the tenant tags first, then among the tags of the workspace&#39;s domain, and skips any other name with a warning.</li>
+</ol>
+<p><code>provision.py</code> never deletes a workspace, removes or changes a role assignment, removes a tag, assigns a domain or applies a sensitivity label. <a href="#62-what-people-still-do">What people still do</a> covers those.</p>
+<p>Some failures log a warning and don&#39;t fail the run, so read the log after each run. They cover a failed capacity assignment, a failed role assignment, a user it can&#39;t look up and a tag name it doesn&#39;t know. Challenge 03 makes a failed capacity or domain assignment fail the run. <a href="doc-troubleshooting.html">Troubleshooting</a> covers <a href="doc-troubleshooting.html#the-workspace-stays-on-its-old-capacity">capacity</a>, <a href="doc-troubleshooting.html#an-owner-isnt-added">owner</a> and <a href="doc-troubleshooting.html#a-tag-isnt-applied">tag</a> warnings.</p>
+<p>A 401 or 403 stops the run with exit code 3 and &quot;Stopped: fix the permission above, then rerun.&quot; Any other error on a manifest makes the run exit with code 1 after it has tried the remaining manifests (<a href="doc-troubleshooting.html#exit-codes">Exit codes</a>).</p>
+<p>To rehearse, set the <code>DRY_RUN</code> variable to <code>true</code>. The job still waits for approval and signs in, then <code>provision.py</code> logs what it would do and makes no API calls. The log has a section for each manifest whose <code>capacity</code> is in <code>approvedCapacities</code>. For any other manifest it logs <code>ERROR processing &lt;file&gt;: capacity &#39;&lt;name&gt;&#39; not in approvedCapacities</code>, and the run exits with code 1. When you run it locally as in <a href="#4-manifest">§4</a>, the section for <code>prd-fin-revenue</code> reads:</p>
+<pre><code class="language-text">--- prd-fin-revenue ---
+  [dry-run] would ensure workspace exists with capacity=&lt;unresolved-dry-run&gt;
+  [dry-run] would set description: Curated revenue tables and reports for finance month-end clo...
+  [dry-run] would assign role Admin to Group 00000000-0000-0000-0000-000000000a01
+  [dry-run] would assign role Admin to Group 00000000-0000-0000-0000-000000000a02
+  [dry-run] would assign role Member to Group 00000000-0000-0000-0000-000000000b01
+  [dry-run] would assign role Viewer to Group 00000000-0000-0000-0000-000000000c01
+  [dry-run] would apply tags: Finance
 </code></pre>
-<hr>
-<h2 id="9-limitations-gotchas">9. Limitations &amp; Gotchas</h2>
+<p><code>&lt;unresolved-dry-run&gt;</code> means the entry&#39;s <code>capacityId</code> is still a placeholder and <code>FABRIC_CAPACITY_ID</code> isn&#39;t set. A real run would look the capacity up by name (<a href="doc-troubleshooting.html#not-in-approvedcapacities-or-could-not-resolve-the-capacity-id">Troubleshooting</a>).</p>
+<h3 id="61-rest-calls">6.1 REST calls</h3>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Call</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Resolve the capacity</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/core/capacities/list-capacities" target="_blank" rel="noopener">List Capacities</a></td>
+<td>Only while the <code>capacityId</code> is a placeholder and <code>FABRIC_CAPACITY_ID</code> isn&#39;t set</td>
+</tr>
+<tr>
+<td>Find the workspace</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspaces" target="_blank" rel="noopener">List Workspaces</a></td>
+<td>Returns only workspaces the service principal has a role on</td>
+</tr>
+<tr>
+<td>Create it</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/create-workspace" target="_blank" rel="noopener">Create Workspace</a></td>
+<td>With the description and capacity</td>
+</tr>
+<tr>
+<td>Set the description</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/update-workspace" target="_blank" rel="noopener">Update Workspace</a></td>
+<td>On every run for an existing workspace</td>
+</tr>
+<tr>
+<td>Assign the capacity</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/assign-to-capacity" target="_blank" rel="noopener">Assign To Capacity</a></td>
+<td>Needs Contributor permissions on the capacity and the Admin role on the workspace</td>
+</tr>
+<tr>
+<td>Add role assignments</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspace-role-assignments" target="_blank" rel="noopener">List Workspace Role Assignments</a>, <a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/add-workspace-role-assignment" target="_blank" rel="noopener">Add Workspace Role Assignment</a></td>
+<td>Adds only the missing pairs of principal and role</td>
+</tr>
+<tr>
+<td>Look up a user</td>
+<td><a href="https://learn.microsoft.com/graph/api/user-get" target="_blank" rel="noopener">Get user</a></td>
+<td>Microsoft Graph, for a <code>User</code> owner given by user principal name</td>
+</tr>
+<tr>
+<td>Apply tags</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/core/tags/list-tags" target="_blank" rel="noopener">List Tags</a>, <a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/get-workspace" target="_blank" rel="noopener">Get Workspace</a>, <a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/apply-workspace-tags" target="_blank" rel="noopener">Apply Workspace Tags</a> (Preview)</td>
+<td>List Tags allows 25 requests a minute, so the script reads it once per run</td>
+</tr>
+</tbody></table>
+<p><code>_fabric.py</code> makes up to five attempts when a call returns 429, 502, 503 or 504. Between attempts, it waits as long as <code>Retry-After</code> says, up to an hour, or 2 seconds doubling each time. If the fifth attempt fails too, the error says &quot;exhausted retries&quot; (<a href="doc-troubleshooting.html#429-or-exhausted-retries">Troubleshooting</a>).</p>
+<h3 id="62-what-people-still-do">6.2 What people still do</h3>
 <ul>
-<li><strong>Rate limits.</strong> Fabric/Power BI APIs throttle aggressively (often per-tenant). Implement retries with exponential backoff and <strong>always honor <code>Retry-After</code></strong>. Batch role assignments where possible; serialize admin-API calls.</li>
-<li><strong>SPN cannot be sole admin.</strong> Some Fabric flows (e.g., gateway management, certain item types) misbehave if the only Admin is a service principal. <strong>Always co-assign at least one Entra security group as Admin</strong> — enforced by <code>required-owners</code> rule.</li>
-<li><strong>Domain assignment requires Fabric Administrator role</strong> on the SPN — not just tenant-setting access. Assign via Entra → Roles → Fabric Administrator.</li>
-<li><strong>Sensitivity labels require MIP permissions.</strong> The SPN must be in the publishing scope of the labels in Microsoft Purview, otherwise <code>sensitivityLabel</code> calls return 403 with a misleading message.</li>
-<li><strong>Tenant settings propagate slowly.</strong> Up to 15 minutes after a change. Don&#39;t run validation immediately after toggling settings.</li>
-<li><strong>Capacity assignment requires Capacity Admin</strong> rights on the <em>target</em> capacity for the SPN. This is granted on each capacity individually in the Admin Portal.</li>
-<li><strong>Workspace name uniqueness</strong> is tenant-wide and case-insensitive. The <code>naming-convention</code> regex helps, but races between two simultaneous PRs can still collide — the provisioner must handle 409 by re-querying and surfacing a clear error.</li>
-<li><strong><code>assignToCapacity</code> is asynchronous.</strong> Poll <code>GET /workspaces/{id}</code> until <code>capacityId</code> reflects the desired value before subsequent operations.</li>
-<li><strong>Description field is the only durable marker</strong> for &quot;managed-by&quot; today (no native tags on workspaces). Keep the marker on its own line at the end of the description to avoid clobbering user content.</li>
-<li><strong>Admin APIs return all workspaces including personal/<code>MyWorkspace</code></strong> — filter <code>type != &#39;PersonalGroup&#39;</code> in drift detection.</li>
-<li><strong>OIDC subject claims</strong> must match exactly per environment, including the <code>environment:</code> segment. A typo silently falls back to &quot;no federated credential matched&quot; → token request fails.</li>
-<li><strong>CODEOWNERS does not enforce &quot;AND&quot; across teams natively</strong> — branch protection&#39;s &quot;Require review from Code Owners&quot; treats each owner line as sufficient. Use the <code>prod-extra-approval</code> rule in CI to verify both teams approved before allowing merge.</li>
-<li><strong>Power BI vs Fabric API surface</strong> is still split. Some admin operations (sensitivity labels, certain tenant settings) live under <code>api.powerbi.com/v1.0/myorg/admin/...</code>. Keep both base URLs in your client.</li>
+<li><strong>Domains.</strong> Until you finish challenge 03, a Fabric or domain administrator assigns the workspace to its subdomain in Fabric, because <code>provision.py</code> doesn&#39;t, although the service principal could (<a href="#9-limitations-and-gotchas">§9</a>). Challenge 03 extends <code>provision.py</code> to assign each workspace to its subdomain. After that, don&#39;t move a workspace by hand: the drift job reports it, and the next provision run moves it back.</li>
+<li><strong>Sensitivity labels.</strong> Label the workspace&#39;s items (<a href="#9-limitations-and-gotchas">§9</a>, <a href="doc-troubleshooting.html#the-workspace-has-no-sensitivity-label">Troubleshooting</a>).</li>
+<li><strong>Changing or removing access and tags.</strong> Change the role, or remove the role assignment or tag, in Fabric. Change the manifest to match, or the next drift run reports the difference.</li>
+<li><strong>Retiring a workspace.</strong> Deleting its manifest doesn&#39;t delete the workspace, and drift then reports it as unmanaged. Delete it in Fabric.</li>
+<li><strong>Renaming a workspace.</strong> <code>provision.py</code> matches by name, so a new name in the manifest creates a new workspace. Rename the workspace in Fabric after the merge and before you approve the <code>production</code> deployment.</li>
 </ul>
-<hr>
-<h2 id="10-implementation-checklist">10. Implementation Checklist</h2>
+<h2 id="7-approval-model">7. Approval model</h2>
+<p>A change reaches the tenant after two approvals: a code owner approves the pull request, and a required reviewer of the <code>production</code> environment approves the <code>provision</code> run.</p>
+<p>The shipped <code>.github/CODEOWNERS</code> gives every path to one placeholder team:</p>
+<pre><code class="language-text"># Replace the placeholder handles below with your own team(s) or user(s),
+# e.g. @your-org/fabric-platform-team or @your-github-handle.
+
+# Default reviewer for all changes
+*                       @your-org/fabric-governance-maintainers
+
+# Policy / schema / scripts require platform owner review
+/rules/                 @your-org/fabric-governance-maintainers
+/schemas/               @your-org/fabric-governance-maintainers
+/scripts/               @your-org/fabric-governance-maintainers
+/.github/               @your-org/fabric-governance-maintainers
+
+# Production workspace requests need extra scrutiny
+/workspaces/prd-*.yaml  @your-org/fabric-governance-maintainers
+</code></pre>
+<p>GitHub applies the last pattern that matches a file, and an approval from any one owner of that pattern counts. It skips lines with errors; open the file on GitHub to see them highlighted (<a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners" target="_blank" rel="noopener">About code owners</a>). The <code>production</code> environment also needs one approval from any required reviewer. <strong>Prevent self-review</strong> stops whoever started the run from approving it; for a merge, that&#39;s the person who merged (<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers" target="_blank" rel="noopener">Deployments and environments</a>).</p>
+<p>If one team owns the code and reviews <code>production</code>, one person can pass both gates. To require two people:</p>
+<ul>
+<li>Make a different team the required reviewers of <code>production</code>, and turn on <strong>Prevent self-review</strong>.</li>
+<li>Optionally, give <code>/workspaces/prd-*.yaml</code> its own team in <code>CODEOWNERS</code>, so a production request needs that team&#39;s review.</li>
+</ul>
+<p>If a pull request merged without code owner review, see <a href="doc-troubleshooting.html#a-pull-request-merged-without-code-owner-review">Troubleshooting</a>.</p>
+<h2 id="8-drift-detection">8. Drift detection</h2>
+<p><code>drift</code> runs daily at 03:17 UTC and when someone runs it from the <strong>Actions</strong> tab. It runs <code>drift.py</code>, which compares the tenant&#39;s workspaces with the manifests (<a href="doc-governance-rules.html#drift">Governance rules</a>).</p>
+<p><code>drift.py</code> reads the tenant&#39;s workspaces and their tags with the admin <a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspaces" target="_blank" rel="noopener">List Workspaces</a> API. It counts only active workspaces of type <code>Workspace</code>, so personal workspaces (<code>Personal</code>) and the admin monitoring workspace (<code>AdminWorkspace</code>) don&#39;t count. It reads descriptions with the core <a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspaces" target="_blank" rel="noopener">List Workspaces</a>, which returns only workspaces the service principal has a role on; the report lists the other managed workspaces as not visible. It doesn&#39;t compare capacity, domain or sensitivity label.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): List Workspace Access Details API — <a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspace-access-details" target="_blank" rel="noopener">Learn</a>. GA route: List Workspace Role Assignments (<a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/list-workspace-role-assignments" target="_blank" rel="noopener">Learn</a>), which needs Member or higher on each workspace.</p>
+</blockquote>
+<p><code>drift.py</code> reads each managed workspace&#39;s role assignments with List Workspace Access Details and ignores the service principal&#39;s own role. It makes one call per managed workspace, and the API allows 200 requests an hour. With more than about 200 managed workspaces, a run waits on <code>Retry-After</code> and takes more than an hour. The <code>drift</code> job stops after 180 minutes (<code>timeout-minutes</code> in <code>drift.yml</code>), so a run can&#39;t finish with more than about 600 managed workspaces. Azure access tokens from an OIDC sign-in last about an hour by default (<a href="https://github.com/Azure/login#login-with-openid-connect-oidc-recommended" target="_blank" rel="noopener">Azure Login</a>), so test a long run first.</p>
+<p>Unmanaged, missing, not visible and drifted workspaces all count as drift. Set the repository variable <code>DRIFT_UNMANAGED_PATTERN</code> to a regular expression, such as <code>(prd|stg|dev|sbx)-.*</code>, and only workspaces whose whole name matches it count as unmanaged. A report looks like this:</p>
+<pre><code class="language-text"># Fabric workspace drift report
+
+- Manifests: 2
+- Active workspaces in the tenant: 2
+- Unmanaged (in the tenant, no manifest): **1**
+  - Sales sandbox
+- Missing (manifest, no workspace): **1**
+  - dev-plt-sample-hello
+- Not visible (the service principal has no workspace role; description not checked): **0**
+- Drifted: **1**
+  - prd-fin-revenue
+
+## prd-fin-revenue
+
+- description differs from the manifest
+- owner 00000000-0000-0000-0000-000000000b01 has Contributor; the manifest gives it Member
+- owner 00000000-0000-0000-0000-000000000c01 (Group) has no access; the manifest gives it Viewer
+- User Finance Analyst (analyst@contoso.com) has Admin but isn&#39;t an owner in the manifest
+- tag &#39;Month-end close&#39; is applied but isn&#39;t in the manifest
+</code></pre>
+<p>Each run that finds drift opens a new issue titled &quot;Fabric workspace drift detected&quot;, labeled <code>drift</code> and <code>governance</code>, with the report as its body. It doesn&#39;t update or close earlier issues, so expect one a day until you fix the drift (<a href="doc-troubleshooting.html#a-new-drift-issue-every-day">Troubleshooting</a>).</p>
+<p>A run fails without opening an issue when <code>drift.py</code> exits with code 3 after a 401 or 403, and the job summary says &quot;The drift check didn&#39;t run: a call returned 401 or 403.&quot; It also fails when <code>drift.py</code> exits with code 1 on any other error; the log then has a traceback and there&#39;s no report.</p>
+<h3 id="81-fixing-drift">8.1 Fixing drift</h3>
+<table>
+<thead>
+<tr>
+<th>Report line</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unmanaged</td>
+<td>Adopt the workspace (<a href="#82-adopting-an-existing-workspace">§8.2</a>), or delete it in Fabric if nobody needs it.</td>
+</tr>
+<tr>
+<td>Missing</td>
+<td>If someone renamed the workspace, rename it back. Otherwise run <code>provision</code>, which creates it, or delete the manifest.</td>
+</tr>
+<tr>
+<td>Not visible</td>
+<td>A workspace Admin adds the service principal with the Admin role, as in <a href="#82-adopting-an-existing-workspace">§8.2</a>. Until then, <code>provision</code> fails on the workspace because its name is taken.</td>
+</tr>
+<tr>
+<td><code>description differs from the manifest</code></td>
+<td>Run <code>provision</code>, which sets it again, or change the manifest to keep the new text.</td>
+</tr>
+<tr>
+<td><code>owner … has no access</code></td>
+<td>Run <code>provision</code>, which adds the role assignment.</td>
+</tr>
+<tr>
+<td><code>owner … has …; the manifest gives it …</code></td>
+<td>Change the role in Fabric or in the manifest so they agree. <code>provision</code> doesn&#39;t change existing roles.</td>
+</tr>
+<tr>
+<td><code>… has … but isn&#39;t an owner in the manifest</code></td>
+<td>Remove the access in Fabric, or add the principal to <code>owners</code>.</td>
+</tr>
+<tr>
+<td><code>tag &#39;…&#39; isn&#39;t applied</code></td>
+<td>Run <code>provision</code>, which applies it.</td>
+</tr>
+<tr>
+<td><code>tag &#39;…&#39; is applied but isn&#39;t in the manifest</code></td>
+<td>Remove the tag in Fabric, or add it to <code>tags</code>.</td>
+</tr>
+</tbody></table>
+<h3 id="82-adopting-an-existing-workspace">8.2 Adopting an existing workspace</h3>
+<p>To bring a workspace created by hand under the repository:</p>
+<ol>
+<li>Check that its name passes <a href="doc-governance-rules.html#workspace-names">Workspace names</a>. If it doesn&#39;t, rename the workspace in Fabric first.</li>
+<li>A workspace Admin adds <code>gh-fabric-workspace-provisioner</code> to the workspace with the Admin role.</li>
+<li>Open a pull request with a manifest whose <code>name</code> is the workspace&#39;s exact name. List everyone who should keep access in <code>owners</code>, and the tags to keep in <code>tags</code>.</li>
+<li>Merge it and approve the <code>production</code> deployment. <code>provision</code> sets the description and capacity from the manifest and adds missing owners and tags.</li>
+<li>Run <code>drift</code> and fix what it still reports (<a href="#81-fixing-drift">§8.1</a>).</li>
+</ol>
+<h2 id="9-limitations-and-gotchas">9. Limitations and gotchas</h2>
+<ul>
+<li><strong>Rate limits.</strong> The admin APIs that <code>drift.py</code> calls allow 200 requests an hour, and List Tags allows 25 a minute. <code>_fabric.py</code> retries throttled calls (<a href="#61-rest-calls">§6.1</a>).</li>
+<li><strong>Workspace names are unique in the tenant.</strong> If a workspace the service principal can&#39;t see already has the name, creating the workspace fails (<a href="doc-troubleshooting.html#the-workspace-name-is-taken">Troubleshooting</a>).</li>
+<li><strong>Domain assignment doesn&#39;t need the Fabric administrator role.</strong> The <a href="https://learn.microsoft.com/rest/api/fabric/admin/domains/assign-domain-workspaces-by-ids" target="_blank" rel="noopener">Assign Domain Workspaces By Ids</a> admin API accepts the service principal once &quot;Service principals can access admin APIs used for updates&quot; covers its group. A Fabric or domain administrator can also assign workspaces in Fabric.</li>
+<li><strong>The service principal can&#39;t apply sensitivity labels.</strong> Labels go on items, not workspaces, and <a href="https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels" target="_blank" rel="noopener">Bulk Set Labels</a> accepts only a user who is a Fabric administrator. Label items by hand, through that call, or with a domain default label (Preview). Keep the service principal out of label publishing policies.</li>
+<li><strong>Tenant settings propagate slowly.</strong> Up to 15 minutes after a change. Don&#39;t run validation immediately after toggling settings.</li>
+<li><strong>Capacity assignment needs Contributor permissions on the target capacity</strong>, plus the Admin role on the workspace. Give <code>sg-fabric-workspace-provisioner</code> Contributor permissions on each capacity. Don&#39;t make the service principal a capacity administrator.</li>
+<li><strong>No marker.</strong> The scripts match workspaces to manifests by exact name. They don&#39;t write a <code>managed-by:</code> marker into the description.</li>
+<li><strong>A workspace can have up to 10 tags</strong> (<a href="https://learn.microsoft.com/fabric/governance/tags-apply" target="_blank" rel="noopener">Apply tags</a>).</li>
+<li><strong>An Admin owner must be a group.</strong> <code>owners-have-admin</code> needs at least one Group owner with the Admin role, so a manifest whose Admin owners are all users or apps fails validation.</li>
+<li><strong>OIDC subjects must match exactly.</strong> If a credential&#39;s subject differs from the token&#39;s by one character, the sign-in fails (<a href="doc-troubleshooting.html#aadsts700213-or-aadsts70021-in-the-azure-login-step-oidc">Troubleshooting</a>).</li>
+<li><strong>Fabric and Power BI admin APIs overlap.</strong> Prefer the Fabric admin APIs, such as <a href="https://learn.microsoft.com/rest/api/fabric/admin/tenants" target="_blank" rel="noopener">Tenants</a> and <a href="https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels" target="_blank" rel="noopener">Bulk Set Labels</a>, over Power BI ones such as <a href="https://learn.microsoft.com/rest/api/power-bi/admin/information-protection-set-labels-as-admin" target="_blank" rel="noopener">Set Labels As Admin</a>. Activity data still needs Get Activity Events (<a href="#14-extending-the-design">§1.4</a>). The shipped scripts call only Fabric and Microsoft Graph.</li>
+</ul>
+<h2 id="10-implementation-checklist">10. Implementation checklist</h2>
 <p><strong>Tenant &amp; identity</strong></p>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> Create Entra security group <code>sg-fabric-provisioner</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> Create Entra app registration <code>app-fabric-provisioner</code>; add to <code>sg-fabric-provisioner</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> Add federated credentials for <code>repo:org/fabric-governance:environment:fabric-nonprod</code> and <code>…:fabric-prod</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> Grant Fabric Administrator role to the SPN.</li>
-<li class="task"><input disabled="" type="checkbox"> Add the SPN as Capacity Admin on each in-scope Fabric capacity.</li>
-<li class="task"><input disabled="" type="checkbox"> Add the SPN to MIP label publishing scope for all approved sensitivity labels.</li>
-<li class="task"><input disabled="" type="checkbox"> Configure tenant settings per §1.2; wait 15 min for propagation.</li>
+<li class="task"><input disabled="" type="checkbox"> Create the Entra security group <code>sg-fabric-workspace-provisioner</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> Create the app registration <code>gh-fabric-workspace-provisioner</code> and add its service principal to the group.</li>
+<li class="task"><input disabled="" type="checkbox"> Add the three federated credentials in §1.3.</li>
+<li class="task"><input disabled="" type="checkbox"> Grant the Microsoft Graph application permissions <code>GroupMember.Read.All</code> (or <code>Group.Read.All</code>) and <code>User.Read.All</code>, with admin consent.</li>
+<li class="task"><input disabled="" type="checkbox"> Give the group Contributor permissions on each approved capacity.</li>
+<li class="task"><input disabled="" type="checkbox"> Turn on the tenant settings in §1.2 for the group, and allow 15 minutes for them to take effect.</li>
 </ul>
 <p><strong>Repository</strong></p>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> Create repo <code>org/fabric-governance</code> with the layout in §2.</li>
-<li class="task"><input disabled="" type="checkbox"> Commit <code>schemas/workspace.schema.json</code> derived from §4.</li>
-<li class="task"><input disabled="" type="checkbox"> Commit <code>rules/policy.yaml</code> and per-env allow-lists.</li>
-<li class="task"><input disabled="" type="checkbox"> Implement <code>scripts/validate.py</code>, <code>scripts/provision.py</code>, <code>scripts/audit_drift.py</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> Add <code>requirements.txt</code> (<code>pyyaml</code>, <code>jsonschema</code>, <code>requests</code>, <code>azure-identity</code>).</li>
+<li class="task"><input disabled="" type="checkbox"> In <code>.github/CODEOWNERS</code>, replace <code>@your-org/fabric-governance-maintainers</code> with your team.</li>
+<li class="task"><input disabled="" type="checkbox"> Put each capacity&#39;s ID in <code>approvedCapacities</code>, in both <code>rules/policy.yaml</code> and <code>api/policy.yaml</code> (<a href="doc-setup.html#record-your-values">Record your values</a>).</li>
+<li class="task"><input disabled="" type="checkbox"> Replace the placeholder owners in <code>workspaces/dev-plt-sample-hello.yaml</code> (<a href="doc-setup.html#smoke-test">Smoke test</a>).</li>
 </ul>
-<p><strong>GitHub configuration</strong></p>
+<p><strong>GitHub</strong></p>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> Create environments <code>fabric-readonly</code>, <code>fabric-nonprod</code>, <code>fabric-prod</code> with reviewers per §7.3.</li>
-<li class="task"><input disabled="" type="checkbox"> Set repo secrets <code>AZURE_CLIENT_ID</code>, <code>AZURE_TENANT_ID</code>, <code>AZURE_SUBSCRIPTION_ID</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> Configure branch protection on <code>main</code> per §7.2.</li>
-<li class="task"><input disabled="" type="checkbox"> Commit <code>.github/CODEOWNERS</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> Commit the three workflows (<code>validate.yml</code>, <code>provision.yml</code>, <code>audit-drift.yml</code>).</li>
+<li class="task"><input disabled="" type="checkbox"> Add the repository variables, register the <code>fabric-gov</code> runner, create the <code>production</code> environment, protect <code>main</code> and enable the workflows (<a href="doc-setup.html#configure-the-repository">Configure the repository</a>).</li>
+<li class="task"><input disabled="" type="checkbox"> Make a second team the <code>production</code> reviewers and turn on <strong>Prevent self-review</strong> (<a href="#7-approval-model">§7</a>).</li>
+<li class="task"><input disabled="" type="checkbox"> Decide how pull request runs sign in (<a href="doc-identity-model.html#pull-request-runs">Pull request runs</a>).</li>
 </ul>
-<p><strong>Bootstrap &amp; adoption</strong></p>
+<p><strong>First run</strong></p>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> Run <code>scripts/audit_drift.py</code> once against the live tenant; treat output as the adoption backlog.</li>
-<li class="task"><input disabled="" type="checkbox"> Author manifests for each existing workspace; add the <code>managed-by:</code> marker via a one-time <code>scripts/adopt.py</code> run.</li>
-<li class="task"><input disabled="" type="checkbox"> Open the first real PR end-to-end as a smoke test; verify sticky comment, environment gate, and provisioning succeed.</li>
-</ul>
-<p><strong>Operationalize</strong></p>
-<ul>
-<li class="task"><input disabled="" type="checkbox"> Document the requester journey in <code>README.md</code> (copy a sample manifest, fill in fields, open PR).</li>
-<li class="task"><input disabled="" type="checkbox"> Wire drift issues to the platform team&#39;s on-call rotation.</li>
-<li class="task"><input disabled="" type="checkbox"> Schedule a quarterly review of <code>rules/policy.yaml</code> and allow-lists via PR.</li>
+<li class="task"><input disabled="" type="checkbox"> Run <code>drift</code> from the <strong>Actions</strong> tab to list the workspaces you already have.</li>
+<li class="task"><input disabled="" type="checkbox"> Adopt the ones to keep (<a href="#82-adopting-an-existing-workspace">§8.2</a>).</li>
+<li class="task"><input disabled="" type="checkbox"> Run the <a href="doc-setup.html#smoke-test">smoke test</a>.</li>
+<li class="task"><input disabled="" type="checkbox"> Run <code>drift</code> again and close the earlier drift issues.</li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#1-architecture-overview">1. Architecture Overview</a><a class="lvl-3" href="#11-end-to-end-flow-v0">1.1 End-to-end flow (v0)</a><a class="lvl-3" href="#111-v1-items-domains-capacities-labels">1.1.1 v1 — items, domains, capacities, labels</a><a class="lvl-3" href="#112-next-releases">1.1.2 Next releases</a><a class="lvl-3" href="#12-tenant-setting-prerequisites">1.2 Tenant-setting prerequisites</a><a class="lvl-3" href="#13-identity-model">1.3 Identity model</a><a class="lvl-2" href="#2-repository-layout">2. Repository Layout</a><a class="lvl-2" href="#3-starter-rule-set">3. Starter Rule Set</a><a class="lvl-2" href="#4-sample-manifest">4. Sample Manifest</a><a class="lvl-2" href="#5-sample-validation-workflow">5. Sample Validation Workflow</a><a class="lvl-2" href="#6-sample-provisioning-workflow">6. Sample Provisioning Workflow</a><a class="lvl-3" href="#61-provisioner-behavior-scriptsprovisionpy">6.1 Provisioner behavior (scripts/provision.py)</a><a class="lvl-3" href="#62-rest-calls-used">6.2 REST calls used</a><a class="lvl-2" href="#7-approval-model">7. Approval Model</a><a class="lvl-3" href="#71-githubcodeowners">7.1 .github/CODEOWNERS</a><a class="lvl-3" href="#72-branch-protection-on-main">7.2 Branch protection on main</a><a class="lvl-3" href="#73-github-environments">7.3 GitHub Environments</a><a class="lvl-2" href="#8-audit-drift-detection">8. Audit &amp;amp; Drift Detection</a><a class="lvl-2" href="#9-limitations-gotchas">9. Limitations &amp;amp; Gotchas</a><a class="lvl-2" href="#10-implementation-checklist">10. Implementation Checklist</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#1-architecture">1. Architecture</a><a class="lvl-3" href="#11-flow">1.1 Flow</a><a class="lvl-3" href="#12-tenant-settings">1.2 Tenant settings</a><a class="lvl-3" href="#13-identity-model">1.3 Identity model</a><a class="lvl-3" href="#14-extending-the-design">1.4 Extending the design</a><a class="lvl-2" href="#2-repository-layout">2. Repository layout</a><a class="lvl-2" href="#3-rules">3. Rules</a><a class="lvl-2" href="#4-manifest">4. Manifest</a><a class="lvl-2" href="#5-validation">5. Validation</a><a class="lvl-2" href="#6-provisioning">6. Provisioning</a><a class="lvl-3" href="#61-rest-calls">6.1 REST calls</a><a class="lvl-3" href="#62-what-people-still-do">6.2 What people still do</a><a class="lvl-2" href="#7-approval-model">7. Approval model</a><a class="lvl-2" href="#8-drift-detection">8. Drift detection</a><a class="lvl-3" href="#81-fixing-drift">8.1 Fixing drift</a><a class="lvl-3" href="#82-adopting-an-existing-workspace">8.2 Adopting an existing workspace</a><a class="lvl-2" href="#9-limitations-and-gotchas">9. Limitations and gotchas</a><a class="lvl-2" href="#10-implementation-checklist">10. Implementation checklist</a></nav></aside>
       </div>
     </div>
   </main>

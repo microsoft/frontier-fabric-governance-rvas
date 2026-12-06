@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Icons · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Include two PNG files here before zipping the agent package:">
+  <title>Icon requirements · Agentic Governance Blueprint for Fabric</title>
+  <meta name="description" content="The agent package needs two PNG icons, and the Agent build workflow packages the ones in this folder:">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -42,8 +42,8 @@
 
   <header class="container hero hero-compact" data-stage="intelligent">
     <div class="eyebrow"><span class="eyebrow-line"></span>Agents</div>
-    <h1 class="doc-h1">Icons</h1>
-    <p class="doc-tagline">Include two PNG files here before zipping the agent package:</p>
+    <h1 class="doc-h1">Icon requirements</h1>
+    <p class="doc-tagline">The agent package needs two PNG icons, and the Agent build workflow packages the ones in this folder:</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/agent/appPackage/ICONS.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -53,14 +53,19 @@
     <div class="container">
       <div class="doc-layout doc-layout--notoc">
         <article class="prose">
-<p>Include two PNG files here before zipping the agent package:</p>
+<p>The agent package needs two PNG icons, and the
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/agent-build.yml" target="_blank" rel="noopener">Agent build</a> workflow packages the
+ones in this folder:</p>
 <ul>
-<li><code>color.png</code> — 192×192, full color</li>
-<li><code>outline.png</code> — 32×32, transparent background, white silhouette</li>
+<li><code>color.png</code>: 192×192 pixels, full color.</li>
+<li><code>outline.png</code>: 32×32 pixels, white lines on a transparent background.</li>
 </ul>
-<p>These are required by the Teams app manifest and Microsoft 365 will reject the
-package if they are missing or the wrong dimensions.</p>
-<p>You can generate placeholders with ImageMagick:</p>
+<p>Both are required by the Teams app manifest, and Microsoft 365 rejects the
+package if either is missing or has the wrong dimensions. To replace an icon,
+keep its file name and size; the
+<a href="https://learn.microsoft.com/microsoftteams/platform/concepts/design/design-teams-app-icon-store-appbar" target="_blank" rel="noopener">icon guidelines</a>
+cover the safe area and contrast.</p>
+<p>To recreate the placeholder icons with ImageMagick:</p>
 <pre><code class="language-bash">convert -size 192x192 xc:&#39;#2A6DF4&#39; agent/appPackage/color.png
 convert -size 32x32 xc:none -fill white -draw &quot;circle 16,16 16,4&quot; agent/appPackage/outline.png
 </code></pre>

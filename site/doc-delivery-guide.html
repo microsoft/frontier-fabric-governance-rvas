@@ -63,7 +63,7 @@ challenges: timings, pre-flight, coaching, judging, and how to evolve the
 blueprint after each delivery.</p>
 </blockquote>
 <hr>
-<h2 id="1-what-this-blueprint-is-and-isn39t">1. What this blueprint is (and isn&#39;t)</h2>
+<h2 id="1-what-this-blueprint-is-and-isnt">1. What this blueprint is (and isn&#39;t)</h2>
 <p>The <strong>Agentic Governance Blueprint for Fabric</strong> is an agent-assisted governance
 framework of repeatable templates, checks, and guided exercises for building a
 PR-driven Fabric control plane from an empty tenant. Reuse it across customers
@@ -73,8 +73,8 @@ and improve it through delivery feedback.</p>
 engagement, or self-paced enablement.</li>
 <li>Use it to codify a customer&#39;s standards, generate their first auditable
 artifacts, and seed a long-lived governance repo they own.</li>
-<li>Don&#39;t use it as a CTF. Solutions are linked from each challenge; coaching
-the <em>why</em> matters more than withholding the <em>how</em>.</li>
+<li>Don&#39;t use it as a CTF. Coaching the <em>why</em> matters more than withholding
+the <em>how</em>.</li>
 </ul>
 <h2 id="2-delivery-formats">2. Delivery formats</h2>
 <p>Pick the format that matches the customer&#39;s goals and experience. Every
@@ -100,29 +100,29 @@ format reuses the same <code>challenges/</code> content; only scope and timing c
 <td><strong>1-day immersion</strong></td>
 <td>6–7 hrs</td>
 <td>Platform + data engineers</td>
-<td>00 → 01 → pick <strong>two</strong> of 02-08</td>
+<td>00 → 01 → pick <strong>two</strong> of 02, 03, 04, 11, and 12 (12 needs 03)</td>
 <td>Skip Capstone; finish with a guided demo</td>
 </tr>
 <tr>
 <td><strong>2-day RVAS</strong></td>
 <td>12–14 hrs</td>
 <td>Mixed teams of 3–5</td>
-<td>00 → 01 → 4-5 of 02-08 → Capstone</td>
+<td>00 → 01 → four or five of 02–05, 07, 08, 11, and 12, split across sub-teams in dependency order → Capstone</td>
 <td>Default format; judging + prizes optional</td>
 </tr>
 <tr>
 <td><strong>Multi-week engagement</strong></td>
-<td>4–8 weeks</td>
+<td>5–9 weeks</td>
 <td>Customer platform team</td>
-<td>All 10, in real tenant, real workloads</td>
-<td>Coach attends weekly working sessions; ends with a customer-owned fork</td>
+<td>Every challenge, in a real tenant, on real workloads</td>
+<td>Coach attends weekly working sessions; ends with the customer&#39;s own private copy</td>
 </tr>
 <tr>
 <td><strong>Self-paced enablement</strong></td>
 <td>rolling</td>
 <td>Individuals</td>
 <td>Any subset</td>
-<td>Read-only solutions, async coach Q&amp;A</td>
+<td>Async coach Q&amp;A</td>
 </tr>
 </tbody></table>
 <blockquote>
@@ -135,35 +135,64 @@ setup unless that&#39;s the <em>only</em> learning objective.</p>
 for the challenges.</p>
 <h3 id="31-tenant-identity">3.1 Tenant + identity</h3>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> Fabric tenant identified, capacity provisioned (F2+; <strong>F4+</strong> if you plan to
-run Challenges 05 or 07).</li>
-<li class="task"><input disabled="" type="checkbox"> One SPN per team <strong>or</strong> one shared SPN with per-team federated credentials
-created. Use the layout in <a href="doc-identity-model.html"><code>docs/identity-model.md</code></a>.</li>
-<li class="task"><input disabled="" type="checkbox"> Tenant settings toggled per <a href="doc-setup.html"><code>docs/setup.md</code></a>. Allow ≥ 15 min
-for propagation before you smoke-test.</li>
-<li class="task"><input disabled="" type="checkbox"> SPN granted <strong>Fabric Administrator</strong> and <strong>Capacity Admin</strong> roles.</li>
-<li class="task"><input disabled="" type="checkbox"> Sensitivity labels (Public/General/Confidential/Highly Confidential)
-exist in Purview and are scoped to the SPN&#39;s publishing group.</li>
+<li class="task"><input disabled="" type="checkbox"> An F SKU, F2 or larger, not a trial. <code>approvedCapacities</code> names two
+capacities, one for sbx, dev, and stg and one for prd; in a lab, both
+can be the same capacity (see <a href="doc-setup.html"><code>docs/setup.md</code></a>).</li>
+<li class="task"><input disabled="" type="checkbox"> Notebooks started interactively or through the API don&#39;t queue: when
+the capacity&#39;s Spark VCores are all in use, a new run fails with HTTP
+430. Challenges 02, 05, 08, 11, and 13 run notebooks this way, so on a
+small shared capacity have teams take turns, or use a larger SKU
+(<a href="https://learn.microsoft.com/fabric/data-engineering/spark-job-concurrency-and-queueing" target="_blank" rel="noopener">Learn</a>).</li>
+<li class="task"><input disabled="" type="checkbox"> One SPN per team, or one shared SPN with federated credentials for
+each team&#39;s copy (<a href="doc-identity-model.html#federated-credentials">Federated credentials</a>).
+An app takes at most 20 federated credentials and each copy needs
+three, so a shared SPN covers at most six teams
+(<a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations" target="_blank" rel="noopener">Learn</a>).
+Unless everyone who can push is trusted, pick one of the options in
+<a href="doc-identity-model.html#pull-request-runs">Pull request runs</a>.</li>
+<li class="task"><input disabled="" type="checkbox"> A Fabric administrator turned on the <a href="doc-setup.html"><code>docs/setup.md</code></a> tenant
+settings for the SPN&#39;s security group, and a capacity admin gave the
+group Contributor permissions on each capacity. Allow ≥ 15 min before
+you smoke-test, and up to an hour for Challenge 06&#39;s AI settings.</li>
+<li class="task"><input disabled="" type="checkbox"> The SPN is never a Fabric administrator or a capacity admin, and is in
+no sensitivity label publishing policy
+(<a href="doc-identity-model.html#what-it-never-gets">What it never gets</a>).</li>
+<li class="task"><input disabled="" type="checkbox"> People booked: a Fabric administrator with the sensitivity labels in
+their publishing policy, a capacity admin for each capacity, a
+Privileged Role Administrator or Global Administrator for Microsoft
+Graph admin consent, and a compliance administrator for Challenge
+03&#39;s label and DLP tasks.</li>
+<li class="task"><input disabled="" type="checkbox"> One tenant per team, or a shared tenant with unique workspace names
+(see <a href="doc-troubleshooting.html#the-workspace-name-is-taken">The workspace name is taken</a>)
+and <code>DRIFT_UNMANAGED_PATTERN</code> set. In a shared tenant, Challenge 12
+runs plan-only and Challenge 11 keeps tenant-level Private Link off.</li>
 </ul>
 <h3 id="32-github">3.2 GitHub</h3>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> Org for the event chosen; each team will fork into it (or get a
-pre-created repo with branch protection already configured).</li>
-<li class="task"><input disabled="" type="checkbox"> Repo variables present: <code>AZURE_TENANT_ID</code>, <code>AZURE_CLIENT_ID</code>,
-<code>FABRIC_CAPACITY_ID</code>, <code>DEFAULT_OWNER_UPN</code>, <code>LIVE_CHECKS</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> <code>production</code> environment created with required reviewer.</li>
-<li class="task"><input disabled="" type="checkbox"> Branch protection on <code>main</code>: required PR review, required <code>validate</code>
-status check, CODEOWNERS review, restrict pushes to GitHub Actions.</li>
+<li class="task"><input disabled="" type="checkbox"> A GitHub Enterprise Cloud org that allows Copilot CLI. Each team works
+in its own private copy of this repo (Challenge 00 § Task 1).</li>
+<li class="task"><input disabled="" type="checkbox"> Repo variables <code>AZURE_TENANT_ID</code> and <code>AZURE_CLIENT_ID</code>, plus the
+optional ones in <a href="doc-setup.html"><code>docs/setup.md</code></a> (e.g.,
+<code>FABRIC_CAPACITY_ID</code>, <code>LIVE_CHECKS</code>, <code>DRIFT_UNMANAGED_PATTERN</code>).</li>
+<li class="task"><input disabled="" type="checkbox"> <code>production</code> environment created with required reviewers, and its
+deployments limited to <code>main</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> A ruleset on <code>main</code> (Challenge 00 § Task 9): a required PR, Code
+Owners review, the <code>validate</code> status check, and no force pushes.</li>
+<li class="task"><input disabled="" type="checkbox"> The <code>fabric-gov</code> self-hosted runner online, the workflows enabled
+under <strong>Actions</strong>, and the CODEOWNERS team replaced.</li>
 </ul>
 <h3 id="33-per-participant-prerequisites">3.3 Per-participant prerequisites</h3>
 <p>Send participants <strong>one week ahead</strong>:</p>
 <ul>
 <li class="task"><input disabled="" type="checkbox"> Microsoft Entra ID account in the event tenant (or guest invite).</li>
-<li class="task"><input disabled="" type="checkbox"> VS Code + GitHub Copilot extension <strong>or</strong> GitHub Copilot CLI installed.</li>
-<li class="task"><input disabled="" type="checkbox"> Python 3.12+, Git, Azure CLI installed locally.</li>
-<li class="task"><input disabled="" type="checkbox"> Fabric Core MCP and Fabric local MCP installed and authenticated
-(see <a href="doc-mcp-and-skills.html"><code>docs/mcp-and-skills.md</code></a>).</li>
-<li class="task"><input disabled="" type="checkbox"> At least one Skill for Fabric installed (e.g., <code>spark-authoring-cli</code>).</li>
+<li class="task"><input disabled="" type="checkbox"> GitHub Copilot CLI installed, with a Copilot plan that allows it. VS
+Code with GitHub Copilot can also use the MCP servers.</li>
+<li class="task"><input disabled="" type="checkbox"> Node.js 22+, Python 3.12+, Git, Azure CLI, and GitHub CLI installed
+locally.</li>
+<li class="task"><input disabled="" type="checkbox"> The <code>fabric</code> MCP server added and signed in, and <code>fabric-local</code> added
+with <code>az login</code> done (see <a href="doc-mcp-and-skills.html"><code>docs/mcp-and-skills.md</code></a>).</li>
+<li class="task"><input disabled="" type="checkbox"> The <code>fabric-skills</code> plugin installed. Teams doing Challenge 07 also
+install <code>powerbi-authoring</code>.</li>
 <li class="task"><input disabled="" type="checkbox"> Smoke-test prompts from Challenge 00 § Task 8 all return useful answers.</li>
 </ul>
 <h3 id="34-coaching-capacity">3.4 Coaching capacity</h3>
@@ -229,7 +258,7 @@ shepherd at least once.</p>
 </tr>
 <tr>
 <td>11:45</td>
-<td>Pick one of: 02 / 04 / 03</td>
+<td>Pick one of: 02 / 03 / 04 / 11</td>
 <td>Coach assigns based on customer pain</td>
 </tr>
 <tr>
@@ -239,8 +268,8 @@ shepherd at least once.</p>
 </tr>
 <tr>
 <td>14:00</td>
-<td>Pick one of: 05 / 06 / 08</td>
-<td>Heavier hands-on</td>
+<td>Pick another of: 02 / 03 / 04 / 11 / 12 (12 needs 03)</td>
+<td>Coach assigns based on customer pain</td>
 </tr>
 <tr>
 <td>16:30</td>
@@ -276,7 +305,7 @@ shepherd at least once.</p>
 </tr>
 <tr>
 <td>11:45</td>
-<td>Challenge 02 OR 03 OR 04 (team choice)</td>
+<td>Challenges 02 and 03 split across sub-teams, OR 04 OR 11 (team choice)</td>
 </tr>
 <tr>
 <td>13:00</td>
@@ -284,7 +313,7 @@ shepherd at least once.</p>
 </tr>
 <tr>
 <td>14:00</td>
-<td>Challenge 05 OR 06 (team choice)</td>
+<td>Challenge 05 (needs 02 and 03) OR 04 OR 11 OR 12 (team choice; 12 needs 03)</td>
 </tr>
 <tr>
 <td>16:00</td>
@@ -313,7 +342,7 @@ shepherd at least once.</p>
 </tr>
 <tr>
 <td>09:30</td>
-<td>Challenge 07 OR 08 (team choice)</td>
+<td>Challenge 08 (needs 05) OR 07 (team choice)</td>
 </tr>
 <tr>
 <td>12:00</td>
@@ -332,6 +361,7 @@ shepherd at least once.</p>
 <td>Judging + awards + retro + feedback form</td>
 </tr>
 </tbody></table>
+<p>Challenge 06 needs 08, so it doesn&#39;t fit in two days. Offer it as a follow-up.</p>
 <h3 id="43-multi-week-customer-engagement">4.3 Multi-week customer engagement</h3>
 <table>
 <thead>
@@ -354,26 +384,30 @@ shepherd at least once.</p>
 </tr>
 <tr>
 <td>3</td>
-<td>Challenge 04 (RBAC)</td>
+<td>Challenge 04 (RBAC) + Challenge 11 (network guardrails)</td>
 </tr>
 <tr>
 <td>4</td>
-<td>Challenge 05 (medallion) on a real customer use-case</td>
+<td>Challenge 05 (medallion) on a real customer use-case + Challenge 10 (OneLake security)</td>
 </tr>
 <tr>
 <td>5</td>
-<td>Challenge 06 (data agent)</td>
+<td>Challenge 07 (audit + observability) + Challenge 12 (tenant settings)</td>
 </tr>
 <tr>
 <td>6</td>
-<td>Challenge 07 (audit + observability)</td>
-</tr>
-<tr>
-<td>7</td>
 <td>Challenge 08 (promotion pipelines)</td>
 </tr>
 <tr>
+<td>7</td>
+<td>Challenge 06 (data agent) + Challenge 09 (catalog metadata)</td>
+</tr>
+<tr>
 <td>8</td>
+<td>Challenge 13 (Purview Data Governance transition)</td>
+</tr>
+<tr>
+<td>9</td>
 <td>Capstone — production cutover of one real workload; retro; handover</td>
 </tr>
 </tbody></table>
@@ -384,17 +418,26 @@ Challenge 00 complete. Halve for solo experts, double for first-timers.</p>
 </blockquote>
 <h3 id="challenge-00-setup">Challenge 00 — Setup</h3>
 <ul>
-<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 90–120 min · <strong>Dependencies:</strong> none</li>
+<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 120–150 min · <strong>Dependencies:</strong> none</li>
 <li><strong>Coach watch-outs:</strong><ul>
-<li>Federated-credential subject typos cause <code>AADSTS70021</code>; subject is
-case-sensitive (see <a href="doc-troubleshooting.html"><code>docs/troubleshooting.md</code></a> § OIDC).</li>
+<li>If Azure sign-in fails with <code>AADSTS700213</code> or <code>AADSTS70021</code>, compare the
+subject in the error with the federated credentials. Matching is
+case-sensitive, and repos with immutable subjects use the
+<code>repo:&lt;owner&gt;@&lt;owner-id&gt;/&lt;repo&gt;@&lt;repo-id&gt;</code> prefix (see
+<a href="doc-troubleshooting.html#sign-in-and-permissions">Sign-in and permissions</a>).</li>
 <li>Tenant settings take <strong>up to 15 min</strong> to propagate; participants will
 re-run and assume they broke things.</li>
-<li>Microsoft Graph MCP is <em>optional</em> but unlocks Challenge 04 UPN → objectId
-resolution — install it now to save context-switching later.</li>
+<li>Anyone who can push a branch can make <code>validate</code> sign in as the SPN, so
+keep each copy private and limit who can push
+(<a href="doc-identity-model.html#pull-request-runs">Pull request runs</a>).</li>
+<li>The Microsoft MCP Server for IT Admins is an optional stretch goal. It
+finds users and groups by name and runs as the signed-in user, never the
+SPN (<a href="doc-mcp-and-skills.html#optional-microsoft-mcp-server-for-it-admins">IT Admins server</a>).</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> all four smoke-test prompts in § Task 8 return useful answers.</li>
+<li><strong>Done when:</strong> the § Task 8 smoke-test prompts called tools from both MCP
+servers, the smoke-test PR passed <code>validate</code>, and a manual drift run signed
+in through OIDC and opened a drift issue.</li>
 </ul>
 <h3 id="challenge-01-workspace-as-code">Challenge 01 — Workspace as code</h3>
 <ul>
@@ -404,15 +447,19 @@ resolution — install it now to save context-switching later.</li>
 how validation blocks a bad request.</li>
 <li>Drift detection requires participants to make an out-of-band change in the
 portal; some will be reluctant to &quot;break&quot; things. Encourage it.</li>
-<li>The <code>managed-by:</code> marker is what enables drift to distinguish managed vs
-unmanaged — point it out explicitly in the workspace description.</li>
+<li>Drift matches workspaces to manifests by name and writes no marker. In a
+shared tenant, set <code>DRIFT_UNMANAGED_PATTERN</code> so other teams&#39; workspaces
+don&#39;t show as unmanaged.</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> one PR-created workspace exists, drift cycle exercised end-to-end.</li>
+<li><strong>Done when:</strong> <code>dev-plt-myteam-playground</code> and <code>dev-plt-sample-hello</code> exist
+with the role assignments in their manifests; a drift report listed the
+three portal changes and the fix cleared them; and a merged PR retired
+<code>dev-plt-decom-test</code>.</li>
 </ul>
 <h3 id="challenge-02-items-as-code">Challenge 02 — Items as code</h3>
 <ul>
-<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 120–180 min · <strong>Dependencies:</strong> 00, 01</li>
+<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 150–210 min · <strong>Dependencies:</strong> 00, 01</li>
 <li><strong>Coach watch-outs:</strong><ul>
 <li>Item kinds have different naming regexes; participants often start with one
 and forget to parameterize.</li>
@@ -420,105 +467,219 @@ and forget to parameterize.</li>
 rather than reconstructing them from web search.</li>
 <li>Skills generate code; <strong>manifest stays the source of truth</strong>. Watch for
 teams treating Skill output as authoritative.</li>
+<li>A shortcut&#39;s authentication mode can&#39;t change once it exists (§ Task 7).</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> ≥ 1 lakehouse + 1 notebook + 1 warehouse exist via PR; missing
-description blocks a PR.</li>
+<li><strong>Done when:</strong> the items exist with the descriptions, tags, and labels in
+their manifests; the deliberate failures fail validation; a second run
+writes nothing; and a tag removed in the portal shows as drift until a
+<code>provision.yml</code> run restores it.</li>
 </ul>
-<h3 id="challenge-03-domains-capacities-sensitivity">Challenge 03 — Domains, capacities, sensitivity</h3>
+<h3 id="challenge-03-domains-capacities-and-sensitivity-labels">Challenge 03 — Domains, capacities and sensitivity labels</h3>
 <ul>
-<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 120–180 min · <strong>Dependencies:</strong> 00, 01</li>
+<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 180–240 min · <strong>Dependencies:</strong> 00, 01</li>
 <li><strong>Coach watch-outs:</strong><ul>
-<li>Requires SPN to be <strong>Fabric Administrator</strong> (admin APIs) and member of the
-Purview MIP scope (label apply). Verify before starting.</li>
+<li>The SPN calls the domain and scanner APIs through the two admin API
+tenant settings; it&#39;s never a Fabric administrator. Verify before
+starting.</li>
 <li>Label-promotion CODEOWNERS rule is easy to mis-scope — review the path
 glob with the team.</li>
-<li>Sensitivity-label apply via the Power BI admin API is the most likely
-permission failure mode.</li>
+<li>People apply labels (§ Task 5), not the SPN. Book a Fabric administrator
+with the labels in their publishing policy, and a compliance
+administrator to map label names to IDs.</li>
+<li>§ Task 2 needs a capacity admin of each capacity.</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> prd-* workspace on a dev-only capacity fails validation; portal
-label removal opens a drift issue.</li>
+<li><strong>Done when:</strong> <code>prd-fin-revenue</code> on <code>contosononprodf2</code> fails
+<code>capacity-allowed-for-env</code>; a portal domain move or label removal makes
+drift exit 2 and open an issue; and a <code>prd-*.yaml</code> change can&#39;t merge
+without a <code>fabric-security</code> approval.</li>
 </ul>
 <h3 id="challenge-04-access-rbac-lifecycle">Challenge 04 — Access &amp; RBAC lifecycle</h3>
 <ul>
-<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 120–180 min · <strong>Dependencies:</strong> 00, 01</li>
+<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 150–210 min · <strong>Dependencies:</strong> 00, 01</li>
 <li><strong>Coach watch-outs:</strong><ul>
 <li>Group-first vs User-by-exception is the whole challenge. If teams default
 to User principals, redirect early.</li>
-<li>JIT break-glass is a stretch concept — make sure they understand the
-auto-expiry follow-up PR before they leave.</li>
-<li>Use Microsoft Graph MCP for UPN → objectId resolution. Without it,
-teams may spend 30 min finding the right GUID.</li>
+<li>JIT break-glass is a core task (§ Task 5): the <code>break-glass</code> label sets a
+24-hour <code>expiresOn</code>, and within an hour of expiry the assignment is gone
+and a PR removes the binding.</li>
+<li>The SPN&#39;s Microsoft Graph application permissions resolve UPNs. The
+Microsoft MCP Server for IT Admins is optional and runs as the signed-in
+user.</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> a <code>User Admin on prd-*</code> PR is blocked; quarterly review
-workflow opens a PR against an expiring binding.</li>
+<li><strong>Done when:</strong> a PR that adds a User Admin to a workspace whose manifest
+says <code>environment: prd</code> is blocked; the review workflow opens a PR for an
+expiring binding; and a break-glass assignment is gone within an hour of
+expiry.</li>
 </ul>
-<h3 id="challenge-05-medallion-bootstrap">Challenge 05 — Medallion bootstrap</h3>
+<h3 id="challenge-05-medallion-architecture-bootstrap">Challenge 05 — Medallion architecture bootstrap</h3>
 <ul>
-<li><strong>Difficulty:</strong> Medium-High · <strong>Duration:</strong> 180–240 min · <strong>Dependencies:</strong> 00, 01, 02</li>
+<li><strong>Difficulty:</strong> Medium-High · <strong>Duration:</strong> 240–330 min · <strong>Dependencies:</strong> 00, 01, 02, 03</li>
 <li><strong>Coach watch-outs:</strong><ul>
-<li>F4+ capacity strongly recommended; F2 causes Spark queueing.</li>
-<li>The <code>e2e-medallion-architecture</code> skill is composable; teams can scope
-to two tiers rather than the full Bronze/Silver/Gold set.</li>
-<li>Capturing Skill output back into <code>items/</code> (<code>capture_medallion_output.py</code>)
-is what makes drift work later. Don&#39;t skip.</li>
+<li>Notebook runs fail with HTTP 430 when the capacity&#39;s Spark VCores are all
+in use; on a small shared capacity, have teams take turns (see § 3.1).</li>
+<li>Ask the <code>e2e-medallion-architecture</code> Skill only for the layers you need,
+and for files only.</li>
+<li><code>semantic-model-authoring</code> comes with <code>fabric-skills</code>; this challenge
+doesn&#39;t need <code>powerbi-authoring</code>.</li>
+<li>A person certifies the gold items (§ Task 6), because no API writes
+endorsement. Decide before the event who can certify.</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> one medallion manifest produces ≥ 3 workspaces, ≥ 3
-lakehouses, ≥ 1 certified semantic model.</li>
+<li><strong>Done when:</strong> bronze, silver, and gold hold data and gold refreshes at
+04:00 UTC; <code>sm_gold_revenue</code> was created from the repo&#39;s files and reads
+gold in Direct Lake mode; both gold items are Certified and labeled
+Confidential; and drift flags an endorsement mismatch until they&#39;re
+certified again.</li>
 </ul>
-<h3 id="challenge-06-fabric-data-agent-governance">Challenge 06 — Fabric Data Agent governance</h3>
+<h3 id="challenge-06-fabric-data-agent-governance">Challenge 06 — Fabric data agent governance</h3>
 <ul>
-<li><strong>Difficulty:</strong> High · <strong>Duration:</strong> 180–240 min · <strong>Dependencies:</strong> 00, 01, 02, 03, 04</li>
+<li><strong>Difficulty:</strong> High · <strong>Duration:</strong> 210–300 min · <strong>Dependencies:</strong> 00, 01, 02, 03, 04, 05, 08</li>
 <li><strong>Coach watch-outs:</strong><ul>
-<li>This challenge has the <strong>strictest prereq chain</strong> — confirm 04 is done.</li>
-<li>RAI lint is opinionated; tailor <code>rules/agent/banned_phrases.yaml</code> to the
-customer&#39;s policy <em>before</em> the event.</li>
-<li>Requires Fabric Data Agent feature enabled on the capacity; check ahead.</li>
+<li>This challenge has the <strong>strictest prereq chain</strong> — confirm 05 and 08 are
+done, so the gold layer is in <code>prd-fin-revenue</code>.</li>
+<li>Agree the banned phrases with the customer <em>before</em> the event; teams add
+them to <code>rules/agent/banned_phrases.yaml</code> in § Task 3.</li>
+<li>Needs a paid F2+ or P1+ capacity, with sources in the same region as the
+agent&#39;s capacity. AI tenant settings take up to an hour to apply, and the
+cross-geo settings are needed only outside the EU data boundary and the
+US.</li>
 <li>Purview DSPM stretch goal requires Purview integration set up — flag as
 advanced.</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> one agent answers an example question with Confidential gold
-data; an unmanaged data source PR is blocked.</li>
+<li><strong>Done when:</strong> the agent is published and shared with
+<code>sg-fin-revenue-agent-users</code>, and a test account in the group gets answers
+from every declared source; <code>agents/evidence/</code> holds the example questions
+and the refusal, and a dated review of the AI tenant settings (§ Task 7);
+and drift reports the throwaway agent as unmanaged.</li>
 </ul>
 <h3 id="challenge-07-audit-observability">Challenge 07 — Audit &amp; observability</h3>
 <ul>
-<li><strong>Difficulty:</strong> High (densest Skills usage) · <strong>Duration:</strong> 240–300 min · <strong>Dependencies:</strong> 00, 01, 02</li>
+<li><strong>Difficulty:</strong> High (densest Skills usage) · <strong>Duration:</strong> 390–480 min · <strong>Dependencies:</strong> 00, 01</li>
 <li><strong>Coach watch-outs:</strong><ul>
-<li>Four authoring skills + one consumption skill in one challenge — pace
-accordingly. Some teams will only finish Eventhouse + dashboard.</li>
-<li>GitHub webhook configuration is often blocked by org policy; have a
-fallback (admin-API export option in § Task 4).</li>
-<li>Activator reflexes can spam channels — set test thresholds high, then
-tighten after smoke test.</li>
+<li>Five Skills plus the Core MCP across eleven tasks — pace accordingly.
+Some teams will only finish § Task 1 to § Task 3.</li>
+<li>The webhook (§ Task 3) needs <code>gh</code> with admin rights on the team&#39;s copy.
+There&#39;s no fallback, so check before the event.</li>
+<li>Needs an Azure subscription for the Function app and key vault, plus
+Azure Functions Core Tools.</li>
+<li>Activator rules use change conditions. A state condition such as
+<strong>Is greater than</strong> sends an email every hour (§ Task 8).</li>
+<li>§ Task 10 and § Task 11 need a Fabric administrator and a capacity admin,
+and the Capacity Metrics app needs a Power BI license.</li>
+<li>With both plugins installed, a warning about <code>powerbi-modeling-mcp</code> is
+expected (<a href="doc-mcp-and-skills.html#skills-for-fabric">Skills for Fabric</a>).</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> PR events appear in <code>pr_events</code> within 60 s; one Activator
-reflex has fired.</li>
+<li><strong>Done when:</strong> a PR in the team&#39;s copy shows up in <code>pr_events()</code>, and the
+three rejected <code>provision</code> runs sent an email within the hour.</li>
 </ul>
 <h3 id="challenge-08-deployment-pipelines">Challenge 08 — Deployment pipelines</h3>
 <ul>
-<li><strong>Difficulty:</strong> Medium-High · <strong>Duration:</strong> 180–240 min · <strong>Dependencies:</strong> 00, 01, 02</li>
+<li><strong>Difficulty:</strong> Medium-High · <strong>Duration:</strong> 300–420 min · <strong>Dependencies:</strong> 00, 01, 02, 03, 05</li>
 <li><strong>Coach watch-outs:</strong><ul>
-<li>Requires dev/stg/prd workspace trio under management before promotion
-works — many teams arrive with only dev.</li>
-<li>Rollback flow (<code>revert/prd</code>) is a stretch for most teams; demo it rather
-than have everyone implement.</li>
-<li>PR-label triggers are subtle; participants often forget the
-<code>pull_request: types: [labeled]</code> event.</li>
+<li>Requires a manifest per stage: dev from Challenge 02, stg from Challenge
+05, and prd from Challenge 03 § Task 3. Many teams arrive with only dev.</li>
+<li>Rollback is a core task (§ Task 7): revert the merge on <code>main</code> and
+promote the revert. There&#39;s no <code>revert/prd</code> label, and data doesn&#39;t roll
+back.</li>
+<li>The promote workflow runs on <code>pull_request_target</code> with
+<code>types: [labeled]</code>; participants often expect <code>pull_request</code>.</li>
 </ul>
 </li>
-<li><strong>Done when:</strong> <code>promote/stg</code> label promotes items dev → stg; <code>promote/prd</code>
-triggers the production environment gate.</li>
+<li><strong>Done when:</strong> <code>promote/stg</code> deploys only the declared items to stg;
+<code>promote/prd</code> waits for a production reviewer; and after a promoted
+revert, stg and prd hold the earlier definitions.</li>
+</ul>
+<h3 id="challenge-09-onelake-catalog-metadata">Challenge 09 — OneLake catalog metadata</h3>
+<ul>
+<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 120–180 min · <strong>Dependencies:</strong> 00, 01, 02, 03, 05</li>
+<li><strong>Coach watch-outs:</strong><ul>
+<li>The tag APIs allow 25 requests a minute.</li>
+<li>No API writes endorsement, so decide before the event who certifies.</li>
+<li>Each drift run opens a new issue; close them after a clean rerun.</li>
+<li>Govern isn&#39;t available when Private Link is activated; the Skill&#39;s
+report is the view there.</li>
+</ul>
+</li>
+<li><strong>Done when:</strong> a merge sets descriptions and tags with no portal clicks;
+removing certification in the portal opens an Endorsement finding; and the
+coverage report shows no governed item without a description or a tag.</li>
+</ul>
+<h3 id="challenge-10-onelake-security-as-code">Challenge 10 — OneLake security as code</h3>
+<ul>
+<li><strong>Difficulty:</strong> High · <strong>Duration:</strong> 180–240 min · <strong>Dependencies:</strong> 00, 01, 02, 04</li>
+<li><strong>Coach watch-outs:</strong><ul>
+<li>A user, not the SPN, owns <code>lh_sales</code>, and its SQL analytics endpoint uses
+User&#39;s identity access mode.</li>
+<li>Roles restrict only Viewers and users with item Read, so the test
+identity must be a Viewer.</li>
+<li>Use security groups that aren&#39;t mail-enabled.</li>
+<li>§ Task 5 needs the tenant setting that lets apps external to Fabric
+access OneLake data.</li>
+</ul>
+</li>
+<li><strong>Done when:</strong> a merge updates the roles on <code>lh_sales</code> with no portal
+clicks; a role edited in the portal makes the next apply stop and open a
+<code>drift/onelake-security</code> issue; and the denied-read test passes.</li>
+</ul>
+<h3 id="challenge-11-network-exfiltration-guardrails">Challenge 11 — Network exfiltration guardrails</h3>
+<ul>
+<li><strong>Difficulty:</strong> High · <strong>Duration:</strong> 180–240 min · <strong>Dependencies:</strong> 00, 01</li>
+<li><strong>Coach watch-outs:</strong><ul>
+<li>Needs an F SKU, not a trial, and lab workspaces only.</li>
+<li>Re-register <code>Microsoft.Network</code> on the Azure subscription before
+starting.</li>
+<li>In the protected workspace, Spark sessions take about 3–5 min to start
+and PyPI installs fail.</li>
+<li>Don&#39;t turn on tenant-level Private Link in a shared tenant (§ Task 7).</li>
+</ul>
+</li>
+<li><strong>Done when:</strong> a merge sets the workspace&#39;s network policy and each network
+PR gets a plan comment; and <code>docs/network-design.md</code> records the tenant
+Private Link decision and who runs the external share audit.</li>
+</ul>
+<h3 id="challenge-12-tenant-settings-and-policies-as-code">Challenge 12 — Tenant settings and policies as code</h3>
+<ul>
+<li><strong>Difficulty:</strong> Medium · <strong>Duration:</strong> 120–180 min · <strong>Dependencies:</strong> 00, 01, 03</li>
+<li><strong>Coach watch-outs:</strong><ul>
+<li>Run plan-only in a shared tenant.</li>
+<li>§ Task 6 or § Task 7 needs a lab-only capacity, with a capacity admin on
+the team.</li>
+<li>Fabric policies aren&#39;t available in West Europe, North Europe, or West
+US; there, do § Task 7 instead of § Task 6.</li>
+<li>The Copilot defaults change on 2026-12-08 (§ Task 5, Preview).</li>
+</ul>
+</li>
+<li><strong>Done when:</strong> a merged <code>tenant/settings.yaml</code> change updates the setting,
+or posts a plan in plan-only mode; and a portal change opens a drift issue
+with a Tenant settings finding.</li>
+</ul>
+<h3 id="challenge-13-purview-data-governance-transition-assessment">Challenge 13 — Purview Data Governance transition assessment</h3>
+<ul>
+<li><strong>Difficulty:</strong> High · <strong>Duration:</strong> 180–240 min · <strong>Dependencies:</strong> 00, 01, 02, 03, 04, 05, 09</li>
+<li><strong>Coach watch-outs:</strong><ul>
+<li>Start with the synthetic export (27 CSV files). Self-serve analytics is
+Preview; the synthetic export is the GA route.</li>
+<li>The pilot needs the silver and gold layers with data in
+<code>prd-fin-revenue</code>; without them, pilot in <code>dev-fin-revenue</code>.</li>
+<li>The certifier needs write permission on both gold items and must be in a
+security group named in the certification setting.</li>
+<li>Only a real export needs the Data Governance Administrator role.</li>
+</ul>
+</li>
+<li><strong>Done when:</strong> <code>purview_export</code> holds the 27 tables of the synthetic
+export; every inventory row has a bucket and a source; and
+<code>scripts/validate_transition.py</code> passes on <code>main</code>.</li>
 </ul>
 <h3 id="capstone-end-to-end-integration">Capstone — End-to-end integration</h3>
 <ul>
 <li><strong>Difficulty:</strong> Integration · <strong>Duration:</strong> 240–360 min · <strong>Dependencies:</strong> any 5+</li>
 <li><strong>Coach watch-outs:</strong><ul>
-<li>Limit scope: ask teams to pick <strong>5 challenges</strong> and stop.</li>
+<li>Limit scope: ask teams to pick <strong>any 5+ challenges</strong> and stop.</li>
 <li>The judging rubric (<a href="challenge-capstone.html"><code>challenges/capstone/challenge.md</code></a>)
 is the source of truth — use it as the demo checklist too.</li>
 <li>The 10-minute demo is a hard limit. Practice ahead.</li>
@@ -536,7 +697,7 @@ the Capstone rubric in real time.</p>
 <li>The sticky validate comment (passing).</li>
 <li>The provision run with environment approval timestamp.</li>
 <li>The Fabric portal showing the live resources.</li>
-<li>The governance dashboard filtered to this team&#39;s pipeline.</li>
+<li>The Governance Health report, if the team did Challenge 07.</li>
 <li>(If they did Challenge 06) the agent answering a sample question.</li>
 <li>(Optional) an injected drift event with the detector catching it.</li>
 </ol>
@@ -548,16 +709,16 @@ the Capstone rubric in real time.</p>
 </ul>
 <h2 id="7-coaching-playbook">7. Coaching playbook</h2>
 <ol>
-<li><strong>Coach the <em>why</em>, not the <em>how</em>.</strong> Solutions are linked. The goal is for
-teams to understand the trade-off (e.g., &quot;why CODEOWNERS <em>and</em> environment
-gate?&quot;), not to type faster.</li>
+<li><strong>Coach the <em>why</em>, not the <em>how</em>.</strong> The goal is for teams to understand
+the trade-off (e.g., &quot;why CODEOWNERS <em>and</em> environment gate?&quot;), not to
+type faster.</li>
 <li><strong>Push teams to the agent first.</strong> If a team is stuck writing a payload,
 ask &quot;did you try the local MCP <code>docs_*</code> tool for that item kind?&quot; before
 handing them the answer.</li>
 <li><strong>Encourage the deliberate-failure task in every challenge.</strong> Watching a
 policy block a bad PR is more memorable than watching a good PR pass.</li>
 <li><strong>Surface the audit trail.</strong> Every action a team takes should leave a
-trace: PR, sticky comment, workflow run, marker. Show teams where to
+trace: PR, sticky comment, workflow run, drift issue. Show teams where to
 find it.</li>
 <li><strong>Time-box stretch goals.</strong> If a team is behind on the main task,
 redirect them away from stretch goals.</li>
@@ -571,16 +732,16 @@ redirect them away from stretch goals.</li>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>401</code> from Fabric Core MCP</td>
-<td>Re-add MCP server in VS Code; re-auth.</td>
+<td><code>401</code> from the <code>fabric</code> MCP server</td>
+<td>Run <code>/mcp auth fabric</code>; if that fails, remove and re-add the server.</td>
 </tr>
 <tr>
-<td><code>AADSTS70021</code></td>
-<td>Verify federated credential subject string exactly matches.</td>
+<td><code>AADSTS700213</code> or <code>AADSTS70021</code></td>
+<td>Compare the subject in the error with the federated credentials; matching is case-sensitive.</td>
 </tr>
 <tr>
 <td>403 from Fabric REST in workflow</td>
-<td>Wait 15 min for tenant settings; verify SPN is in capacity admins.</td>
+<td>Read the hint the script prints; tenant settings take up to 15 min. Never make the SPN a Fabric or capacity administrator.</td>
 </tr>
 <tr>
 <td><code>429 Too Many Requests</code></td>
@@ -588,11 +749,15 @@ redirect them away from stretch goals.</li>
 </tr>
 <tr>
 <td>&quot;Skill not available&quot;</td>
-<td>Confirm both MCP servers + the Skill are installed; restart agent.</td>
+<td>Add the <code>fabric</code> server (<code>fabric-skills</code> doesn&#39;t add it), trust the folder, and restart the session.</td>
 </tr>
 <tr>
-<td>Drift detector silent</td>
-<td>Check the <code>managed-by:</code> marker is in the workspace description.</td>
+<td><code>drift</code> never runs</td>
+<td>Enable it under <strong>Actions</strong>, and check the <code>fabric-gov</code> runner is online.</td>
+</tr>
+<tr>
+<td>A new drift issue every day</td>
+<td>In a shared tenant, set <code>DRIFT_UNMANAGED_PATTERN</code>. After fixing the drift, run <strong>drift</strong> and close the old issues.</td>
 </tr>
 </tbody></table>
 <p>Full catalog in <a href="doc-troubleshooting.html"><code>docs/troubleshooting.md</code></a>.</p>
@@ -646,7 +811,7 @@ feedback item) so they can be tracked independently.</li>
 <tr>
 <td><code>adapt:</code></td>
 <td>Customer-specific variant kept alongside the original</td>
-<td>A &quot;regulated insurance&quot; variant of 06 that adds Purview DSPM gating</td>
+<td>A &quot;regulated insurance&quot; variant of 06 that makes its Purview review of data agent use a required task</td>
 </tr>
 <tr>
 <td><code>feat:</code></td>
@@ -668,12 +833,10 @@ changes need CODEOWNERS review.</p>
 objectives, Prerequisites, Tasks, Success criteria, Stretch goals,
 MCP tips, Skills tips, References.</li>
 <li class="task"><input disabled="" type="checkbox"> Difficulty + duration estimate added to § 5 of this guide.</li>
-<li class="task"><input disabled="" type="checkbox"> Dependency listed in § 5 of this guide and in the README learning-path
-diagram if it&#39;s a first-class node.</li>
+<li class="task"><input disabled="" type="checkbox"> Dependencies listed in § 5 of this guide, and the challenge added to its
+stage in the README learning-path diagram.</li>
 <li class="task"><input disabled="" type="checkbox"> At least one MCP tool reference and one Skill reference.</li>
 <li class="task"><input disabled="" type="checkbox"> At least one deliberate-failure task (a PR that should be blocked).</li>
-<li class="task"><input disabled="" type="checkbox"> A <code>solution/</code> reference implementation (or a link to one in a private
-branch if the customer asked for confidentiality).</li>
 <li class="task"><input disabled="" type="checkbox"> Troubleshooting entries added to <a href="doc-troubleshooting.html"><code>docs/troubleshooting.md</code></a>
 for the new failure modes you anticipate.</li>
 <li class="task"><input disabled="" type="checkbox"> An entry in <code>deliveries/&lt;yyyy-mm-dd&gt;-*.md</code> documenting which customer
@@ -719,7 +882,7 @@ industry it was sourced from, e.g. <code>variant: insurance-regulated</code>.</l
 </tr>
 <tr>
 <td><strong>Annually</strong></td>
-<td>Re-evaluate the learning-path graph in the README — are 10 challenges still the right shape?</td>
+<td>Re-evaluate the learning-path graph in the README — are the challenges still the right shape?</td>
 </tr>
 </tbody></table>
 <h2 id="9-suggested-feedback-questions">9. Suggested feedback questions</h2>
@@ -739,18 +902,19 @@ you change?</li>
 <h2 id="10-references">10. References</h2>
 <ul>
 <li><a href="page-readme.html"><code>README.md</code></a> — project front door and learning-path diagram</li>
-<li><a href="doc-challenges-overview.html"><code>docs/challenges-overview.md</code></a> — customer-facing visual tour of the 10 challenges</li>
+<li><a href="doc-challenges-overview.html"><code>docs/challenges-overview.md</code></a> — customer-facing visual tour of the challenges</li>
 <li><a href="doc-setup.html"><code>docs/setup.md</code></a> — one-time operator runbook</li>
 <li><a href="doc-identity-model.html"><code>docs/identity-model.md</code></a> — OIDC, federated credentials, SPN scopes</li>
 <li><a href="doc-mcp-and-skills.html"><code>docs/mcp-and-skills.md</code></a> — Fabric MCP + Skills install and usage</li>
 <li><a href="doc-workspace-approval-workflow.html"><code>docs/workspace-approval-workflow.md</code></a> — Challenge 01 design reference</li>
 <li><a href="doc-troubleshooting.html"><code>docs/troubleshooting.md</code></a> — shared error catalog</li>
 <li><a href="doc-glossary.html"><code>docs/glossary.md</code></a> — Fabric + governance terminology</li>
-<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/challenges" target="_blank" rel="noopener"><code>challenges/</code></a> — the 10 participant-facing challenges</li>
+<li><a href="doc-persona-training-plan.html"><code>docs/persona-training-plan.md</code></a> — challenge order, Learn training, and certifications by persona</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/challenges" target="_blank" rel="noopener"><code>challenges/</code></a> — the participant-facing challenges</li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#1-what-this-blueprint-is-and-isn39t">1. What this blueprint is (and isn&amp;#39;t)</a><a class="lvl-2" href="#2-delivery-formats">2. Delivery formats</a><a class="lvl-2" href="#3-pre-event-checklist-organizer-coach">3. Pre-event checklist (organizer / coach)</a><a class="lvl-3" href="#31-tenant-identity">3.1 Tenant + identity</a><a class="lvl-3" href="#32-github">3.2 GitHub</a><a class="lvl-3" href="#33-per-participant-prerequisites">3.3 Per-participant prerequisites</a><a class="lvl-3" href="#34-coaching-capacity">3.4 Coaching capacity</a><a class="lvl-3" href="#35-materials-to-have-on-hand">3.5 Materials to have on hand</a><a class="lvl-2" href="#4-sample-agendas">4. Sample agendas</a><a class="lvl-3" href="#41-one-day-immersion-65-hrs-of-content-breaks">4.1 One-day immersion (6.5 hrs of content + breaks)</a><a class="lvl-3" href="#42-two-day-rvas-default">4.2 Two-day RVAS (default)</a><a class="lvl-3" href="#43-multi-week-customer-engagement">4.3 Multi-week customer engagement</a><a class="lvl-2" href="#5-per-challenge-facilitator-cards">5. Per-challenge facilitator cards</a><a class="lvl-3" href="#challenge-00-setup">Challenge 00 — Setup</a><a class="lvl-3" href="#challenge-01-workspace-as-code">Challenge 01 — Workspace as code</a><a class="lvl-3" href="#challenge-02-items-as-code">Challenge 02 — Items as code</a><a class="lvl-3" href="#challenge-03-domains-capacities-sensitivity">Challenge 03 — Domains, capacities, sensitivity</a><a class="lvl-3" href="#challenge-04-access-rbac-lifecycle">Challenge 04 — Access &amp;amp; RBAC lifecycle</a><a class="lvl-3" href="#challenge-05-medallion-bootstrap">Challenge 05 — Medallion bootstrap</a><a class="lvl-3" href="#challenge-06-fabric-data-agent-governance">Challenge 06 — Fabric Data Agent governance</a><a class="lvl-3" href="#challenge-07-audit-observability">Challenge 07 — Audit &amp;amp; observability</a><a class="lvl-3" href="#challenge-08-deployment-pipelines">Challenge 08 — Deployment pipelines</a><a class="lvl-3" href="#capstone-end-to-end-integration">Capstone — End-to-end integration</a><a class="lvl-2" href="#6-demo-logistics-rvas-format">6. Demo logistics (RVAS format)</a><a class="lvl-2" href="#7-coaching-playbook">7. Coaching playbook</a><a class="lvl-2" href="#8-post-delivery-feedback-and-iteration">8. Post-delivery — feedback and iteration</a><a class="lvl-3" href="#81-collect-feedback">8.1 Collect feedback</a><a class="lvl-3" href="#82-triage-feedback-into-the-inbox">8.2 Triage feedback into the inbox</a><a class="lvl-3" href="#83-turn-feedback-into-challenges-or-challenge-changes">8.3 Turn feedback into challenges (or challenge changes)</a><a class="lvl-3" href="#84-new-challenge-checklist">8.4 New-challenge checklist</a><a class="lvl-3" href="#85-adapted-challenge-checklist">8.5 Adapted-challenge checklist</a><a class="lvl-3" href="#86-cadence">8.6 Cadence</a><a class="lvl-2" href="#9-suggested-feedback-questions">9. Suggested feedback questions</a><a class="lvl-2" href="#10-references">10. References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#1-what-this-blueprint-is-and-isnt">1. What this blueprint is (and isn&amp;#39;t)</a><a class="lvl-2" href="#2-delivery-formats">2. Delivery formats</a><a class="lvl-2" href="#3-pre-event-checklist-organizer-coach">3. Pre-event checklist (organizer / coach)</a><a class="lvl-3" href="#31-tenant-identity">3.1 Tenant + identity</a><a class="lvl-3" href="#32-github">3.2 GitHub</a><a class="lvl-3" href="#33-per-participant-prerequisites">3.3 Per-participant prerequisites</a><a class="lvl-3" href="#34-coaching-capacity">3.4 Coaching capacity</a><a class="lvl-3" href="#35-materials-to-have-on-hand">3.5 Materials to have on hand</a><a class="lvl-2" href="#4-sample-agendas">4. Sample agendas</a><a class="lvl-3" href="#41-one-day-immersion-65-hrs-of-content-breaks">4.1 One-day immersion (6.5 hrs of content + breaks)</a><a class="lvl-3" href="#42-two-day-rvas-default">4.2 Two-day RVAS (default)</a><a class="lvl-3" href="#43-multi-week-customer-engagement">4.3 Multi-week customer engagement</a><a class="lvl-2" href="#5-per-challenge-facilitator-cards">5. Per-challenge facilitator cards</a><a class="lvl-3" href="#challenge-00-setup">Challenge 00 — Setup</a><a class="lvl-3" href="#challenge-01-workspace-as-code">Challenge 01 — Workspace as code</a><a class="lvl-3" href="#challenge-02-items-as-code">Challenge 02 — Items as code</a><a class="lvl-3" href="#challenge-03-domains-capacities-and-sensitivity-labels">Challenge 03 — Domains, capacities and sensitivity labels</a><a class="lvl-3" href="#challenge-04-access-rbac-lifecycle">Challenge 04 — Access &amp;amp; RBAC lifecycle</a><a class="lvl-3" href="#challenge-05-medallion-architecture-bootstrap">Challenge 05 — Medallion architecture bootstrap</a><a class="lvl-3" href="#challenge-06-fabric-data-agent-governance">Challenge 06 — Fabric data agent governance</a><a class="lvl-3" href="#challenge-07-audit-observability">Challenge 07 — Audit &amp;amp; observability</a><a class="lvl-3" href="#challenge-08-deployment-pipelines">Challenge 08 — Deployment pipelines</a><a class="lvl-3" href="#challenge-09-onelake-catalog-metadata">Challenge 09 — OneLake catalog metadata</a><a class="lvl-3" href="#challenge-10-onelake-security-as-code">Challenge 10 — OneLake security as code</a><a class="lvl-3" href="#challenge-11-network-exfiltration-guardrails">Challenge 11 — Network exfiltration guardrails</a><a class="lvl-3" href="#challenge-12-tenant-settings-and-policies-as-code">Challenge 12 — Tenant settings and policies as code</a><a class="lvl-3" href="#challenge-13-purview-data-governance-transition-assessment">Challenge 13 — Purview Data Governance transition assessment</a><a class="lvl-3" href="#capstone-end-to-end-integration">Capstone — End-to-end integration</a><a class="lvl-2" href="#6-demo-logistics-rvas-format">6. Demo logistics (RVAS format)</a><a class="lvl-2" href="#7-coaching-playbook">7. Coaching playbook</a><a class="lvl-2" href="#8-post-delivery-feedback-and-iteration">8. Post-delivery — feedback and iteration</a><a class="lvl-3" href="#81-collect-feedback">8.1 Collect feedback</a><a class="lvl-3" href="#82-triage-feedback-into-the-inbox">8.2 Triage feedback into the inbox</a><a class="lvl-3" href="#83-turn-feedback-into-challenges-or-challenge-changes">8.3 Turn feedback into challenges (or challenge changes)</a><a class="lvl-3" href="#84-new-challenge-checklist">8.4 New-challenge checklist</a><a class="lvl-3" href="#85-adapted-challenge-checklist">8.5 Adapted-challenge checklist</a><a class="lvl-3" href="#86-cadence">8.6 Cadence</a><a class="lvl-2" href="#9-suggested-feedback-questions">9. Suggested feedback questions</a><a class="lvl-2" href="#10-references">10. References</a></nav></aside>
       </div>
     </div>
   </main>

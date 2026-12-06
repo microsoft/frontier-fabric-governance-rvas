@@ -43,7 +43,7 @@
       <h2>Guides and reference.</h2>
       <p>
         Find setup instructions, governance rules, and agent runbooks here.
-        For hands-on labs, browse the <a href="index.html">ten challenges</a>
+        For hands-on labs, browse the <a href="index.html">challenges</a>
         or <a href="builder.html">build a custom delivery</a>.
       </p>
     </div>
@@ -59,7 +59,7 @@
             <span class="card-arrow">→</span>
           </div>
           <h3 class="card-title">Agentic Governance Blueprint for Fabric</h3>
-          <p class="card-desc">Use Git-reviewed manifests to manage Microsoft Fabric workspaces and extend governance to items, access, and deployment pipelines. Fabric Skills and GitHub Copilot powered</p>
+          <p class="card-desc">Use Git-reviewed manifests to manage Microsoft Fabric workspaces and extend governance to items, access, the OneLake catalog, OneLake security, network rules, tenant setti…</p>
         </a>
         <a class="card" data-cat="foundation" href="page-security.html">
           <div class="card-head">
@@ -77,7 +77,7 @@
             <span class="card-arrow">→</span>
           </div>
           <h3 class="card-title">Agentic Governance Blueprint for Fabric — Challenges at a Glance</h3>
-          <p class="card-desc">A visual, one-page-per-eye-movement tour of the 10 challenges that make up the Agentic Governance Blueprint for Fabric. Use this deck-style document when introducing the b…</p>
+          <p class="card-desc">A visual, one-page-per-eye-movement tour of the challenges that make up the Agentic Governance Blueprint for Fabric. Use this deck-style document when introducing the blue…</p>
         </a>
         <a class="card" data-cat="core" href="doc-delivery-guide.html">
           <div class="card-head">
@@ -92,8 +92,8 @@
             <span class="badge">Guides &amp; reference</span>
             <span class="card-arrow">→</span>
           </div>
-          <h3 class="card-title">Fabric Governance — Source Rules</h3>
-          <p class="card-desc">Purpose: This document is the machine-readable source of truth for the naming, organization, and access-group rules enforced by the Fabric Governance application in this r…</p>
+          <h3 class="card-title">Fabric governance rules</h3>
+          <p class="card-desc">This page defines the naming, taxonomy and access-group rules that the repo enforces on every workspace request. To change the standard, update this page and the files bel…</p>
         </a>
         <a class="card" data-cat="core" href="doc-mcp-and-skills.html">
           <div class="card-head">
@@ -101,7 +101,7 @@
             <span class="card-arrow">→</span>
           </div>
           <h3 class="card-title">Fabric MCP servers and Skills for Fabric</h3>
-          <p class="card-desc">Use this shared reference during Challenge 00 to install Fabric MCP servers and Skills for Fabric. Return to specific sections as needed.</p>
+          <p class="card-desc">Set these up in Challenge 00. Come back when a challenge needs a server or a Skill.</p>
         </a>
         <a class="card" data-cat="core" href="doc-copilot-studio-agent.html">
           <div class="card-head">
@@ -109,15 +109,15 @@
             <span class="card-arrow">→</span>
           </div>
           <h3 class="card-title">Fabric Workspace Provisioner — Copilot Studio agent runbook</h3>
-          <p class="card-desc">Use this runbook to set up Option A2: a Microsoft Copilot Studio agent that opens governance pull requests through Power Automate cloud flows and the GitHub connector, wit…</p>
+          <p class="card-desc">Use this runbook to set up the Copilot Studio agent: it opens governance pull requests through two agent flows that call the GitHub REST API, with no Azure Function App. T…</p>
         </a>
         <a class="card" data-cat="core" href="doc-m365-agent.html">
           <div class="card-head">
             <span class="badge">Guides &amp; reference</span>
             <span class="card-arrow">→</span>
           </div>
-          <h3 class="card-title">Fabric Workspace Provisioner — Microsoft 365 Declarative Agent</h3>
-          <p class="card-desc">Status: legacy. This option (Option A in the top-level README) requires the Azure Functions backend in api/ and the IaC in infra/. A simpler, Function-App-free alternative…</p>
+          <h3 class="card-title">Fabric Workspace Provisioner — Microsoft 365 declarative agent</h3>
+          <p class="card-desc">Status: legacy. This option needs the Azure Functions backend in api/ and the infrastructure in infra/. The Copilot Studio agent opens the same pull request</p>
         </a>
         <a class="card" data-cat="core" href="doc-glossary.html">
           <div class="card-head">
@@ -133,23 +133,31 @@
             <span class="card-arrow">→</span>
           </div>
           <h3 class="card-title">Identity model</h3>
-          <p class="card-desc">This model gates production writes to Fabric on a merged, human-reviewed PR and environment approval. Read-only PR checks and drift detection use separate</p>
-        </a>
-        <a class="card" data-cat="core" href="doc-workspace-approval-workflow.html">
-          <div class="card-head">
-            <span class="badge">Guides &amp; reference</span>
-            <span class="card-arrow">→</span>
-          </div>
-          <h3 class="card-title">Microsoft Fabric — PR-Based Workspace Creation Approval Workflow</h3>
-          <p class="card-desc">RVAS note: this is the design reference for Challenge 01 — Workspace as code. If you&#39;re an RVAS (Real Value Acceleration Solutions) participant, start with the</p>
+          <p class="card-desc">One app registration, gh-fabric-workspace-provisioner, is the only identity this repository uses to change Fabric. It writes only in the provision workflow, after a review…</p>
         </a>
         <a class="card" data-cat="core" href="doc-setup.html">
           <div class="card-head">
             <span class="badge">Guides &amp; reference</span>
             <span class="card-arrow">→</span>
           </div>
-          <h3 class="card-title">One-time Setup Runbook</h3>
-          <p class="card-desc">This runbook captures the manual steps required to make this repo functional in your tenant. The automation in this repo handles GitHub-side wiring; some</p>
+          <h3 class="card-title">One-time setup</h3>
+          <p class="card-desc">These steps prepare a tenant and your copy of this repository for the challenges. They need three roles, held by three people or by one:</p>
+        </a>
+        <a class="card" data-cat="core" href="doc-persona-training-plan.html">
+          <div class="card-head">
+            <span class="badge">Guides &amp; reference</span>
+            <span class="card-arrow">→</span>
+          </div>
+          <h3 class="card-title">Persona training plan</h3>
+          <p class="card-desc">This plan gives each persona a challenge order, the Microsoft Learn training to take along the way, and a certification to aim for. Learn titles, lengths, exam skills and…</p>
+        </a>
+        <a class="card" data-cat="core" href="doc-workspace-approval-workflow.html">
+          <div class="card-head">
+            <span class="badge">Guides &amp; reference</span>
+            <span class="card-arrow">→</span>
+          </div>
+          <h3 class="card-title">PR-based workspace approval workflow</h3>
+          <p class="card-desc">RVAS note: this is the design reference for Challenge 01 — Workspace as code. If you&#39;re an RVAS (Real Value Acceleration Solutions) participant, start with the</p>
         </a>
         <a class="card" data-cat="core" href="doc-troubleshooting.html">
           <div class="card-head">
@@ -157,33 +165,33 @@
             <span class="card-arrow">→</span>
           </div>
           <h3 class="card-title">Troubleshooting</h3>
-          <p class="card-desc">Find causes and fixes for errors across the challenges. If an error isn&#39;t listed, open a PR adding it.</p>
+          <p class="card-desc">Causes and fixes for errors you may hit in the challenges. For MCP errors, start with Check that it works: it calls the endpoint without your MCP client and lists the prot…</p>
         </a></div>
       <div class="section-label" data-stage="intelligent"><span class="sl-dot"></span>Agents<span class="sl-blurb">— Copilot Studio and M365 agent setup.</span></div>
       <div class="grid">
-        <a class="card" data-cat="intelligent" href="page-agent-apppackage-instructions.html">
-          <div class="card-head">
-            <span class="badge">Agents</span>
-            <span class="card-arrow">→</span>
-          </div>
-          <h3 class="card-title">Fabric Workspace Provisioner — Agent Instructions</h3>
-          <p class="card-desc">You are the Fabric Workspace Provisioner, an internal governance assistant. Help employees request a Microsoft Fabric workspace and submit it as a pull request to the gove…</p>
-        </a>
         <a class="card" data-cat="intelligent" href="page-agent-copilotstudio-readme.html">
           <div class="card-head">
             <span class="badge">Agents</span>
             <span class="card-arrow">→</span>
           </div>
           <h3 class="card-title">Fabric Workspace Provisioner — Copilot Studio agent (Function-App-free)</h3>
-          <p class="card-desc">This Microsoft Copilot Studio version of the Fabric Workspace Provisioner uses Power Platform flows and the GitHub connector:</p>
+          <p class="card-desc">This Microsoft Copilot Studio version of the Fabric Workspace Provisioner uses agent flows that call the GitHub REST API:</p>
+        </a>
+        <a class="card" data-cat="intelligent" href="page-agent-apppackage-instructions.html">
+          <div class="card-head">
+            <span class="badge">Agents</span>
+            <span class="card-arrow">→</span>
+          </div>
+          <h3 class="card-title">Fabric Workspace Provisioner instructions</h3>
+          <p class="card-desc">You are the Fabric Workspace Provisioner, an internal governance assistant. Help employees request a Microsoft Fabric workspace and submit it as a pull request to the gove…</p>
         </a>
         <a class="card" data-cat="intelligent" href="page-agent-apppackage-icons.html">
           <div class="card-head">
             <span class="badge">Agents</span>
             <span class="card-arrow">→</span>
           </div>
-          <h3 class="card-title">Icons</h3>
-          <p class="card-desc">Include two PNG files here before zipping the agent package:</p>
+          <h3 class="card-title">Icon requirements</h3>
+          <p class="card-desc">The agent package needs two PNG icons, and the Agent build workflow packages the ones in this folder:</p>
         </a></div>
       <div class="section-label" data-stage="governed"><span class="sl-dot"></span>Infrastructure<span class="sl-blurb">— Terraform setup and Bicep migration.</span></div>
       <div class="grid">

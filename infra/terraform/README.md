@@ -28,37 +28,42 @@ infra:
    ```bash
    brew install hashicorp/tap/terraform
    ```
-2. **Enable azd's Terraform support** (still in alpha):
-   ```bash
-   azd config set alpha.terraform on
-   ```
-3. **azd >= 1.10** and **Azure CLI** logged in (`az login`).
+2. **azd >= 1.10** and **Azure CLI**, both signed in (`az login` and
+   `azd auth login`). azd's Terraform support is in beta and needs no feature
+   flag ([Learn](https://learn.microsoft.com/azure/developer/azure-developer-cli/use-terraform-for-azd)).
+3. **Resource group `rg-<environment name>`.** `main.tf` reads it but doesn't
+   create it, so create it in the azd environment's subscription before the
+   first `azd up` (see
+   [Deploying the backend](../../docs/m365-agent.md#deploying-the-backend)).
 
 ## Migrating the existing `fwg-dev` deployment from Bicep to Terraform
 
 The existing environment was provisioned by Bicep. Import its resources into
 Terraform state, then check the plan before applying changes:
 
-```bash
-cd infra/terraform
-
-# 1. Initialise (downloads the azurerm provider, no remote backend yet)
-terraform init
-
-# 2. Pin the existing resource-name token so generated names match what's live.
-#    This is already set in .azure/fwg-dev/.env via the AZURE_RESOURCE_TOKEN
-#    azd env var; the import.sh defaults to it. Verify:
-echo "Live token: xxxxxxxxxxxxx"
-
-# 3. Import every live resource into local state
-bash import.sh
-
-# 4. Confirm zero/cosmetic drift
-terraform plan -var-file=main.tfvars.json
-```
+1. Go to the module folder and download the azurerm provider. There's no
+   remote backend yet, so the state stays local.
+   ```bash
+   cd infra/terraform
+   terraform init
+   ```
+2. Pin the existing resource-name token so generated names match what's live.
+   It's already set in `.azure/fwg-dev/.env` through the `AZURE_RESOURCE_TOKEN`
+   azd env var, and `import.sh` defaults to it. Verify:
+   ```bash
+   echo "Live token: xxxxxxxxxxxxx"
+   ```
+3. Import every live resource into local state:
+   ```bash
+   bash import.sh
+   ```
+4. Confirm the plan shows no drift, or only cosmetic drift:
+   ```bash
+   terraform plan -var-file=main.tfvars.json
+   ```
 
 Expected outcome: `terraform plan` should report **No changes** (or only
-benign tag/setting drift such as deprecated `min_tls_version`). If it proposes
+benign tag/setting drift such as `min_tls_version`). If it proposes
 recreating anything, *do not apply*. Identify the differing attribute and
 adjust `main.tf` to match the deployed resource before switching.
 
@@ -69,20 +74,21 @@ across `azd up` runs:
 azd env set AZURE_RESOURCE_TOKEN xxxxxxxxxxxxx
 ```
 
-Then you can deploy normally:
+Then you can deploy normally. `azd provision` runs `terraform apply`, and
+`azd deploy api` zips `api/` and pushes it to the same Function App:
 
 ```bash
-azd provision   # runs `terraform apply`
-azd deploy api  # zips api/ and pushes to the same Function App
+azd provision
+azd deploy api
 ```
 
 ## Fresh deployment (new environment)
 
-For a new environment:
+For a new environment, create its resource group before `azd up`:
 
 ```bash
-azd config set alpha.terraform on
-azd env new <new-env-name>
+azd env new <new-env-name> --subscription <your-subscription-id> --location <region>
+az group create --subscription <your-subscription-id> --name rg-<new-env-name> --location <region>
 azd up
 ```
 
@@ -130,7 +136,7 @@ remain stable across both providers when you use the same
 
 | Aspect | Bicep | Terraform |
 | --- | --- | --- |
-| azd integration | GA | Alpha (`azd config set alpha.terraform on`) |
+| azd integration | GA | Beta (no feature flag) |
 | Flex Consumption FC1 Function App | First-class via ARM | First-class via `azurerm_function_app_flex_consumption` (azurerm 4.x) |
 | State | Stateless — ARM is the truth | Requires a state file or remote backend |
 | Drift handling | `az deployment what-if` | `terraform plan` |

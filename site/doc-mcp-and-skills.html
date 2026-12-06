@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fabric MCP servers and Skills for Fabric · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Use this shared reference during Challenge 00 to install Fabric MCP servers and Skills for Fabric. Return to specific sections as needed.">
+  <meta name="description" content="Set these up in Challenge 00. Come back when a challenge needs a server or a Skill.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@
   <header class="container hero hero-compact" data-stage="core">
     <div class="eyebrow"><span class="eyebrow-line"></span>Guides &amp; reference</div>
     <h1 class="doc-h1">Fabric MCP servers and Skills for Fabric</h1>
-    <p class="doc-tagline">Use this shared reference during Challenge 00 to install Fabric MCP servers and Skills for Fabric. Return to specific sections as needed.</p>
+    <p class="doc-tagline">Set these up in Challenge 00. Come back when a challenge needs a server or a Skill.</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/docs/mcp-and-skills.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -53,313 +53,604 @@
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
-<p>Use this shared reference during Challenge 00 to install Fabric MCP servers
-and Skills for Fabric. Return to specific sections as needed.</p>
+<p>Set these up in Challenge 00. Come back when a challenge needs a server or a Skill.</p>
 <h2 id="tldr">TL;DR</h2>
 <ul>
-<li><strong>Fabric Core MCP Server (remote)</strong> lets agents list workspaces, create
-items, change roles, and search the catalog in your tenant. Calls are
-audit-logged and RBAC-enforced.</li>
-<li><strong>Fabric MCP Server (local)</strong> provides API specs and best practices offline,
-plus OneLake file/table operations that call the service.</li>
-<li><strong>Skills for Fabric</strong> provide reusable, opinionated workflows
-per workload (Spark, SQLDW, Eventhouse, Power BI, Dataflows, Eventstream,
-Activator, medallion, migrations).</li>
+<li>The <strong>Fabric Core MCP Server</strong> (remote, GA) manages workspaces, workspace roles, folders and items, plus OneLake shortcuts, data access roles and settings. It acts as the identity you sign in with, usually you.</li>
+<li>The <strong>Fabric MCP Server</strong> (local, GA) adds offline API docs, OneLake files and tables, jobs and Data Factory tools.</li>
+<li><strong>Skills for Fabric</strong> (v0.3.23) teach the agent one workload each. Invoke a Skill with <code>/SKILL-NAME</code>.</li>
+<li>Use the agent to look and to draft. Change the tenant through pull requests.</li>
 </ul>
-<p>You will use <strong>all three</strong> together during the RVAS (Real Value Acceleration Solutions) program.</p>
-<hr>
-<h2 id="fabric-core-mcp-server-remote">Fabric Core MCP Server (remote)</h2>
-<h3 id="what-it-is">What it is</h3>
-<p>A remote MCP endpoint at <code>https://api.fabric.microsoft.com/v1/mcp/core</code> that
-exposes Fabric&#39;s REST surface as typed MCP tools. You authenticate via OAuth 2.0
-with Microsoft Entra ID; every call respects your Fabric RBAC and lands in the
-Fabric audit log under <strong>your</strong> identity.</p>
-<h3 id="available-tools-today">Available tools (today)</h3>
+<h2 id="fabric-mcp-servers">Fabric MCP servers</h2>
+<p>Challenge 00 installs the first two servers. The rest are optional. Statuses were checked on 2026-11-27 on each server&#39;s Learn page; the <a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/fabric-mcp-servers-list" target="_blank" rel="noopener">Fabric MCP servers list</a> has the current set.</p>
 <table>
 <thead>
 <tr>
-<th>Tool</th>
-<th>What it does</th>
+<th>Server</th>
+<th>Runs</th>
+<th>Status</th>
+<th>Use it to</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>search_catalog</code></td>
-<td>OneLake catalog search across workspaces</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/overview-core-mcp-server" target="_blank" rel="noopener">Fabric Core MCP Server</a></td>
+<td>Remote</td>
+<td>GA</td>
+<td>Manage workspaces, workspace roles, folders, items, and OneLake shortcuts, data access roles and settings</td>
 </tr>
 <tr>
-<td><code>list_workspaces</code>, <code>get_workspace</code>, <code>create_workspace</code>, <code>update_workspace</code>, <code>delete_workspace</code></td>
-<td>Workspace CRUD</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/pro-dev-local/overview-local-mcp-server" target="_blank" rel="noopener">Fabric MCP Server</a></td>
+<td>Local</td>
+<td>GA</td>
+<td>Read API docs offline, work with OneLake files and tables, run jobs and use Data Factory tools</td>
 </tr>
 <tr>
-<td><code>list_workspace_roles</code>, <code>get_workspace_role</code>, <code>add_workspace_role</code>, <code>update_workspace_role</code>, <code>delete_workspace_role</code></td>
-<td>RBAC management</td>
+<td><a href="https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp" target="_blank" rel="noopener">Hosted OneLake MCP</a></td>
+<td>Remote</td>
+<td>Preview</td>
+<td>Browse files, inspect table metadata and manage directories in one item</td>
 </tr>
 <tr>
-<td><code>list_items</code>, <code>get_item</code>, <code>create_item</code>, <code>update_item</code>, <code>delete_item</code></td>
-<td>Item CRUD</td>
+<td><a href="https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server" target="_blank" rel="noopener">Data Warehouse MCP</a></td>
+<td>Remote</td>
+<td>Preview</td>
+<td>Run T-SQL against a warehouse or SQL analytics endpoint</td>
 </tr>
 <tr>
-<td><code>get_item_definition</code>, <code>update_item_definition</code></td>
-<td>Item schema/definition</td>
+<td><a href="https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-eventhouse" target="_blank" rel="noopener">Eventhouse MCP</a></td>
+<td>Remote</td>
+<td>Preview</td>
+<td>Discover schemas and run KQL against Eventhouse data</td>
 </tr>
 <tr>
-<td><code>bulk_move_items</code>, <code>create_folder</code>, <code>list_folders</code>, <code>get_folder</code>, <code>update_folder</code>, <code>delete_folder</code>, <code>move_folder</code></td>
-<td>Folder organization</td>
+<td><a href="https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-activator" target="_blank" rel="noopener">Activator MCP</a></td>
+<td>Remote</td>
+<td>Preview</td>
+<td>Create and manage monitoring rules</td>
 </tr>
 <tr>
-<td><code>list_capacities</code></td>
-<td>Capacity discovery</td>
+<td><a href="https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-operations-agent" target="_blank" rel="noopener">Operations agent MCP</a></td>
+<td>Remote</td>
+<td>Preview</td>
+<td>Configure operations agent instructions, playbooks and monitoring</td>
 </tr>
 <tr>
-<td><code>get_operation_state</code>, <code>get_operation_result</code></td>
-<td>Long-running operation tracking</td>
+<td><a href="https://learn.microsoft.com/fabric/iq/connectors/fabric-iq-mcp" target="_blank" rel="noopener">Fabric IQ MCP</a></td>
+<td>Remote</td>
+<td>GA</td>
+<td>Find reports and semantic models and run read-only DAX queries as the signed-in user</td>
 </tr>
 <tr>
-<td><code>get_knowledge</code></td>
-<td>Built-in guidance / best practices per item type</td>
+<td><a href="https://learn.microsoft.com/power-bi/developer/mcp/power-bi-authoring-mcp" target="_blank" rel="noopener">Power BI Authoring MCP</a></td>
+<td>Remote or local</td>
+<td>Remote Preview, local GA</td>
+<td>Author semantic models</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/fabric/data-science/data-agent-mcp-server" target="_blank" rel="noopener">Data agent MCP</a></td>
+<td>Remote</td>
+<td>GA</td>
+<td>Ask a published data agent questions grounded in its data sources</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/fabric/iq/ontology/how-to-use-ontology-mcp-server" target="_blank" rel="noopener">Ontology MCP</a></td>
+<td>Remote</td>
+<td>Preview</td>
+<td>Give the agent an ontology&#39;s entities, relationships and definitions</td>
+</tr>
+<tr>
+<td><a href="https://learn.microsoft.com/fabric/real-time-intelligence/mcp-local-server" target="_blank" rel="noopener">Real-Time Intelligence MCP</a></td>
+<td>Local</td>
+<td>Preview</td>
+<td>Work with Eventhouse, Eventstreams, Activator, maps and Azure Data Explorer</td>
+</tr>
+<tr>
+<td><a href="https://github.com/microsoft/DataFactory.MCP" target="_blank" rel="noopener">DataFactory MCP</a></td>
+<td>Local</td>
+<td>Preview</td>
+<td>Manage Data Factory connections, dataflows, pipelines, copy jobs and Airflow jobs</td>
 </tr>
 </tbody></table>
-<blockquote>
-<p>Tool list will grow over time. Always run <code>list_workspaces</code> once after install
-to confirm auth, then ask the agent <strong>&quot;what tools do you have for Fabric?&quot;</strong>
-to see the current surface.</p>
-</blockquote>
-<h3 id="install-in-vs-code">Install in VS Code</h3>
-<ol>
-<li>Open the command palette (<code>Ctrl/Cmd + Shift + P</code>).</li>
-<li><strong>MCP: Add Server</strong> → <strong>HTTP</strong>.</li>
-<li>Endpoint: <code>https://api.fabric.microsoft.com/v1/mcp/core</code></li>
-<li>Name it <code>fabric</code>.</li>
-<li>Complete the browser-based Entra sign-in.</li>
-</ol>
-<h3 id="install-in-github-copilot-cli">Install in GitHub Copilot CLI</h3>
-<pre><code class="language-bash">gh copilot mcp add fabric \
-  --url https://api.fabric.microsoft.com/v1/mcp/core \
-  --transport http
-</code></pre>
-<p>(Replace with your CLI&#39;s idiomatic command if it differs — the endpoint is the same.)</p>
-<h3 id="smoke-test-prompts">Smoke test prompts</h3>
-<pre><code>List all my Fabric workspaces.
-Show the role assignments for the workspace called &quot;pt-nlyt-sample-ndf-dev-hello1&quot;.
-What lakehouses exist in &quot;pt-nlyt-sample-ndf-dev-hello1&quot;?
-Get the definition of the item named &quot;CustomerData&quot; in that workspace.
-</code></pre>
-<p>If any of these return <code>401</code>/<code>403</code>, re-run <strong>MCP: Remove Server</strong> → <strong>MCP: Add Server</strong>
-and re-authenticate.</p>
-<hr>
-<h2 id="fabric-mcp-server-local">Fabric MCP Server (local)</h2>
-<h3 id="what-it-is-1">What it is</h3>
-<p>An open-source MCP server that runs as a subprocess on your machine. It does
-not call the tenant for documentation — everything ships with the package.
-It also exposes OneLake file/table operations that <em>do</em> hit the service.</p>
-<p>Repository: <a href="https://github.com/microsoft/mcp/tree/main/servers/Fabric.Mcp.Server" target="_blank" rel="noopener">https://github.com/microsoft/mcp/tree/main/servers/Fabric.Mcp.Server</a></p>
-<h3 id="tool-categories">Tool categories</h3>
-<p><strong>API documentation &amp; best practices</strong> (offline):</p>
-<ul>
-<li><code>docs_workloads</code> — list workload types with public APIs</li>
-<li><code>docs_workload-api-spec</code> — fetch OpenAPI for a specific workload</li>
-<li><code>docs_platform-api-spec</code> — core Fabric platform APIs</li>
-<li><code>docs_item-definitions</code> — JSON schemas for item definitions</li>
-<li><code>docs_best-practices</code> — guidance per topic (throttling, naming, etc.)</li>
-<li><code>docs_api-examples</code> — example request/response payloads</li>
-</ul>
-<p><strong>OneLake data operations</strong> (hits service):</p>
-<ul>
-<li><code>onelake_list_workspaces</code>, <code>onelake_list_files</code></li>
-<li><code>onelake_download_file</code>, <code>onelake_upload_file</code></li>
-<li>table listing and basic SQL/KQL query helpers (varies by release)</li>
-</ul>
-<p><strong>Core Fabric operations</strong> (subset; prefer the remote Core MCP for these in production):</p>
-<ul>
-<li><code>core_create-item</code> and friends</li>
-</ul>
-<h3 id="install-in-vs-code-recommended">Install in VS Code (recommended)</h3>
-<ol>
-<li>Install the <strong>Microsoft Fabric</strong> VS Code extension.</li>
-<li>Open the command palette → <strong>Fabric: Enable MCP server</strong>.</li>
-<li>The extension starts the local server and registers it with Copilot Chat.</li>
-</ol>
-<h3 id="install-via-npx">Install via <code>npx</code></h3>
-<pre><code class="language-bash">npx @microsoft/fabric-mcp-server
-</code></pre>
-<p>Add the resulting command to your MCP client&#39;s config as a <code>stdio</code> server.</p>
-<h3 id="when-to-reach-for-local-vs-core">When to reach for local vs. core</h3>
+<p>The Microsoft MCP Server for IT Admins is a Microsoft Graph server, not a Fabric one. It has its own optional section below.</p>
+<h2 id="fabric-core-mcp-server">Fabric Core MCP Server</h2>
+<p>The endpoint is <code>https://api.fabric.microsoft.com/v1/mcp/core</code>. Calls run as the identity your MCP client signs in with, usually you. The server applies your tenant settings, access controls and audit logs, and adds none of its own.</p>
+<h3 id="tools">Tools</h3>
 <table>
 <thead>
 <tr>
-<th>You want to…</th>
+<th>Area</th>
+<th>Tools</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Catalog</td>
+<td><code>search_catalog</code></td>
+</tr>
+<tr>
+<td>Workspaces</td>
+<td><code>list_workspaces</code>, <code>get_workspace</code>, <code>create_workspace</code>, <code>update_workspace</code>, <code>delete_workspace</code></td>
+</tr>
+<tr>
+<td>Workspace roles</td>
+<td><code>list_workspace_roles</code>, <code>get_workspace_role</code>, <code>add_workspace_role</code>, <code>update_workspace_role</code>, <code>delete_workspace_role</code></td>
+</tr>
+<tr>
+<td>Items</td>
+<td><code>list_items</code>, <code>get_item</code>, <code>create_item</code>, <code>update_item</code>, <code>delete_item</code>, <code>get_item_definition</code>, <code>update_item_definition</code>, <code>bulk_move_items</code></td>
+</tr>
+<tr>
+<td>Folders</td>
+<td><code>list_folders</code>, <code>get_folder</code>, <code>create_folder</code>, <code>update_folder</code>, <code>move_folder</code>, <code>delete_folder</code></td>
+</tr>
+<tr>
+<td>Capacities</td>
+<td><code>list_capacities</code></td>
+</tr>
+<tr>
+<td>OneLake shortcuts</td>
+<td><code>onelake_list_shortcuts</code>, <code>onelake_get_shortcut</code>, <code>onelake_create_shortcut</code>, <code>onelake_create_shortcuts_in_bulk</code>, <code>onelake_delete_shortcut</code>, <code>onelake_reset_shortcut_cache</code></td>
+</tr>
+<tr>
+<td>OneLake data access roles</td>
+<td><code>onelake_list_data_access_roles</code>, <code>onelake_create_or_update_single_data_access_role</code>, <code>onelake_create_or_update_data_access_roles</code>, <code>onelake_delete_data_access_role</code></td>
+</tr>
+<tr>
+<td>OneLake settings</td>
+<td><code>onelake_get_settings</code>, <code>onelake_modify_default_tier</code>, <code>onelake_modify_diagnostics</code>, <code>onelake_modify_immutability_policy</code></td>
+</tr>
+<tr>
+<td>Guidance</td>
+<td><code>get_knowledge</code></td>
+</tr>
+</tbody></table>
+<ul>
+<li>The workspace role tools take Microsoft Entra object IDs, not email addresses. To look up an object ID from chat, add the optional IT admin server described below.</li>
+<li>The Core server has no tools for long-running operations. Use the local server&#39;s <code>core_get-operation-state</code> and <code>core_get-operation-result</code>, or <a href="https://learn.microsoft.com/rest/api/fabric/core/long-running-operations/get-operation-state" target="_blank" rel="noopener">Get Operation State</a> in REST.</li>
+<li><code>get_knowledge</code> returns Fabric guidance and best practices, such as for item types.</li>
+</ul>
+<p><code>onelake_create_or_update_data_access_roles</code> replaces every data access role on the item. A role you leave out of the request loses its access grants. Set <code>DryRun</code> to <code>true</code> first to validate the replacement without applying it. In REST, the same call also takes the roles&#39; ETag in <code>If-Match</code>, so it fails if someone changed the roles after you read them. It needs Reshare permission on the item.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): single data access role calls — <a href="https://learn.microsoft.com/rest/api/fabric/core/onelake-data-access-security/create-or-update-single-data-access-role" target="_blank" rel="noopener">Learn</a>. GA route: onelake_create_or_update_data_access_roles with a dry run first.</p>
+</blockquote>
+<p>To change one role and leave the others alone, use <code>onelake_create_or_update_single_data_access_role</code>. It needs Member or higher on the workspace. Both role calls need <code>OneLake.ReadWrite.All</code> and allow 50 calls a minute. An item can have 250 roles with 500 members each, and a change takes about 5 minutes to apply.</p>
+<h3 id="permissions">Permissions</h3>
+<p>The delegated scopes <code>Catalog.Read.All</code>, <code>Workspace.ReadWrite.All</code>, <code>Item.ReadWrite.All</code>, <code>Capacity.Read.All</code> and <code>OneLake.ReadWrite.All</code> cover every tool. Your MCP client handles the token, consent and Conditional Access. If sign-in says the client needs admin approval, ask an Entra administrator to consent. A service principal or managed identity can also connect once the tenant setting &quot;Service principals can call Fabric public APIs&quot; includes it; <a href="doc-setup.html">setup</a> shows where to turn it on. Details: <a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/permissions-core-mcp-server" target="_blank" rel="noopener">Core MCP permissions</a>.</p>
+<h3 id="install">Install</h3>
+<p>In a terminal, add the server to Copilot CLI:</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+</code></pre>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/mcp add
+</code></pre>
+<p>In the form, enter the name <code>fabric</code>, choose <strong>HTTP</strong>, paste the URL, leave <strong>Tools</strong> as <code>*</code> and press Ctrl+S. The server is available without a restart. Copilot CLI asks you to sign in with Microsoft Entra ID; to sign in again later, run <code>/mcp auth fabric</code> in a session.</p>
+<p>Both ways write the server to <code>~/.copilot/mcp-config.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;fabric&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://api.fabric.microsoft.com/v1/mcp/core&quot;,
+      &quot;headers&quot;: {},
+      &quot;tools&quot;: [&quot;*&quot;]
+    }
+  }
+}
+</code></pre>
+<p>A repository can also define servers in <code>.mcp.json</code> or <code>.github/mcp.json</code>. Project config wins over <code>~/.copilot/mcp-config.json</code>, <code>.mcp.json</code> wins over <code>.github/mcp.json</code>, and Copilot CLI loads either one only after you trust the folder. Reference secrets as <code>${VAR}</code> instead of writing them into the file.</p>
+<p>In VS Code, with Copilot selected, run <strong>Chat: Open Customizations</strong>, select <strong>MCP Servers</strong> and select <strong>Add Server</strong> (+) in the <strong>User</strong> group. Choose <strong>HTTP</strong>, enter the URL, enter <code>fabric</code> as the server ID and select <strong>Global</strong> &gt; <strong>Copilot Global</strong>. That saves it in <code>~/.copilot/mcp-config.json</code>, so Copilot CLI uses it too (<a href="https://code.visualstudio.com/docs/agent-customization/mcp-servers" target="_blank" rel="noopener">Add and use MCP servers in VS Code</a>). Don&#39;t add new servers to <code>.vscode/mcp.json</code>: it belongs to VS Code&#39;s Local harness, which retires in February 2027, and Copilot CLI doesn&#39;t read it.</p>
+<h3 id="check-that-it-works">Check that it works</h3>
+<p>Ask the agent:</p>
+<pre><code class="language-text">List my Fabric workspaces.
+Show the role assignments for the workspace &quot;dev-plt-sample-hello&quot;.
+What items are in &quot;dev-plt-sample-hello&quot;?
+What tools do you have for Fabric?
+</code></pre>
+<p>The second and third prompts work once Challenge 01 creates <code>dev-plt-sample-hello</code>.</p>
+<p>If the agent can&#39;t connect, call the endpoint yourself with an Azure CLI token:</p>
+<pre><code class="language-bash">TOKEN=$(az account get-access-token --resource https://api.fabric.microsoft.com --query accessToken -o tsv)
+curl -s https://api.fabric.microsoft.com/v1/mcp/core \
+  -H &quot;Authorization: Bearer $TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -H &quot;Accept: application/json, text/event-stream&quot; \
+  -d &#39;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/list&quot;,&quot;params&quot;:{}}&#39;
+</code></pre>
+<p>A list of tools means your identity and tenant settings work, so the problem is in the client config.</p>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>401</code> with <code>TokenIsMissing</code></td>
+<td>The client sent no token</td>
+<td>Run <code>/mcp auth fabric</code>, or remove and re-add the server</td>
+</tr>
+<tr>
+<td><code>401</code> with JSON-RPC code <code>-32600</code></td>
+<td>The token is invalid or expired</td>
+<td>Run <code>/mcp auth fabric</code>, or remove and re-add the server</td>
+</tr>
+<tr>
+<td><code>-32602</code>, <code>Tool &lt;name&gt; not found</code></td>
+<td>The tool name is wrong or the client&#39;s tool list is stale</td>
+<td>Check the name in the tools table and reconnect the server</td>
+</tr>
+<tr>
+<td><code>WorkspaceNotFound</code> or <code>EntityNotFound</code></td>
+<td>The ID is wrong, or your role doesn&#39;t let you see it</td>
+<td>Check the ID and your workspace role</td>
+</tr>
+</tbody></table>
+<p>Most errors arrive inside the tool result with <code>isError</code> set to <code>true</code>, not as an HTTP error, so read the tool output. <a href="doc-troubleshooting.html">Troubleshooting</a> has more fixes.</p>
+<p>Workspace and role changes you make in chat skip review, and <code>scripts/drift.py</code> reports them as drift. Use chat to look, and pull requests to change.</p>
+<h2 id="fabric-mcp-server-local">Fabric MCP Server (local)</h2>
+<p>The local server runs on your machine and needs Node.js 22 or later:</p>
+<pre><code class="language-bash">npx -y @microsoft/fabric-mcp@latest server start --mode all
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Toolset</th>
+<th>Covers</th>
+<th>Sign-in</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>docs</code></td>
+<td>Offline API specs, item definitions, examples and best practices</td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>core</code></td>
+<td>Workspaces, role assignments, items and definitions, folders, capacities, catalog search, and long-running operations</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>jobs</code></td>
+<td>On-demand jobs, job instances and schedules</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>onelake</code></td>
+<td>Files, directories, tables, shortcuts, data access roles and settings</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><code>datafactory</code></td>
+<td>Pipelines and Dataflow Gen2</td>
+<td>Yes</td>
+</tr>
+</tbody></table>
+<p>The <code>docs</code> tools are <code>docs_list-item-types</code>, <code>docs_item-api-spec</code>, <code>docs_platform-api-spec</code>, <code>docs_item-definitions</code>, <code>docs_best-practices</code> and <code>docs_api-examples</code>.
+Older prompts may use <code>docs_workloads</code> (now <code>docs_list-item-types</code>) and <code>docs_workload-api-spec</code> (now <code>docs_item-api-spec</code>).</p>
+<p>Add it to Copilot CLI:</p>
+<pre><code class="language-bash">copilot mcp add fabric-local -- npx -y @microsoft/fabric-mcp@latest server start --mode all
+</code></pre>
+<p>To load fewer tools, add <code>--namespace &lt;toolset&gt;</code> once for each toolset you want, such as <code>--namespace docs --namespace onelake</code>. Add <code>--read-only</code> to turn off the tools that change resources. Both options apply when the server starts, so restart it or start a new Copilot CLI session, then check the tool list.</p>
+<p>In VS Code, install the <a href="https://marketplace.visualstudio.com/items?itemName=fabric.vscode-fabric-mcp-server" target="_blank" rel="noopener">Fabric MCP Server</a> extension, which needs GitHub Copilot Chat. Choose toolsets in <code>fabricMcp.enabledServices</code> (empty means all) and set <code>fabricMcp.readOnly</code> to <code>true</code> for read-only mode. If an old setting lists <code>publicapis</code>, replace it with <code>docs</code>. The server is also a .NET tool: <code>dotnet tool install --global Microsoft.Fabric.Mcp</code> installs the <code>fabmcp</code> command.</p>
+<p>The live toolsets use your <code>az login</code> session, or a service principal from <code>AZURE_TENANT_ID</code>, <code>AZURE_CLIENT_ID</code> and <code>AZURE_CLIENT_CERTIFICATE_PATH</code> (or <code>AZURE_CLIENT_SECRET</code>). Tools act as that identity. Some tools read and write local files, and the local server doesn&#39;t emit Fabric audit logs. Running it locally doesn&#39;t keep your data local: your MCP client and model still process the tool results. Review each tool call before you approve it.</p>
+<table>
+<thead>
+<tr>
+<th>You want to</th>
 <th>Use</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>List or change resources in the tenant</td>
-<td><strong>Core (remote)</strong></td>
+<td>Change workspaces, roles, items or folders</td>
+<td>Core</td>
 </tr>
 <tr>
-<td>Look up an API shape, schema, or best practice</td>
-<td><strong>Local</strong></td>
-</tr>
-<tr>
-<td>Pull a file out of OneLake to read locally</td>
-<td><strong>Local</strong></td>
-</tr>
-<tr>
-<td>Bulk-edit role assignments</td>
-<td><strong>Core (remote)</strong></td>
+<td>Change OneLake shortcuts or data access roles</td>
+<td>Core</td>
 </tr>
 <tr>
 <td>Search the OneLake catalog</td>
-<td><strong>Core (remote)</strong></td>
+<td>Core</td>
 </tr>
 <tr>
-<td>Scaffold a notebook from an OpenAPI sample</td>
-<td><strong>Local</strong></td>
+<td>Look up an API spec, item definition or best practice</td>
+<td>Local <code>docs</code></td>
+</tr>
+<tr>
+<td>Read or upload OneLake files and tables</td>
+<td>Local <code>onelake</code></td>
+</tr>
+<tr>
+<td>Track a long-running operation</td>
+<td>Local <code>core</code></td>
+</tr>
+<tr>
+<td>Run a job or manage a schedule</td>
+<td>Local <code>jobs</code></td>
 </tr>
 </tbody></table>
-<hr>
+<h2 id="hosted-onelake-mcp">Hosted OneLake MCP</h2>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Hosted OneLake MCP — <a href="https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp" target="_blank" rel="noopener">Learn</a>. GA route: the local Fabric MCP Server&#39;s onelake tools, or the Core MCP Server for shortcuts and data access roles.</p>
+</blockquote>
+<p>This server works inside one item, at <code>{oneLakeHost}/v1.0/workspaces/{workspaceId}/items/{itemId}/mcp</code>. To connect, you need:</p>
+<ul>
+<li>An MCP client that supports Streamable HTTP and can attach a bearer token. The client gets and refreshes the token itself.</li>
+<li>A Microsoft Entra token for the Azure Storage audience. A token for the Fabric API doesn&#39;t work.</li>
+<li>An identity with permission for the operations you need on the item&#39;s data.</li>
+</ul>
+<p>Four of its 15 tools are marked destructive, and file and blob deletion can&#39;t be undone, so keep tool approval on. Start with <code>onelake_list_items_data</code>, then <code>onelake_list_files</code>. <code>onelake_get_principal_access</code> can report <code>canRead: false</code> for a caller who can read the item, so never use it as an access check.</p>
+<h2 id="optional-microsoft-mcp-server-for-it-admins">Optional: Microsoft MCP Server for IT Admins</h2>
+<p>No challenge needs this server. It reads and manages Microsoft Entra data and reads Intune data through Microsoft Graph, for example to find the object ID behind an email address. It uses delegated permissions only, so it always runs as a signed-in user and never as the automation service principal. It asks you to confirm each change and works only in the global cloud. The Core tools page still calls it the Microsoft MCP Server for Enterprise, and its older <code>/enterprise</code> endpoint is being replaced by <code>/admin</code>.</p>
+<p>Set it up once per tenant:</p>
+<ol>
+<li>A Cloud Application Administrator or Application Administrator registers an app for <strong>Accounts in this organizational directory only</strong>.</li>
+<li>Add the redirect URI under <strong>Mobile and desktop applications</strong>, not <strong>Web</strong>. Copilot CLI and the GitHub Copilot app use <code>http://127.0.0.1</code>, which the <strong>Redirect URIs</strong> box rejects, so add it to <code>publicClient.redirectUris</code> in the app&#39;s <strong>Manifest</strong>. VS Code uses <code>http://localhost</code>.</li>
+<li>Under <strong>API permissions</strong>, add the delegated Microsoft Graph permissions <code>MCP.Server.Access</code>, <code>User.Read</code> and <code>EntitlementMgmt-SubjectAccess.ReadWrite</code> (for <code>request_access</code>), plus the permissions your scenario needs, such as <code>User.Read.All</code>.</li>
+<li>Grant admin consent.</li>
+<li>Optional: in <strong>Enterprise applications</strong>, set <strong>Assignment required?</strong> to <strong>Yes</strong> and assign users or groups.</li>
+</ol>
+<p>Users also need the Entra roles for the Graph operations they run. Dynamic client registration isn&#39;t supported.</p>
+<p>For Copilot CLI, add the server to <code>~/.copilot/mcp-config.json</code> with your app&#39;s client ID:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;mcp-admin&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://mcp.svc.cloud.microsoft/admin&quot;,
+      &quot;headers&quot;: {},
+      &quot;tools&quot;: [&quot;*&quot;],
+      &quot;oauthClientId&quot;: &quot;&lt;REGISTERED_APP_CLIENT_ID&gt;&quot;,
+      &quot;oauthPublicClient&quot;: true
+    }
+  }
+}
+</code></pre>
+<p>In the GitHub Copilot app, use <strong>Customize</strong> &gt; <strong>MCP</strong> &gt; <strong>Add server</strong> &gt; <strong>HTTP</strong> with the same name, URL and client ID. VS Code, with Copilot selected, reads the same <code>~/.copilot/mcp-config.json</code> (<a href="https://code.visualstudio.com/docs/agents/reference/mcp-configuration" target="_blank" rel="noopener">MCP configuration reference</a>). Learn&#39;s <a href="https://learn.microsoft.com/graph/mcp-server/get-started" target="_blank" rel="noopener">Get started</a> still puts the client ID in <code>oauth.clientId</code> in VS Code&#39;s user <code>mcp.json</code>, which belongs to the Local harness. See also the <a href="https://learn.microsoft.com/graph/mcp-server/overview" target="_blank" rel="noopener">overview</a>.</p>
+<h2 id="what-no-mcp-tool-covers">What no MCP tool covers</h2>
+<p>No MCP server has tools for these tasks. Use REST, a Skill, the <a href="https://microsoft.github.io/fabric-cli/" target="_blank" rel="noopener">Fabric CLI</a> (v1.9.0) or the <a href="https://registry.terraform.io/providers/microsoft/fabric/latest/docs" target="_blank" rel="noopener">Terraform provider</a> <code>microsoft/fabric</code> (v1.15.1).</p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tags</td>
+<td>Read them with <a href="https://learn.microsoft.com/rest/api/fabric/core/tags/list-tags" target="_blank" rel="noopener">List Tags</a>: <code>Tag.Read.All</code>, 25 requests a minute, service principals supported, no admin setting. A Fabric or domain administrator creates tags in the Admin portal or with the <a href="https://learn.microsoft.com/rest/api/fabric/admin/tags" target="_blank" rel="noopener">admin Tags APIs</a>. An item takes at most 10 tags.</td>
+</tr>
+<tr>
+<td>Domains</td>
+<td>The GA <a href="https://learn.microsoft.com/rest/api/fabric/admin/domains" target="_blank" rel="noopener">Domains admin APIs</a>. The Preview Domains APIs were retired.</td>
+</tr>
+<tr>
+<td>Tenant settings</td>
+<td><strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>, or the Admin portal. For code, Terraform <code>fabric_tenant_setting</code> (GA, works with a service principal) or <a href="https://learn.microsoft.com/rest/api/fabric/admin/tenants" target="_blank" rel="noopener">REST</a> (25 requests a minute).</td>
+</tr>
+<tr>
+<td>Sensitivity labels</td>
+<td>A manual step in the item&#39;s settings, a domain default label (Preview), or admin <a href="https://learn.microsoft.com/rest/api/fabric/admin/labels/bulk-set-labels" target="_blank" rel="noopener">Bulk Set Labels</a>, which only a Fabric administrator user can call. Labels apply to items; there&#39;s no workspace label API.</td>
+</tr>
+<tr>
+<td>Admin APIs</td>
+<td>REST or <code>/onelake-catalog-cli</code>. Activity events return one UTC day per call, for the last 28 days.</td>
+</tr>
+<tr>
+<td>External data shares</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/admin/external-data-shares-provider" target="_blank" rel="noopener">REST</a>, 10 requests a minute.</td>
+</tr>
+<tr>
+<td>Network rules</td>
+<td><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/set-network-communication-policy" target="_blank" rel="noopener">REST</a>, with the workspace Admin role. A PUT replaces the whole policy, and an omitted <code>defaultAction</code> becomes <code>Allow</code>, so get the policy first and send all of it back.</td>
+</tr>
+<tr>
+<td>Git integration</td>
+<td><code>/git-integration-operations-cli</code> or the Fabric CLI.</td>
+</tr>
+<tr>
+<td>Fabric policies</td>
+<td><code>/fabric-policies-cli</code>. Fabric policies are in Preview. REST activates policy sets at tenant scope (Admin Policy Sets, by a Fabric admin) and at capacity scope (<a href="https://learn.microsoft.com/rest/api/fabric/policyset/activation/activate" target="_blank" rel="noopener">PolicySet Activation</a>, by a capacity admin); Git can&#39;t activate them. The skill keeps external data sharing policies design-only, because its bundled beta REST <code>PolicyType</code> enum lacks the type. A Fabric admin <a href="https://learn.microsoft.com/fabric/governance/fabric-policies-get-started" target="_blank" rel="noopener">creates the policy set</a> from a workspace on a Fabric capacity (New item &gt; Policy set, Fabric tenant scope), adds the rules and activates it from that workspace. The Policies Center manages active policies but doesn&#39;t create policy sets. Policies aren&#39;t available in North Europe (the sample region), West Europe or West US.</td>
+</tr>
+</tbody></table>
+<h2 id="unattended-runs">Unattended runs</h2>
+<p>Copilot CLI can run a prompt with no one at the keyboard:</p>
+<pre><code class="language-bash">copilot -p &quot;List the workspaces whose names start with dev-plt-&quot; --allow-tool &#39;fabric(list_workspaces)&#39;
+</code></pre>
+<p>In a <code>-p</code> run, any tool call that would ask for approval is denied, so allow each tool the prompt needs with <code>--allow-tool</code>. <code>--deny-tool</code> wins over <code>--allow-tool</code>. Use <code>--allow-all</code> only in a sandbox. Authenticate with a fine-grained personal access token that you own and that has the &quot;Copilot Requests&quot; permission, in <code>COPILOT_GITHUB_TOKEN</code>; classic tokens aren&#39;t supported. See <a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically" target="_blank" rel="noopener">Run Copilot CLI programmatically</a> and <a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli" target="_blank" rel="noopener">Authenticate Copilot CLI</a>.</p>
+<p>This repository&#39;s workflows don&#39;t use an agent. They call the Fabric REST API with OIDC.</p>
 <h2 id="skills-for-fabric">Skills for Fabric</h2>
-<h3 id="what-they-are">What they are</h3>
-<p>Reusable, workload-specific <strong>skills</strong> (a.k.a. &quot;agent skills&quot;) that teach an AI
-agent to author, query, operate, and govern a Fabric workload. They ship as
-versioned packages from the open-source repo and are invoked by name from your
-agent.</p>
-<p>Repository: <a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">https://github.com/microsoft/skills-for-fabric</a></p>
-<h3 id="skills-used-in-this-rvas">Skills used in this RVAS</h3>
+<p>Install Skills for Fabric v0.3.23 as Copilot CLI plugins:</p>
+<pre><code class="language-bash">copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+copilot plugin install powerbi-authoring@fabric-collection
+</code></pre>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/plugin marketplace add microsoft/skills-for-fabric
+/plugin install fabric-skills@fabric-collection
+/plugin install powerbi-authoring@fabric-collection
+/skills list
+</code></pre>
+<p><code>powerbi-authoring</code> adds <code>powerbi-report-cli</code> and a local Power BI modeling server. Both plugins include <code>semantic-model-authoring</code>. Update with <code>copilot plugin update --all</code>. The older plugin names <code>skills-for-fabric</code>, <code>fabric-authoring</code>, <code>fabric-consumption</code> and <code>fabric-operations</code> resolve to <code>fabric-skills</code>.</p>
+<p><code>fabric-skills</code> also registers three MCP servers: <code>FabricIQ</code> (Fabric IQ MCP), <code>powerbi-modeling-mcp</code> (the remote Power BI Authoring MCP) and <code>fabric-sqlendpoint</code> (the Data Warehouse MCP). It doesn&#39;t register the Core MCP Server, so add <code>fabric</code> as shown above. <code>powerbi-authoring</code> registers its local server as <code>powerbi-modeling-mcp</code> too. With both plugins installed, Copilot CLI uses the definition from the plugin that loaded last and shows a warning naming the other (<a href="https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#loading-order-and-precedence" target="_blank" rel="noopener">plugin reference</a>).</p>
+<p>To install single Skills with <a href="https://github.com/microsoft/apm" target="_blank" rel="noopener">APM</a> instead, install them globally and sign in to Azure:</p>
+<pre><code class="language-bash">apm install microsoft/skills-for-fabric --skill spark-cli --target copilot -g
+az login
+</code></pre>
+<p>With <code>-g</code>, APM puts the Skill in <code>~/.agents/skills/</code> and adds the package&#39;s three MCP servers to <code>~/.copilot/mcp-config.json</code>: <code>FabricIQ</code>, <code>fabric-sqlendpoint</code> and <code>powerbi-modeling-mcp</code>. Copilot CLI reads both in any folder. <code>--skill</code> doesn&#39;t limit the servers; add <code>--only=apm</code> to skip them. APM sets up <code>powerbi-modeling-mcp</code> as a local <code>npx</code> server, not the remote one <code>fabric-skills</code> registers. Without <code>-g</code>, APM installs into the current folder and writes the servers to <code>.mcp.json</code> there. Copilot CLI loads that file only after you trust the folder.</p>
+<p>Invoke a Skill with <code>/SKILL-NAME</code>, followed by your request.
+<code>gh copilot</code> stopped working on 2025-10-25, and there&#39;s no <code>copilot skill install</code> or <code>skill run</code>.</p>
 <table>
 <thead>
 <tr>
 <th>Skill</th>
-<th>Type</th>
-<th>Used in</th>
+<th>Use it for</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>spark-authoring-cli</code></td>
-<td>Authoring</td>
-<td>Challenge 02, 05</td>
+<td><code>onelake-catalog-cli</code></td>
+<td>Tenant and data-owner audits through the Admin, Core and Power BI APIs, with guarded fixes and a curate mode</td>
 </tr>
 <tr>
-<td><code>spark-consumption-cli</code></td>
-<td>Consumption</td>
-<td>Challenge 05</td>
+<td><code>search-consumption-cli</code></td>
+<td>Finding items across the OneLake catalog</td>
 </tr>
 <tr>
-<td><code>spark-operations-cli</code></td>
-<td>Operations</td>
-<td>Challenge 05</td>
+<td><code>fabric-policies-cli</code></td>
+<td>Fabric policies and PolicySet items</td>
 </tr>
 <tr>
-<td><code>sqldw-authoring-cli</code></td>
-<td>Authoring</td>
-<td>Challenge 02, 08</td>
+<td><code>deployment-pipelines-authoring-cli</code></td>
+<td>Deployment pipelines</td>
 </tr>
 <tr>
-<td><code>sqldw-consumption-cli</code></td>
-<td>Consumption</td>
-<td>Challenge 08</td>
+<td><code>git-integration-operations-cli</code></td>
+<td>Workspace Git integration</td>
 </tr>
 <tr>
-<td><code>sqldw-operations-cli</code></td>
-<td>Operations</td>
-<td>Challenge 08</td>
-</tr>
-<tr>
-<td><code>eventhouse-authoring-cli</code></td>
-<td>Authoring</td>
-<td>Challenge 07</td>
-</tr>
-<tr>
-<td><code>eventhouse-consumption-cli</code></td>
-<td>Consumption</td>
-<td>Challenge 07</td>
-</tr>
-<tr>
-<td><code>eventstream-authoring-cli</code></td>
-<td>Authoring</td>
-<td>Challenge 07</td>
-</tr>
-<tr>
-<td><code>eventstream-consumption-cli</code></td>
-<td>Consumption</td>
-<td>Challenge 07</td>
-</tr>
-<tr>
-<td><code>powerbi-authoring-cli</code></td>
-<td>Authoring</td>
-<td>Challenge 07</td>
-</tr>
-<tr>
-<td><code>powerbi-consumption-cli</code></td>
-<td>Consumption</td>
-<td>Challenge 07</td>
-</tr>
-<tr>
-<td><code>dataflows-authoring-cli</code></td>
-<td>Authoring</td>
-<td>Stretch</td>
-</tr>
-<tr>
-<td><code>activator-authoring-cli</code></td>
-<td>Authoring</td>
-<td>Challenge 07</td>
+<td><code>variable-library-cli</code></td>
+<td>Variable libraries and the active value set per workspace or deployment stage</td>
 </tr>
 <tr>
 <td><code>e2e-medallion-architecture</code></td>
-<td>Composite</td>
-<td>Challenge 05</td>
+<td>An end-to-end medallion build</td>
+</tr>
+<tr>
+<td><code>spark-cli</code></td>
+<td>Notebooks and Livy sessions</td>
+</tr>
+<tr>
+<td><code>sqldw-cli</code></td>
+<td>Warehouses, SQL analytics endpoints and Query Insights</td>
+</tr>
+<tr>
+<td><code>sqldb-cli</code></td>
+<td>SQL databases: T-SQL, schema changes and Query Store diagnostics</td>
+</tr>
+<tr>
+<td><code>eventhouse-cli</code></td>
+<td>KQL databases</td>
+</tr>
+<tr>
+<td><code>eventstream-cli</code></td>
+<td>Eventstreams</td>
+</tr>
+<tr>
+<td><code>activator-cli</code></td>
+<td>Activator (Reflex) rules</td>
+</tr>
+<tr>
+<td><code>dataflows-cli</code></td>
+<td>Dataflow Gen2</td>
+</tr>
+<tr>
+<td><code>semantic-model-authoring</code></td>
+<td>Semantic models, DAX and Direct Lake</td>
+</tr>
+<tr>
+<td><code>powerbi-report-cli</code></td>
+<td>Power BI reports in PBIR format</td>
+</tr>
+<tr>
+<td><code>fabriciq</code></td>
+<td>Natural-language questions over reports and semantic models</td>
+</tr>
+<tr>
+<td><code>ontology-cli</code></td>
+<td>Questions over new-experience ontologies (Preview); it can&#39;t create or upgrade them</td>
 </tr>
 </tbody></table>
-<h3 id="install">Install</h3>
-<p>Skills are invoked through agents that support them (GitHub Copilot Chat,
-Copilot CLI, etc.). Install on demand from the catalog:</p>
-<pre><code class="language-bash"># Example — exact command depends on your agent host
-copilot skill install eventhouse-authoring-cli
-copilot skill install e2e-medallion-architecture
+<ul>
+<li><code>/eventhouse-cli</code> works inside an existing KQL database. Create the Eventhouse first with the Core server&#39;s <code>create_item</code>.</li>
+<li><code>/activator-cli</code> needs the KQL database item ID and the workspace ID. It prefers &quot;becomes&quot; conditions, which fire when a value crosses a threshold, not on every check. When the query returns a timestamp column, the Skill runs the source on a time axis, with <code>startTime</code> and <code>endTime</code> query parameters rather than <code>ago()</code>. When each row holds current state and has no timestamp, it uses snapshot mode with no time filter, as Challenge 07 Task 8 does.</li>
+<li>For tenant-wide audits, <code>/onelake-catalog-cli</code> calls admin APIs, so run it as a Fabric administrator or as a service principal allowed to call read-only admin APIs.</li>
+<li>No Skill manages OneLake security roles or network rules. Change roles with the Core server and network rules with REST, then prove the result with <code>spark-cli</code> or <code>sqldw-cli</code>.</li>
+</ul>
+<p>For example:</p>
+<pre><code class="language-text">/eventhouse-cli In KQL database &quot;eh_gov_audit&quot; of workspace &quot;dev-plt-gov-audit&quot;, show the latest 10 rows of table gov_events.
 </code></pre>
-<p>In VS Code with Copilot Chat, type <code>@</code> and then start typing the skill name to
-discover and install it.</p>
-<h3 id="calling-a-skill">Calling a skill</h3>
-<p>Inside a chat session:</p>
-<pre><code>@eventhouse-authoring-cli  Create a KQL database &quot;gov_audit&quot; in workspace
-  &quot;dev-plt-audit&quot; with tables &quot;pr_events&quot; and &quot;fabric_activity&quot;.
-</code></pre>
-<p>The skill decides which tools (often a mix of the Core MCP + Fabric REST)
-to call to accomplish the request, and reports back what it did.</p>
-<hr>
-<h2 id="how-mcp-skills-fit-your-governance-plane">How MCP + Skills fit your governance plane</h2>
-<pre><code>┌──────────────────────────────────────────────────────────────────────┐
-│ Author / reviewer                                                    │
-│  • opens PR with a manifest                                          │
-│  • asks the agent (via MCP) to verify tenant state matches manifest  │
+<p>The Skill chooses its tools, often Core MCP tools and Fabric REST calls, and reports what it did.</p>
+<h3 id="retired-skill-names">Retired Skill names</h3>
+<p>Older material uses retired names. Use the current ones:</p>
+<table>
+<thead>
+<tr>
+<th>Retired</th>
+<th>Current</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>spark-*-cli</code></td>
+<td><code>spark-cli</code></td>
+</tr>
+<tr>
+<td><code>sqldw-*-cli</code></td>
+<td><code>sqldw-cli</code></td>
+</tr>
+<tr>
+<td><code>eventhouse-*-cli</code></td>
+<td><code>eventhouse-cli</code></td>
+</tr>
+<tr>
+<td><code>eventstream-*-cli</code></td>
+<td><code>eventstream-cli</code></td>
+</tr>
+<tr>
+<td><code>activator-authoring-cli</code></td>
+<td><code>activator-cli</code></td>
+</tr>
+<tr>
+<td><code>dataflows-authoring-cli</code></td>
+<td><code>dataflows-cli</code></td>
+</tr>
+<tr>
+<td><code>powerbi-authoring-cli</code></td>
+<td><code>semantic-model-authoring</code> (models) or <code>powerbi-report-cli</code> (reports)</td>
+</tr>
+<tr>
+<td><code>powerbi-consumption-cli</code></td>
+<td><code>fabriciq</code> (natural-language questions) or <code>semantic-model-authoring</code> (DAX <code>INFO</code> metadata)</td>
+</tr>
+<tr>
+<td><code>onelake-catalog-govern-cli</code></td>
+<td><code>onelake-catalog-cli</code></td>
+</tr>
+</tbody></table>
+<p>(<code>*</code> is authoring or consumption, and for <code>spark</code> and <code>sqldw</code> also operations). None ships in v0.3.23. They changed across releases v0.3.2 to v0.3.20, so never attribute them to a single release.</p>
+<h2 id="how-the-pieces-fit">How the pieces fit</h2>
+<pre><code class="language-text">┌──────────────────────────────────────────────────────────────────────┐
+│ Author or reviewer                                                   │
+│  • opens a PR with a workspace manifest                              │
+│  • asks the agent whether the tenant matches the manifest            │
 └──────────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Agent in VS Code / Copilot CLI                                       │
-│  • picks the right MCP tool or Skill                                 │
-│  • reads tenant state, scaffolds items, edits YAML manifest          │
+│ Agent in VS Code or Copilot CLI                                      │
+│  • picks the MCP tool or Skill                                       │
+│  • reads tenant state, drafts items, edits the YAML manifest         │
 └──────────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌──────────────────────────────────────────────────────────────────────┐
-│ GitHub: validate.yml runs schema + policy checks on the PR           │
-│         provision.yml applies the manifest via OIDC + Fabric REST    │
-│         drift.yml reconciles tenant state nightly                    │
+│ GitHub: validate.yml checks naming and policy rules on the PR        │
+│         provision.yml applies merged manifests (OIDC, Fabric REST)   │
+│         drift.yml reports drift daily in an issue, changes nothing   │
 └──────────────────────────────────────────────────────────────────────┘
 </code></pre>
-<p>Use the agent for exploration and authoring. Apply tenant changes through
-PRs and workflows.</p>
+<p>Explore and draft with the agent. Change the tenant through pull requests.</p>
 <h2 id="further-reading">Further reading</h2>
 <ul>
-<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/what-is-fabric-mcp-server" target="_blank" rel="noopener">Fabric MCP Servers overview</a></li>
-<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Fabric Core MCP Server tools reference</a></li>
-<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/pro-dev-local/tools-local-mcp-server" target="_blank" rel="noopener">Fabric local MCP Server tools reference</a></li>
-<li><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric (GitHub)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/fabric-mcp-servers-list" target="_blank" rel="noopener">Fabric MCP servers</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Fabric Core MCP Server tools</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/get-started-core" target="_blank" rel="noopener">Get started with Fabric Core MCP Server</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/pro-dev-local/get-started-local" target="_blank" rel="noopener">Get started with Fabric MCP Server (local)</a></li>
+<li><a href="https://github.com/microsoft/mcp/blob/main/servers/Fabric.Mcp.Server/README.md#available-tools" target="_blank" rel="noopener">Fabric MCP Server tool list</a></li>
+<li><a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers" target="_blank" rel="noopener">Add MCP servers to Copilot CLI</a></li>
+<li><a href="https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference" target="_blank" rel="noopener">Copilot CLI command reference</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a></li>
 <li><a href="https://learn.microsoft.com/rest/api/fabric/articles/" target="_blank" rel="noopener">Fabric REST API reference</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#tldr">TL;DR</a><a class="lvl-2" href="#fabric-core-mcp-server-remote">Fabric Core MCP Server (remote)</a><a class="lvl-3" href="#what-it-is">What it is</a><a class="lvl-3" href="#available-tools-today">Available tools (today)</a><a class="lvl-3" href="#install-in-vs-code">Install in VS Code</a><a class="lvl-3" href="#install-in-github-copilot-cli">Install in GitHub Copilot CLI</a><a class="lvl-3" href="#smoke-test-prompts">Smoke test prompts</a><a class="lvl-2" href="#fabric-mcp-server-local">Fabric MCP Server (local)</a><a class="lvl-3" href="#what-it-is-1">What it is</a><a class="lvl-3" href="#tool-categories">Tool categories</a><a class="lvl-3" href="#install-in-vs-code-recommended">Install in VS Code (recommended)</a><a class="lvl-3" href="#install-via-npx">Install via npx</a><a class="lvl-3" href="#when-to-reach-for-local-vs-core">When to reach for local vs. core</a><a class="lvl-2" href="#skills-for-fabric">Skills for Fabric</a><a class="lvl-3" href="#what-they-are">What they are</a><a class="lvl-3" href="#skills-used-in-this-rvas">Skills used in this RVAS</a><a class="lvl-3" href="#install">Install</a><a class="lvl-3" href="#calling-a-skill">Calling a skill</a><a class="lvl-2" href="#how-mcp-skills-fit-your-governance-plane">How MCP + Skills fit your governance plane</a><a class="lvl-2" href="#further-reading">Further reading</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#tldr">TL;DR</a><a class="lvl-2" href="#fabric-mcp-servers">Fabric MCP servers</a><a class="lvl-2" href="#fabric-core-mcp-server">Fabric Core MCP Server</a><a class="lvl-3" href="#tools">Tools</a><a class="lvl-3" href="#permissions">Permissions</a><a class="lvl-3" href="#install">Install</a><a class="lvl-3" href="#check-that-it-works">Check that it works</a><a class="lvl-2" href="#fabric-mcp-server-local">Fabric MCP Server (local)</a><a class="lvl-2" href="#hosted-onelake-mcp">Hosted OneLake MCP</a><a class="lvl-2" href="#optional-microsoft-mcp-server-for-it-admins">Optional: Microsoft MCP Server for IT Admins</a><a class="lvl-2" href="#what-no-mcp-tool-covers">What no MCP tool covers</a><a class="lvl-2" href="#unattended-runs">Unattended runs</a><a class="lvl-2" href="#skills-for-fabric">Skills for Fabric</a><a class="lvl-3" href="#retired-skill-names">Retired Skill names</a><a class="lvl-2" href="#how-the-pieces-fit">How the pieces fit</a><a class="lvl-2" href="#further-reading">Further reading</a></nav></aside>
       </div>
     </div>
   </main>

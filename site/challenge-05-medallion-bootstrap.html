@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Challenge 05 — Medallion architecture bootstrap · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: a single PR scaffolds a fully governed Bronze / Silver / Gold lakehouse set with the right sensitivity labels, endorsement, and reference notebooks — using the e2…">
+  <meta name="description" content="Outcome: one manifest declares the bronze, silver and gold layers of dev-fin-revenue: three lakehouses, the notebooks that fill them, gold materialized lake views and a Di…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,172 +43,1038 @@
   <header class="container hero hero-compact" data-stage="intelligent">
     <div class="eyebrow"><span class="eyebrow-line"></span>Challenge 05 · Intelligent governance</div>
     <h1 class="doc-h1">Challenge 05 — Medallion architecture bootstrap</h1>
-    <p class="doc-tagline">Scaffold Bronze / Silver / Gold lakehouses and their governance rules in one PR.</p>
+    <p class="doc-tagline">Declare a governed bronze, silver, and gold medallion in one manifest, checked on every pull request.</p>
     <div class="doc-meta">
-      <span class="dm">⏱ <b>180–240 min</b></span>
-      <span class="dm">depends <b>00, 01, 02</b></span>
+      <span class="dm">⏱ <b>240–330 min</b></span>
+      <span class="dm">depends <b>00, 01, 02, 03</b></span>
     </div>
     <div class="doc-tags"><span class="tag">medallion</span><span class="tag">Bronze/Silver/Gold</span><span class="tag">Spark</span></div>
     <div class="hero-actions">
       <a class="btn btn-primary" href="builder.html#sel=05">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/05-medallion-bootstrap/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-04-access-rbac-lifecycle.html">← 04 · Access &amp; RBAC Lifecycle</a><a href="challenge-06-data-agent-governance.html">06 · Data Agent Governance →</a></div>
+    <div class="doc-nav"><a href="challenge-04-access-rbac-lifecycle.html">← 04 · Access &amp; RBAC lifecycle</a><a href="challenge-06-data-agent-governance.html">06 · Fabric data agent governance →</a></div>
   </header>
   <main>
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Outcome:</strong> a single PR scaffolds a fully governed Bronze / Silver / Gold
-lakehouse set with the right sensitivity labels, endorsement, and reference
-notebooks — using the <strong><code>e2e-medallion-architecture</code></strong> Skill end-to-end.</p>
+<p><strong>Outcome:</strong> one manifest declares the bronze, silver and gold layers of
+<code>dev-fin-revenue</code>: three lakehouses, the notebooks that fill them, gold
+materialized lake views and a Direct Lake semantic model. Validation blocks
+a gold item below the gold metadata minimum, constraints check gold&#39;s rows
+at each refresh, schedules keep gold current, and the drift report audits
+endorsement. Impact analysis shows what reads gold before a change to it
+merges.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Bootstrap medallion architecture and governance in one atomic PR. Set labels and
-endorsement during provisioning rather than &quot;later&quot;, and keep Gold workspaces
-from inheriting dev&#39;s sensitivity floor.</p>
+<p><a href="challenge-02-items-as-code.html">Challenge 02</a> governs items one at a time,
+but a medallion only works as a set: notebooks fill bronze and silver, gold
+views read silver, and a semantic model reads gold. This challenge declares
+the set in one manifest, checks it on every pull request, and holds gold to a
+higher bar: certified by a person, labeled Confidential, refreshed on a
+schedule with checks on its rows, and changed only after you know what reads
+it. Each layer gets its own lakehouse in the same workspace, because
+labels, endorsement and item permissions apply per item. One lakehouse split
+into schemas can&#39;t make only gold Confidential and Certified.</p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Drive a complex multi-item scaffold from a single high-level manifest.</li>
-<li>Encode each tier&#39;s sensitivity, endorsement, owners group, and allowed users.</li>
-<li>Use the <code>e2e-medallion-architecture</code> Skill to scaffold the artifacts.</li>
-<li>Validate and provision the Skill&#39;s output through your workflow.</li>
+<li>Declare a medallion in <code>medallion/&lt;name&gt;.yaml</code> and validate it, with its
+items, on every pull request.</li>
+<li>Build gold as materialized lake views with data quality constraints, and
+refresh them on a schedule.</li>
+<li>Create a Direct Lake semantic model from files in the repo.</li>
+<li>Govern gold: validated against a metadata minimum, certified by a person,
+labeled Confidential and audited by the drift report.</li>
+<li>Scaffold the layers with the <code>e2e-medallion-architecture</code> Skill, from chat
+and from a workflow, and check the result with the Fabric MCP servers.</li>
+<li>Check what reads a gold item with lineage and impact analysis before you
+change it.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Challenges 00–02 complete (item manifests already work).</li>
-<li>Capacity at F4+ recommended.</li>
-<li>Skill installed: <code>e2e-medallion-architecture</code> (plus <code>spark-authoring-cli</code>,
-<code>sqldw-authoring-cli</code>, <code>powerbi-authoring-cli</code> for sub-tasks the medallion
-skill orchestrates).</li>
+<li>Challenges <a href="challenge-00-setup.html">00</a>,
+<a href="challenge-01-workspace-as-code.html">01</a>,
+<a href="challenge-02-items-as-code.html">02</a> and
+<a href="challenge-03-domains-capacities-sensitivity.html">03</a> complete. Challenge
+02&#39;s item manifests, <code>scripts/validate_items.py</code> and
+<code>scripts/provision_items.py</code> run in your repo, and challenge 03 added the
+item label scan to <code>scripts/drift.py</code>.</li>
+<li>The SPN&#39;s group, <code>sg-fabric-workspace-provisioner</code>, is enabled in &quot;Service
+principals can call Fabric public APIs&quot; and &quot;Service principals can access
+read-only admin APIs&quot;, as in challenge 03. The SPN isn&#39;t a Fabric
+administrator.</li>
+<li>A Fabric administrator has decided who can certify items, in the
+Certification tenant setting or by delegating certification to domain
+admins, and you can certify. The setting is at OneLake catalog &gt; Govern &gt;
+Configurations &gt; Tenant settings &gt; Export and sharing settings; where Govern
+isn&#39;t available, use Settings &gt; Admin portal &gt; Tenant settings.</li>
+<li>The tenant tag <code>Gold</code> exists, as in challenge 02.</li>
+<li>You have Contributor or higher in <code>dev-fin-revenue</code>, to run notebooks and
+create schedules.</li>
 </ul>
+<p>This challenge extends <code>dev-fin-revenue</code> from challenge 02. If you haven&#39;t
+installed the Core MCP server and the Skills, run from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<p>The tasks also use the documentation, OneLake and job tools of the local
+Fabric MCP server, which <code>--mode all</code> enables. If you didn&#39;t add it in
+challenge 02, add it from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add fabric-local -- npx -y @microsoft/fabric-mcp@latest server start --mode all
+</code></pre>
 <h2 id="tasks">Tasks</h2>
-<h3 id="task-1-design-the-medallion-manifest">Task 1 — Design the medallion manifest</h3>
-<p>Add <code>schemas/medallion.schema.json</code> and example
-<code>challenges/05-medallion-bootstrap/starter/medallion/finance-revenue.yaml</code>:</p>
+<h3 id="task-1-declare-the-medallion">Task 1 — Declare the medallion</h3>
+<p>Write <code>medallion/finance-revenue.yaml</code>:</p>
 <pre><code class="language-yaml">name: finance-revenue
-description: &quot;End-to-end medallion stack for Finance Revenue Reporting.&quot;
-businessUnit: Finance
-domain: Finance
+description: &quot;Finance revenue medallion: ERP invoices through bronze and silver to certified gold views and a semantic model.&quot;
+team: fin
+stages:
+  dev: dev-fin-revenue
+  stg: stg-fin-revenue
+  prd: prd-fin-revenue
 sourceSystem:
-  kind: AzureSql
-  connectionRef: kv-secret://finance-sql-prd
+  type: AzureSql
+  keyVault: https://kv-contoso-fin.vault.azure.net/
+  secretName: fin-revenue-sql
 tiers:
   bronze:
-    workspace: dev-fin-bronze
     lakehouse: lh_bronze_revenue
-    sensitivityLabel: General
-    endorsement: null
-    ownersGroup: sg-fin-engineers
+    notebooks: [nb_bronze_ingest_revenue]
   silver:
-    workspace: dev-fin-silver
     lakehouse: lh_silver_revenue
-    sensitivityLabel: General
-    endorsement: Promoted
-    ownersGroup: sg-fin-engineers
+    notebooks: [nb_silver_clean_revenue]
   gold:
-    workspace: prd-fin-gold
     lakehouse: lh_gold_revenue
-    semanticModel: sm_gold_revenue
-    sensitivityLabel: Confidential
-    endorsement: Certified
-    ownersGroup: sg-fin-admins
 schedule:
-  bronzeToSilver: &quot;0 2 * * *&quot;
-  silverToGold: &quot;0 4 * * *&quot;
+  timeZone: UTC
+  bronze: &quot;02:00&quot;
+  silver: &quot;03:00&quot;
+  gold: &quot;04:00&quot;
 </code></pre>
-<h3 id="task-2-policy-per-tier-defaults">Task 2 — Policy: per-tier defaults</h3>
-<p>Add a <code>medallion:</code> block to <code>rules/policy.yaml</code>:</p>
 <ul>
-<li>Gold tier must have <code>sensitivityLabel ≥ Confidential</code>.</li>
-<li>Gold tier must have <code>endorsement = Certified</code>.</li>
-<li>Gold tier <code>workspace</code> must match <code>^prd-</code>.</li>
-<li>Bronze and Silver workspaces must reference a non-prod capacity.</li>
-<li>The <code>ownersGroup</code> for gold must include at least one Security-cleared admin.</li>
+<li><code>stages</code> maps each environment to its workspace. The items live in the
+first stage, <code>dev-fin-revenue</code>, and
+<a href="challenge-08-deployment-pipelines.html">challenge 08</a> promotes the
+medallion through <code>stg-fin-revenue</code> to <code>prd-fin-revenue</code>.</li>
+<li><code>sourceSystem</code> says where bronze comes from and which Key Vault secret
+holds the connection. This lab&#39;s ingest notebook writes sample rows instead.</li>
+<li><code>tiers</code> names each layer&#39;s lakehouse and the notebooks that fill it. Task 4
+adds <code>notebooks: [nb_gold_mlv_revenue]</code> to gold, and Task 5 adds
+<code>semanticModels: [sm_gold_revenue]</code>.</li>
+<li><code>schedule</code> sets the daily start of each layer.</li>
 </ul>
-<h3 id="task-3-validator-extension">Task 3 — Validator extension</h3>
-<p><code>scripts/validate_medallion.py</code> (or extend <code>validate.py</code>):</p>
-<ol>
-<li>For each medallion manifest, validate against the schema + medallion policy.</li>
-<li>Validate that the referenced workspaces exist as manifests in <code>workspaces/</code>
-(or auto-create them in <code>starter/</code> based on the medallion manifest).</li>
-<li>Validate that owners groups exist in Entra (live check).</li>
-</ol>
-<h3 id="task-4-provisioner-call-the-skill">Task 4 — Provisioner: call the Skill</h3>
-<p>Call the Skill from a workflow with deterministic inputs to create the artifacts.</p>
-<p>In <code>.github/workflows/medallion.yml</code>:</p>
-<pre><code class="language-yaml">- name: Bootstrap medallion via Skill
-  run: |
-    copilot skill run e2e-medallion-architecture \
-      --manifest ${{ matrix.manifest }} \
-      --output-dir .skill-output/
-- name: Capture artifacts into manifests
-  run: python scripts/capture_medallion_output.py \
-       --input .skill-output/ \
-       --into items/
-- name: Provision items
-  run: python scripts/provision.py --items .skill-output/items.txt
-</code></pre>
-<p>The Skill scaffolds notebooks, lakehouse schemas, and a semantic model. Your
-<code>capture_medallion_output.py</code> converts the Skill&#39;s output into item
-manifests under <code>items/</code>, so the next drift run can reconcile them.</p>
-<h3 id="task-5-apply-endorsement-and-labels">Task 5 — Apply endorsement and labels</h3>
-<p>After provisioning, set:</p>
+<p>The warehouse from challenge 02, <code>wh_gold_revenue</code>, stays outside the
+medallion. Gold here is a lakehouse, because materialized lake views live in
+lakehouses.</p>
+<p>Write <code>schemas/medallion.schema.json</code>, in the style of challenge 02&#39;s
+<code>schemas/item.schema.json</code>, so that:</p>
 <ul>
-<li>Endorsement (<code>Promoted</code> or <code>Certified</code>) via the Power BI admin API on
-semantic models / reports in the Gold workspace.</li>
-<li>Sensitivity labels on the lakehouses (Challenge 03 wiring already does this).</li>
+<li><code>name</code>, <code>description</code>, <code>team</code>, <code>stages</code>, <code>tiers</code> and <code>schedule</code> are
+required, <code>sourceSystem</code> is optional, and no other fields are allowed.</li>
+<li><code>name</code> matches <code>^[a-z0-9-]{3,40}$</code>, and <code>description</code> is 30–256 characters.</li>
+<li>The keys of <code>stages</code> are environments: exactly one of <code>sbx</code> and <code>dev</code>,
+which holds the items, plus optional <code>stg</code> and <code>prd</code>.</li>
+<li><code>tiers.bronze</code> is required, and <code>tiers.gold</code> requires <code>tiers.silver</code>. Each
+tier has a <code>lakehouse</code> and optional <code>notebooks</code>; gold may also list
+<code>semanticModels</code>.</li>
+<li><code>schedule</code> has a <code>timeZone</code> and an <code>&quot;HH:MM&quot;</code> start for each tier.</li>
 </ul>
-<h3 id="task-6-smoke-test">Task 6 — Smoke test</h3>
-<p>Open a PR that adds your medallion manifest. After merge and environment approval,
-confirm:</p>
-<ol>
-<li>Bronze, Silver, and Gold workspaces exist.</li>
-<li>Bronze/Silver/Gold lakehouses exist with the per-tier label.</li>
-<li>Gold semantic model exists, certified.</li>
-<li>Drift detector reports zero drift.</li>
-</ol>
-<p>Ask the Fabric Core MCP:</p>
-<pre><code>Search the catalog for items matching &quot;revenue&quot;. Group by workspace.
-What&#39;s the sensitivity label and endorsement of the &quot;sm_gold_revenue&quot; semantic model?
+<p>Extend challenge 02&#39;s schema and rules for the gold items:</p>
+<ul>
+<li>In <code>schemas/item.schema.json</code>, add <code>SemanticModel</code> to <code>type</code>, with a
+<code>semanticModel</code> block whose <code>source</code> names its definition folder (Task 5).
+Add an optional <code>endorsement</code>, <code>Promoted</code> or <code>Certified</code>, after
+<code>sensitivityLabel</code>.</li>
+<li>In <code>rules/items.yaml</code>, add <code>SemanticModel: &#39;^sm_[a-z0-9_]{3,40}$&#39;</code> to
+<code>namePatterns</code>.</li>
+</ul>
+<p>The <code>stg</code> stage needs a workspace manifest. Challenge 03 declared
+<code>prd-fin-revenue</code>; add <code>workspaces/stg-fin-revenue.yaml</code> so that challenge
+01&#39;s pipeline creates the staging workspace:</p>
+<pre><code class="language-yaml">name: stg-fin-revenue
+environment: stg
+team: fin
+domain: dom-fin-corp
+subDomain: sdm-fin-rev
+description: &quot;Staging workspace for finance revenue reporting, promoted from dev by the deployment pipeline.&quot;
+capacity: contosononprodf2
+region: northeurope
+sensitivityLabel: Confidential
+costCenter: CC-2042
+owners:
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_stg_fin_admin&gt;
+    role: Admin
+    groupName: grp_fabric_stg_fin_admin
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_stg_fin_member&gt;
+    role: Member
+    groupName: grp_fabric_stg_fin_member
 </code></pre>
+<p>Replace the placeholders with your Entra group object IDs.</p>
+<h3 id="task-2-validate-the-medallion">Task 2 — Validate the medallion</h3>
+<p>Extend <code>scripts/validate_items.py</code> to check every <code>medallion/*.yaml</code> against
+its schema, its workspaces and its items. Run these checks even with
+<code>--changed-only</code>, so that a pull request that edits only
+<code>lh_gold_revenue.yaml</code> still meets the gold rules. Findings go in the same
+<code>items-report.md</code> and sticky comment as challenge 02&#39;s, and a blocking
+finding exits 1. In <code>.github/workflows/validate.yml</code>, add <code>&#39;medallion/**&#39;</code> to
+<code>on.pull_request.paths</code>.</p>
+<p>Add these rules to <code>rules/items.yaml</code>, each with <code>severity: block</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Fails when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>medallion-schema</code></td>
+<td>The manifest breaks <code>schemas/medallion.schema.json</code>, or <code>name</code> isn&#39;t the file name.</td>
+</tr>
+<tr>
+<td><code>medallion-stages</code></td>
+<td>A stage&#39;s workspace has no manifest under <code>workspaces/</code>, its <code>environment</code> isn&#39;t the stage key, or its <code>team</code> isn&#39;t the medallion&#39;s.</td>
+</tr>
+<tr>
+<td><code>medallion-tier-items</code></td>
+<td>A tier names an item with no manifest under <code>items/&lt;workspace&gt;/</code> for the <code>sbx</code> or <code>dev</code> stage, or the manifest&#39;s <code>type</code> doesn&#39;t fit the tier.</td>
+</tr>
+<tr>
+<td><code>medallion-gold-schema-enabled</code></td>
+<td>The gold lakehouse doesn&#39;t set <code>lakehouse.schemaEnabled: true</code>.</td>
+</tr>
+<tr>
+<td><code>gold-metadata-minimum</code></td>
+<td>A gold lakehouse or semantic model misses the owner, endorsement, label or tag minimum below.</td>
+</tr>
+<tr>
+<td><code>medallion-schedule-order</code></td>
+<td>A tier starts at or before the tier it reads from.</td>
+</tr>
+</tbody></table>
+<p>Key <code>medallion-stages</code> on each workspace manifest&#39;s <code>environment</code>, never on a
+name prefix.</p>
+<p>The gold minimum applies to every lakehouse and semantic model in the gold
+tier:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Gold minimum</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>description</code></td>
+<td>30–256 characters, which challenge 02&#39;s <code>item-description-length</code> already checks</td>
+<td>Catalog search matches descriptions.</td>
+</tr>
+<tr>
+<td><code>owner</code></td>
+<td>A group with the <code>Admin</code> role in the workspace manifest</td>
+<td>The group accountable for gold can also manage who has access to it.</td>
+</tr>
+<tr>
+<td><code>endorsement</code></td>
+<td><code>Certified</code></td>
+<td>Readers can tell which source an authorized reviewer approved.</td>
+</tr>
+<tr>
+<td><code>sensitivityLabel</code></td>
+<td><code>Confidential</code>, or a label after it in <code>approvedSensitivityLabels</code></td>
+<td>Gold holds the revenue figures that finance reports show.</td>
+</tr>
+<tr>
+<td><code>tags</code></td>
+<td>Includes <code>Gold</code></td>
+<td>People filter the catalog by tag to find every gold item.</td>
+</tr>
+</tbody></table>
+<p><code>gold-metadata-minimum</code> orders labels the way challenge 02&#39;s
+<code>item-label-at-least-workspace</code> does. Gold notebooks are exempt: people read
+gold through the lakehouse and the model.</p>
+<p>The medallion names items that Task 3 writes, so open one pull request for
+Tasks 1 to 3.</p>
+<h3 id="task-3-scaffold-bronze-and-gold">Task 3 — Scaffold bronze and gold</h3>
+<p>Ask the local Fabric MCP server:</p>
+<blockquote>
+<p>Use docs_item-definitions to show the Lakehouse and Notebook definition parts.</p>
+</blockquote>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/e2e-medallion-architecture
+</code></pre>
+<p>Ask it to write files only, for the existing <code>dev-fin-revenue</code>:</p>
+<ul>
+<li>three schema-enabled lakehouses in that workspace, one per layer;</li>
+<li>challenge 02&#39;s <code>lh_bronze_revenue</code>, <code>lh_silver_revenue</code> and
+<code>nb_silver_clean_revenue</code>, unchanged;</li>
+<li>manifests in challenge 02&#39;s format for <code>lh_gold_revenue</code> and a bronze
+ingest notebook, <code>nb_bronze_ingest_revenue</code>;</li>
+<li>no items, workspaces or runs in Fabric.</li>
+</ul>
+<p>The Skill prefers one schema-enabled lakehouse with a schema per layer, and
+calls a workspace per layer the legacy layout. This lab uses three lakehouses
+in one workspace: labels and endorsement apply per item, and challenge 08
+promotes one workspace per stage. Check the result against these files and
+fix any difference.</p>
+<p><code>items/dev-fin-revenue/lh_gold_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: Lakehouse
+name: lh_gold_revenue
+description: &quot;Gold materialized lake views for revenue reporting: daily net revenue by product, region and currency, with a date dimension.&quot;
+owner: grp_fabric_dev_fin_admin
+sensitivityLabel: Confidential
+endorsement: Certified
+tags: [Gold]
+lakehouse:
+  schemaEnabled: true
+</code></pre>
+<p><code>items/dev-fin-revenue/nb_bronze_ingest_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: Notebook
+name: nb_bronze_ingest_revenue
+description: &quot;Loads ERP invoices into lh_bronze_revenue.erp.invoices. In this lab it writes sample rows instead of reading the ERP.&quot;
+owner: grp_fabric_dev_fin_contributor
+sensitivityLabel: General
+tags: []
+notebook:
+  source: nb_bronze_ingest_revenue.py
+</code></pre>
+<p><code>items/dev-fin-revenue/nb_bronze_ingest_revenue.py</code>, in challenge 02&#39;s
+notebook format with no default lakehouse:</p>
+<pre><code class="language-python"># Fabric notebook source
+
+# METADATA ********************
+
+# META {
+# META   &quot;kernel_info&quot;: {
+# META     &quot;name&quot;: &quot;synapse_pyspark&quot;
+# META   }
+# META }
+
+# CELL ********************
+
+from datetime import date
+
+from pyspark.sql import functions as F
+
+spark.sql(&quot;CREATE SCHEMA IF NOT EXISTS lh_bronze_revenue.erp&quot;)
+
+rows = [
+    (&quot;INV-1001&quot;, &quot;C-001&quot;, date(2026, 11, 2), &quot;P-10&quot;, &quot;EMEA&quot;, &quot;GBP&quot;, 1250.00),
+    (&quot;INV-1001&quot;, &quot;C-001&quot;, date(2026, 11, 2), &quot;P-10&quot;, &quot;EMEA&quot;, &quot;GBP&quot;, 1250.00),
+    (&quot;INV-1002&quot;, None, date(2026, 11, 2), &quot;P-11&quot;, &quot;EMEA&quot;, &quot;CHF&quot;, 830.50),
+    (&quot;INV-1003&quot;, &quot;C-002&quot;, date(2026, 11, 3), &quot;P-10&quot;, &quot;EMEA&quot;, &quot;gbp &quot;, 410.00),
+    (&quot;INV-1004&quot;, &quot;C-003&quot;, date(2026, 11, 3), &quot;P-12&quot;, &quot;APAC&quot;, &quot;JPY&quot;, 98000.00),
+    (&quot;INV-1005&quot;, &quot;C-004&quot;, date(2026, 11, 4), &quot;P-11&quot;, &quot;EMEA&quot;, &quot;chf&quot;, 275.25),
+    (&quot;INV-1006&quot;, &quot;C-005&quot;, date(2026, 11, 4), &quot;P-12&quot;, None, &quot;SEK&quot;, 640.00),
+]
+columns = [
+    &quot;invoice_id&quot;,
+    &quot;customer_id&quot;,
+    &quot;invoice_date&quot;,
+    &quot;product_id&quot;,
+    &quot;region&quot;,
+    &quot;currency_code&quot;,
+    &quot;net_amount&quot;,
+]
+
+df = (
+    spark.createDataFrame(rows, columns)
+    .withColumn(&quot;net_amount&quot;, F.col(&quot;net_amount&quot;).cast(&quot;decimal(18,2)&quot;))
+    .withColumn(&quot;ingested_at&quot;, F.current_timestamp())
+)
+df.write.mode(&quot;append&quot;).saveAsTable(&quot;lh_bronze_revenue.erp.invoices&quot;)
+
+# METADATA ********************
+
+# META {
+# META   &quot;language&quot;: &quot;python&quot;,
+# META   &quot;language_group&quot;: &quot;synapse_pyspark&quot;
+# META }
+</code></pre>
+<p>The sample rows include a duplicate invoice, a missing customer and untidy
+currency codes for challenge 02&#39;s silver notebook, and an invoice with no
+region for gold&#39;s constraints in Task 4. A real ingest reads the source with
+<code>notebookutils.credentials.getSecret(&quot;https://kv-contoso-fin.vault.azure.net/&quot;, &quot;fin-revenue-sql&quot;)</code>,
+never with a connection string in the file. <code>getSecret</code> uses the credentials
+of the user the notebook runs as. On a schedule that&#39;s the person who created
+or last updated the schedule (Task 4), so that person needs permission to
+read secrets in <code>kv-contoso-fin</code>.</p>
+<p><strong>Deliberate failure:</strong> in <code>lh_gold_revenue.yaml</code>, remove
+<code>endorsement: Certified</code>, set <code>sensitivityLabel</code> to <code>General</code>, remove <code>Gold</code>
+from <code>tags</code>, or set <code>owner</code> to <code>grp_fabric_dev_fin_contributor</code>. Each change
+on its own makes <code>gold-metadata-minimum</code> block the pull request. <code>General</code>
+alone still passes <code>item-label-at-least-workspace</code>, because <code>dev-fin-revenue</code>
+is labeled General, and the Contributor group still passes
+<code>item-owner-group</code>: challenge 02&#39;s rules aren&#39;t enough for gold. Restore the
+file before you merge.</p>
+<p>After the merge, challenge 02&#39;s provisioner creates the new items. The SPN
+can&#39;t apply labels, so label <code>lh_gold_revenue</code> Confidential through one of
+the routes in <a href="challenge-03-domains-capacities-sensitivity.html">challenge 03</a>,
+Task 5.</p>
+<p>Then run bronze, then silver. Ask the local server:</p>
+<blockquote>
+<p>Run nb_bronze_ingest_revenue in dev-fin-revenue with jobs_run-on-demand-item-job and job type RunNotebook, then check it with jobs_get-item-job-instance until it finishes.</p>
+</blockquote>
+<p>When it succeeds, do the same for <code>nb_silver_clean_revenue</code>. The job tools
+don&#39;t retry or poll on their own, and each call starts a new run: check
+<code>jobs_list-item-job-instances</code> before you submit again. Bronze appends, so a
+second run duplicates rows, and silver&#39;s deduplication drops them. Over REST
+the call is
+<code>POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{itemId}/jobs/instances?jobType=RunNotebook</code>,
+the form the Skills use. Learn now puts the job type in the path,
+<code>…/items/{itemId}/jobs/RunNotebook/instances</code>, and still accepts the query
+form. The job type is case sensitive.</p>
+<h3 id="task-4-build-gold-as-materialized-lake-views">Task 4 — Build gold as materialized lake views</h3>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/spark-cli
+</code></pre>
+<p>Ask it to write <code>items/dev-fin-revenue/nb_gold_mlv_revenue.py</code> in challenge
+02&#39;s notebook format, with no default lakehouse. Ask for files only, and tell
+it not to create or update the notebook in Fabric: its authoring mode
+otherwise ends with that write. The notebook defines two materialized lake
+views in <code>lh_gold_revenue.gold</code>, each with a data quality constraint. The
+Skill&#39;s authoring mode writes the definitions; its <code>mlv</code> mode helps you
+schedule, refresh, monitor and diagnose them later. Check the notebook&#39;s cells
+against this Spark SQL:</p>
+<pre><code class="language-sql">CREATE SCHEMA IF NOT EXISTS lh_gold_revenue.gold;
+
+CREATE OR REPLACE MATERIALIZED LAKE VIEW lh_gold_revenue.gold.fact_revenue
+(
+    CONSTRAINT known_region CHECK (region IS NOT NULL) ON MISMATCH DROP
+)
+COMMENT &quot;Daily net revenue by product, region and currency&quot;
+AS
+SELECT
+    invoice_date,
+    product_id,
+    region,
+    currency_code,
+    SUM(net_amount) AS net_amount,
+    COUNT(*) AS invoice_count
+FROM lh_silver_revenue.revenue.invoices
+GROUP BY invoice_date, product_id, region, currency_code;
+
+CREATE OR REPLACE MATERIALIZED LAKE VIEW lh_gold_revenue.gold.dim_date
+(
+    CONSTRAINT plausible_date CHECK (year(calendar_date) BETWEEN 2000 AND 2099) ON MISMATCH FAIL
+)
+COMMENT &quot;One row per day from the first to the last invoice date&quot;
+AS
+WITH bounds AS (
+    SELECT MIN(invoice_date) AS first_date, MAX(invoice_date) AS last_date
+    FROM lh_silver_revenue.revenue.invoices
+),
+days AS (
+    SELECT explode(sequence(first_date, last_date, interval 1 day)) AS calendar_date
+    FROM bounds
+)
+SELECT
+    calendar_date,
+    year(calendar_date) AS year,
+    month(calendar_date) AS month,
+    date_format(calendar_date, &#39;yyyy-MM&#39;) AS year_month
+FROM days;
+</code></pre>
+<ul>
+<li>The views read another lakehouse, so name every table in full:
+<code>lakehouse.schema.table</code>, or <code>workspace.lakehouse.schema.table</code> across
+workspaces.</li>
+<li>Schema names can&#39;t be all uppercase: <code>gold</code> works, <code>GOLD</code> doesn&#39;t.</li>
+<li>Scheduled refresh ignores <code>spark.conf.set</code> in the notebook. Set any Spark
+property the views need on the lakehouse or the workspace.</li>
+<li>Dropping or renaming a view affects its lineage and scheduled refresh, so
+keep the names stable.</li>
+</ul>
+<p>The constraints check each view&#39;s rows at every refresh:</p>
+<ul>
+<li><code>known_region</code> drops a row with no region, because a regional report can&#39;t
+place it. INV-1006 has no region, so gold&#39;s totals leave out its 640.00 SEK
+until the region is fixed upstream. After a refresh, the lineage view shows
+the count of dropped records: open it from the lakehouse&#39;s <strong>Materialized
+lake views</strong> tab &gt; <strong>Manage</strong>.</li>
+<li><code>plausible_date</code> fails the refresh at the first date outside 2000–2099. A
+placeholder such as 9999-12-31 for an unknown invoice date would otherwise
+stretch <code>dim_date</code> across thousands of years.</li>
+<li>With no <code>ON MISMATCH</code>, a constraint fails the refresh. Use <code>DROP</code> when gold
+can do without the row, and <code>FAIL</code> when a bad row means something upstream
+broke.</li>
+<li>If one view defines both actions, <code>FAIL</code> takes precedence, so this lab
+gives each view one action.</li>
+</ul>
+<p><code>items/dev-fin-revenue/nb_gold_mlv_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: Notebook
+name: nb_gold_mlv_revenue
+description: &quot;Defines the gold materialized lake views in lh_gold_revenue.gold: fact_revenue and dim_date.&quot;
+owner: grp_fabric_dev_fin_contributor
+sensitivityLabel: General
+tags: []
+notebook:
+  source: nb_gold_mlv_revenue.py
+</code></pre>
+<p>Add <code>notebooks: [nb_gold_mlv_revenue]</code> to the gold tier in
+<code>medallion/finance-revenue.yaml</code>, and merge.</p>
+<p>After the merge, run <code>nb_gold_mlv_revenue</code> once with <code>RunNotebook</code>, as in
+Task 3. The run creates the views and fills them. Run it again only when a
+definition changes: refreshes don&#39;t need the notebook. Check the result in
+the lakehouse&#39;s <strong>Materialized lake views</strong> tab, or ask the local server:</p>
+<blockquote>
+<p>Use onelake_list-tables to list the tables in lh_gold_revenue in dev-fin-revenue.</p>
+</blockquote>
+<p><strong>Schedule gold.</strong> The lakehouse refreshes its views through the job
+scheduler. Ask the local server first:</p>
+<blockquote>
+<p>Use jobs_list-item-schedules to list the RefreshMaterializedLakeViews schedules of lh_gold_revenue in dev-fin-revenue.</p>
+</blockquote>
+<p>If there&#39;s none, create one. The create call isn&#39;t idempotent, so list first
+every time. Replace START with tomorrow&#39;s date in UTC and END with the same
+date a year later, both in the form <code>YYYY-MM-DDT00:00:00Z</code>:</p>
+<blockquote>
+<p>Use jobs_create-item-schedule on lh_gold_revenue in dev-fin-revenue with job type RefreshMaterializedLakeViews, enabled true and configuration {&quot;type&quot;: &quot;Daily&quot;, &quot;startDateTime&quot;: &quot;START&quot;, &quot;endDateTime&quot;: &quot;END&quot;, &quot;localTimeZoneId&quot;: &quot;UTC&quot;, &quot;times&quot;: [&quot;04:00&quot;]}.</p>
+</blockquote>
+<p>Set <code>startDateTime</code> in the future, because an enabled schedule with a past
+start can trigger a run at once. <code>endDateTime</code> is required. A lakehouse takes
+up to 20 schedules, but each lineage can have only one active refresh
+schedule. In the UI the same schedule is under the lakehouse&#39;s
+<strong>Materialized lake views</strong> tab &gt; <strong>Manage</strong> &gt; <strong>Manage schedules</strong>.
+Over REST it&#39;s
+<code>POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{itemId}/jobs/RefreshMaterializedLakeViews/schedules</code>.</p>
+<p>Learn doesn&#39;t say whether a schedule created through the API sends failure
+emails. Open it under <strong>Manage schedules</strong>, expand <strong>Advanced settings</strong>,
+check that <strong>Failure notification</strong> is On and add
+<code>grp_fabric_dev_fin_contributor</code>, as for the notebooks below.</p>
+<p><strong>Schedule the notebooks.</strong> Learn&#39;s notebook API page lists job calls that
+run, cancel and check a notebook, but none that schedule one, and the
+schedule API reference names no notebook job type. Use each notebook&#39;s
+<strong>Schedule</strong> menu instead: <code>nb_bronze_ingest_revenue</code> daily at 02:00 UTC and
+<code>nb_silver_clean_revenue</code> at 03:00 UTC. Schedules don&#39;t wait for each other,
+so leave each layer time to finish. Under <strong>Failure notifications</strong>, add
+<code>grp_fabric_dev_fin_contributor</code>. Notifications cover all of a notebook&#39;s
+schedules and are sent only for scheduled runs.</p>
+<p><strong>Know who runs each schedule.</strong> A notebook runs as the person who created or
+last updated its schedule. <code>jobs_list-item-schedules</code> returns each schedule&#39;s
+owner, but it needs the job type, and Learn names none for notebook
+schedules. Use it for gold&#39;s <code>RefreshMaterializedLakeViews</code> schedule, record
+who created or last updated each notebook schedule, and plan for these rules:</p>
+<ul>
+<li>Creating or changing a schedule needs Contributor or higher in the
+workspace, or Write permission on the item.</li>
+<li>A schedule expires if its owner doesn&#39;t sign in to Fabric for 90
+consecutive days.</li>
+<li>Taking over an item doesn&#39;t transfer its schedules or their
+authentication context. Update each schedule after a takeover.</li>
+<li>After repeated failures, typically 10 in a row, Fabric disables a schedule.
+Fix the cause, then enable it again.</li>
+<li>A successful on-demand run doesn&#39;t prove that a schedule can run.</li>
+</ul>
+<p>A deployment includes an item&#39;s schedules, so gold&#39;s refresh schedule goes
+with <code>lh_gold_revenue</code> to each stage. A lakehouse deployment doesn&#39;t carry
+tables or Spark views, and the views read <code>lh_silver_revenue</code> in their own
+workspace. After challenge 08 deploys the medallion, check each stage&#39;s
+schedules and owners the same way, and disable the refresh schedule in any
+stage where the views don&#39;t exist.</p>
+<h3 id="task-5-create-the-semantic-model-from-files">Task 5 — Create the semantic model from files</h3>
+<p><code>semantic-model-authoring</code> comes with <code>fabric-skills</code>. In a Copilot CLI session:</p>
+<pre><code class="language-text">/semantic-model-authoring
+</code></pre>
+<p>Ask it for a Direct Lake semantic model, <code>sm_gold_revenue</code>, over
+<code>gold.fact_revenue</code> and <code>gold.dim_date</code> in <code>lh_gold_revenue</code>, as TMDL files
+only, with a relationship from <code>fact_revenue[invoice_date]</code> to
+<code>dim_date[calendar_date]</code>. Tell it not to deploy. When it can reach a Fabric
+workspace, its workflow otherwise ends with a deploy, and that deploy isn&#39;t
+idempotent: a second run leaves two models with the same name. Keep only
+<code>items/dev-fin-revenue/sm_gold_revenue.SemanticModel/</code>, and delete any
+<code>.Report</code> folder or <code>.pbip</code> file it adds. The folder holds:</p>
+<pre><code class="language-text">sm_gold_revenue.SemanticModel/
+  definition.pbism
+  definition/
+    database.tmdl
+    model.tmdl
+    expressions.tmdl
+    relationships.tmdl
+    tables/
+      fact_revenue.tmdl
+      dim_date.tmdl
+</code></pre>
+<p>There&#39;s no <code>.platform</code> file, diagram layout or report. A <code>definition/</code> folder
+and a <code>model.bim</code> file are mutually exclusive, and the model needs
+compatibility level 1604 or higher, set in <code>database.tmdl</code>.
+<code>definition.pbism</code>:</p>
+<pre><code class="language-json">{
+  &quot;$schema&quot;: &quot;https://developer.microsoft.com/json-schemas/fabric/item/semanticModel/definitionProperties/1.0.0/schema.json&quot;,
+  &quot;version&quot;: &quot;5.0&quot;,
+  &quot;settings&quot;: {
+    &quot;qnaEnabled&quot;: false
+  }
+}
+</code></pre>
+<p>The Direct Lake connection is a shared expression in
+<code>definition/expressions.tmdl</code>. Indent TMDL with tabs:</p>
+<pre><code class="language-tmdl">expression &#39;DirectLake - sm_gold_revenue&#39; =
+        let
+            Source = AzureStorage.DataLake(&quot;https://onelake.dfs.fabric.microsoft.com/&lt;workspace-id&gt;/&lt;lakehouse-id&gt;&quot;, [HierarchicalNavigation = true])
+        in
+            Source
+</code></pre>
+<p>Each table ends with a Direct Lake partition that reads one view. In
+<code>definition/tables/fact_revenue.tmdl</code>:</p>
+<pre><code class="language-tmdl">    partition fact_revenue = entity
+        mode: directLake
+        source
+            entityName: fact_revenue
+            schemaName: gold
+            expressionSource: &#39;DirectLake - sm_gold_revenue&#39;
+</code></pre>
+<p>Use the lakehouse&#39;s ID in the URL, not the ID of its SQL analytics endpoint.
+In <a href="challenge-08-deployment-pipelines.html">challenge 08</a>, Task 1 replaces
+the URL with a parameter, and Task 6 sets it in each stage so that each stage
+reads its own lakehouse.</p>
+<p><code>items/dev-fin-revenue/sm_gold_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: SemanticModel
+name: sm_gold_revenue
+description: &quot;Certified Direct Lake model over the gold revenue views in lh_gold_revenue, for finance revenue reports.&quot;
+owner: grp_fabric_dev_fin_admin
+sensitivityLabel: Confidential
+endorsement: Certified
+tags: [Gold]
+semanticModel:
+  source: sm_gold_revenue.SemanticModel
+</code></pre>
+<p>Add <code>semanticModels: [sm_gold_revenue]</code> to the gold tier in
+<code>medallion/finance-revenue.yaml</code>.</p>
+<p>Extend <code>scripts/provision_items.py</code> and <code>scripts/_fabric.py</code> for semantic
+models:</p>
+<ol>
+<li>Create the model only when List Items doesn&#39;t return it. Send every file
+in the folder as an <code>InlineBase64</code> part, with its path relative to the
+folder, and poll the <code>Location</code> URL as challenge 02 does.</li>
+<li>After that, manage only its description and tags. The definition Fabric
+returns can differ from the files you sent, so comparing them could
+rewrite the model on every run.</li>
+<li>Once challenge 08 connects <code>dev-fin-revenue</code> to Git, Git owns the
+definition. Until then, change it from chat with the Core MCP&#39;s
+<code>update_item_definition</code>. It replaces the whole definition, so send every
+part, and commit the same change.</li>
+</ol>
+<p>After the merge, check the model&#39;s settings:</p>
+<ul>
+<li>Direct Lake reads OneLake with each user&#39;s identity by default, so report
+readers need read access to the gold data. A cloud connection with a fixed
+identity is the alternative.</li>
+<li><strong>Keep your Direct Lake data up to date</strong> is on by default, so the model
+picks up each refresh of the views without a refresh schedule of its own.
+Framing checks that the model&#39;s owner can read the gold tables. If a
+refresh hits an error it can&#39;t recover from, automatic updates stop until
+an on-demand refresh succeeds.</li>
+<li>Anyone who can query the lakehouse&#39;s SQL analytics endpoint reads gold
+without the model&#39;s permissions, so grant lakehouse access with the same
+care.</li>
+</ul>
+<p>Then ask the Core MCP:</p>
+<blockquote>
+<p>Get sm_gold_revenue in dev-fin-revenue and its definition, decode definition/expressions.tmdl, and confirm that its URL holds the ID of lh_gold_revenue.</p>
+</blockquote>
+<p>The answer comes from <code>list_items</code>, <code>get_item</code> and <code>get_item_definition</code>.</p>
+<h3 id="task-6-certify-label-and-audit-gold">Task 6 — Certify, label and audit gold</h3>
+<p>Endorsement follows the same rule everywhere. Declare it in the manifest,
+audit it with the scanner API (Power BI admin API; no Fabric API yet) or the
+OneLake catalog&#39;s Explore tab, and have a person who can certify apply it in
+the UI. There&#39;s no endorsement write API; never script one.</p>
+<p><strong>Certify.</strong> Open the settings of <code>lh_gold_revenue</code> in <code>dev-fin-revenue</code>,
+expand <strong>Endorsement</strong>, select <strong>Certified</strong>, and select <strong>Apply</strong>. Do the
+same for <code>sm_gold_revenue</code>. You need write permission on each item as well as
+the right to certify; if you can&#39;t certify, ask someone who can.</p>
+<p><strong>Label.</strong> Label <code>sm_gold_revenue</code> Confidential with route 2 or 3 from
+challenge 03, Task 5. Route 1, the domain&#39;s default label, skips semantic
+models.</p>
+<p><strong>Audit in <code>drift.py</code>.</strong> No MCP tool runs the scanner, so <code>drift.py</code> calls it
+over REST. The metadata scanner that challenge 03, Task 6, uses for labels
+also returns each item&#39;s <code>endorsementDetails</code>, so reuse that scan rather than
+adding a second one.
+Compare <code>endorsementDetails.endorsement</code> with each manifest&#39;s <code>endorsement</code>,
+and write mismatches under <code>## Items</code> with the expected and actual values. A
+semantic model without <code>endorsementDetails</code> is unendorsed. If a lakehouse
+comes back without it, report the lakehouse as unchecked, not as drift.</p>
+<p>Count the mismatches as drift. <code>drift.py</code> then exits 2, and the shipped
+<code>drift.yml</code> opens a new &quot;Fabric workspace drift detected&quot; issue, labeled
+<code>drift</code> and <code>governance</code>; on 401 or 403 it still exits 3. <code>drift.yml</code> doesn&#39;t
+change. <a href="challenge-09-onelake-catalog-metadata.html">Challenge 09</a>, Task 4,
+later adds an <code>## Endorsement</code> section for the whole estate.</p>
+<p><strong>Deliberate failure:</strong> remove the certification from <code>sm_gold_revenue</code> in
+the UI and run the drift workflow from the Actions tab. The new issue lists
+the mismatch under <code>## Items</code>. Certify the model again, rerun the workflow,
+and close the issue after a clean run.</p>
+<p><strong>Find gold in the catalog.</strong> In OneLake catalog &gt; Explore, filter on
+<strong>Endorsed items</strong> and show the <strong>Endorsement</strong> and <strong>Sensitivity</strong> columns:
+both gold items show Certified and Confidential.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Catalog Search API, which the Core MCP <code>search_catalog</code> tool calls — <a href="https://learn.microsoft.com/rest/api/fabric/core/catalog/search" target="_blank" rel="noopener">Learn</a>. GA route: List Items, which returns descriptions and tags.</p>
+</blockquote>
+<p>Ask the Core MCP:</p>
+<blockquote>
+<p>Use search_catalog to find the gold revenue items, then get the description of each.</p>
+</blockquote>
+<p><code>search_catalog</code> matches names, workspace names and descriptions. Its results
+carry no tags, labels or endorsement, and new or changed items can take a
+while to appear in them, so the scan stays the audit of record. Besides
+items, the Catalog Search API that <code>search_catalog</code> calls can return
+workspaces and objects such as tables.</p>
+<p><strong>Audit with the Skill.</strong> In a Copilot CLI session:</p>
+<pre><code class="language-text">/onelake-catalog-cli
+</code></pre>
+<p>Ask it to check domain assignment and description coverage in
+<code>dev-fin-revenue</code>. As an item owner, use its dataowner-audit mode. It only
+reads, and it doesn&#39;t report endorsement or labels. Its admin-audit mode
+reports both through the scanner, but it needs a Fabric administrator, so the
+scan in <code>drift.py</code> stays the audit of record. Make any fix it suggests through
+a manifest and the routes above.</p>
+<p>Deployment doesn&#39;t copy endorsement, so each stage needs its own
+certification: <a href="challenge-08-deployment-pipelines.html">challenge 08</a>, Task
+9, covers it.</p>
+<h3 id="task-7-scaffold-medallions-from-a-workflow">Task 7 — Scaffold medallions from a workflow</h3>
+<p>Add <code>.github/workflows/medallion-scaffold.yml</code>. It runs the Skill unattended
+and pushes a branch for review:</p>
+<pre><code class="language-yaml">name: Medallion scaffold
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: &quot;Medallion name, such as sales-orders&quot;
+        required: true
+      workspace:
+        description: &quot;Existing sbx or dev workspace for the items&quot;
+        required: true
+      description:
+        description: &quot;What the medallion is for, 30 to 256 characters&quot;
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NAME: ${{ inputs.name }}
+      WORKSPACE: ${{ inputs.workspace }}
+      DESCRIPTION: ${{ inputs.description }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check inputs
+        run: |
+          [[ &quot;$NAME&quot; =~ ^[a-z0-9-]{3,40}$ ]] || { echo &quot;Invalid medallion name&quot;; exit 1; }
+          [[ &quot;$WORKSPACE&quot; =~ ^[a-z0-9-]{3,60}$ ]] || { echo &quot;Invalid workspace name&quot;; exit 1; }
+          test -f &quot;workspaces/$WORKSPACE.yaml&quot; || { echo &quot;No manifest for $WORKSPACE&quot;; exit 1; }
+          grep -Eq &#39;^environment: (sbx|dev)$&#39; &quot;workspaces/$WORKSPACE.yaml&quot; || { echo &quot;Use an sbx or dev workspace&quot;; exit 1; }
+          test ! -e &quot;medallion/$NAME.yaml&quot; || { echo &quot;medallion/$NAME.yaml exists&quot;; exit 1; }
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: &quot;22&quot;
+
+      - name: Install Copilot CLI and the Skills
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
+          COPILOT_CLI_VERSION: ${{ vars.COPILOT_CLI_VERSION }}
+          SKILLS_FOR_FABRIC_REF: ${{ vars.SKILLS_FOR_FABRIC_REF }}
+        run: |
+          test -n &quot;$COPILOT_CLI_VERSION&quot; || { echo &quot;Set the COPILOT_CLI_VERSION variable&quot;; exit 1; }
+          test -n &quot;$SKILLS_FOR_FABRIC_REF&quot; || { echo &quot;Set the SKILLS_FOR_FABRIC_REF variable&quot;; exit 1; }
+          npm install -g &quot;@github/copilot@$COPILOT_CLI_VERSION&quot;
+          copilot plugin marketplace add &quot;microsoft/skills-for-fabric#$SKILLS_FOR_FABRIC_REF&quot;
+          copilot plugin install fabric-skills@fabric-collection
+
+      - name: Scaffold
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_PAT }}
+        run: |
+          set -o pipefail
+          mkdir &quot;$RUNNER_TEMP/scaffold&quot;
+          git archive HEAD | tar -xf - -C &quot;$RUNNER_TEMP/scaffold&quot;
+          cd &quot;$RUNNER_TEMP/scaffold&quot;
+          mkdir -p medallion &quot;items/$WORKSPACE&quot;
+          PROMPT=&quot;Use the e2e-medallion-architecture skill to write files only. Follow medallion/finance-revenue.yaml, schemas/medallion.schema.json, schemas/item.schema.json and rules/items.yaml. Write medallion/$NAME.yaml with the description \&quot;$DESCRIPTION\&quot; and one stage: the environment in workspaces/$WORKSPACE.yaml, mapped to $WORKSPACE. Write the item manifests and notebook sources it names under items/$WORKSPACE/, with three schema-enabled lakehouses, one per layer. Don&#39;t create anything in Fabric.&quot;
+          copilot -p &quot;$PROMPT&quot; -s --no-ask-user --allow-tool=&#39;write&#39; --deny-tool=&#39;shell&#39; --disallow-temp-dir
+
+      - name: Copy the files back without .git
+        run: |
+          set -o pipefail
+          tar -C &quot;$RUNNER_TEMP/scaffold&quot; --exclude=.git -cf - . | tar -xf -
+
+      - name: Keep changes inside items and medallion
+        run: |
+          git add -A
+          if git diff --cached --name-only | grep -vE &#39;^(items|medallion)/&#39;; then
+            echo &quot;Copilot changed files outside items/ and medallion/&quot;
+            exit 1
+          fi
+          if git diff --cached --quiet; then
+            echo &quot;Copilot wrote no files&quot;
+            exit 1
+          fi
+
+      - name: Push a branch
+        run: |
+          git config user.name &quot;github-actions[bot]&quot;
+          git config user.email &quot;41898283+github-actions[bot]@users.noreply.github.com&quot;
+          git switch -c &quot;medallion/$NAME&quot;
+          git commit -m &quot;Scaffold medallion $NAME&quot;
+          git push origin &quot;medallion/$NAME&quot;
+</code></pre>
+<p>Set two repository variables to versions you have tested:
+<code>COPILOT_CLI_VERSION</code> to a published CLI version and <code>SKILLS_FOR_FABRIC_REF</code>
+to a <a href="https://github.com/microsoft/skills-for-fabric/releases" target="_blank" rel="noopener">skills-for-fabric release</a>
+tag such as <code>v0.3.23</code>. <code>npm view @github/copilot version</code> shows the latest
+CLI version.</p>
+<p>Create a fine-grained personal access token with your personal account, not
+an organization, as its <strong>Resource owner</strong>, and give it only the
+<strong>Copilot Requests</strong> account permission. Store it as the repository secret
+<code>COPILOT_PAT</code>; the CLI reads it from <code>COPILOT_GITHUB_TOKEN</code>. Copilot CLI then
+authenticates as you: AI credits come from your Copilot seat, and your
+license decides which models and features it can use.</p>
+<p>In an organization&#39;s repository, GitHub recommends the built-in
+<code>GITHUB_TOKEN</code> with the <code>copilot-requests: write</code> permission instead. Usage
+is then billed to the organization and needs its
+<strong>Allow use of Copilot CLI billed to the organization</strong> policy. This job&#39;s
+<code>GITHUB_TOKEN</code> can push (<code>contents: write</code>), so the challenge gives Copilot a
+separate token that can&#39;t.</p>
+<p>The run is unattended, so it allows only the <code>write</code> tool and denies <code>shell</code>.
+Don&#39;t use <code>--allow-all</code> here: the job holds a token that can push to the
+repo.</p>
+<p>Writing files is still enough to run code in a Git checkout. Git runs
+commands that <code>.git/config</code> names, such as a clean filter, so an agent that
+could write there could run code in a job that can push. That&#39;s why Copilot
+works in a copy of the repo under <code>$RUNNER_TEMP</code>, with no <code>.git</code> folder. The
+copy step brings new and changed files back without <code>.git</code>; it doesn&#39;t carry
+deletions back, which a scaffold doesn&#39;t need. The check step then fails the
+run if Copilot changed anything outside <code>items/</code> and <code>medallion/</code>, or wrote
+nothing.</p>
+<p>By default the CLI can also reach the system&#39;s temporary folder, and
+<code>--disallow-temp-dir</code> limits it to the copy. That matters on a runner whose
+temporary folder is, or holds, <code>$RUNNER_TEMP</code>, where checkout keeps its
+credentials. The <code>create</code> tool won&#39;t make a missing folder and shell is
+denied, so the step makes sure <code>medallion/</code> and <code>items/&lt;workspace&gt;/</code> exist in
+the copy first.</p>
+<p>The workflow pushes a branch and stops. Open the pull request from
+<code>medallion/&lt;name&gt;</code> yourself. If the workflow opened it with <code>GITHUB_TOKEN</code>,
+validation wouldn&#39;t start on its own: someone with write access would have to
+approve the runs. A pull request you open starts validation at once.</p>
+<p>Run it from the Actions tab for a test medallion in a sandbox or dev
+workspace you own. Open the pull request, read what validation reports, and
+close it without merging.</p>
+<h3 id="task-8-check-the-impact-of-a-gold-change">Task 8 — Check the impact of a gold change</h3>
+<p>Before a change to gold merges, find out what reads it and tell the people
+who own those items. In <code>items/dev-fin-revenue/nb_gold_mlv_revenue.py</code>, add a
+<code>customer_count</code> column to <code>fact_revenue</code>:</p>
+<pre><code class="language-sql">CREATE OR REPLACE MATERIALIZED LAKE VIEW lh_gold_revenue.gold.fact_revenue
+(
+    CONSTRAINT known_region CHECK (region IS NOT NULL) ON MISMATCH DROP
+)
+COMMENT &quot;Daily net revenue by product, region and currency&quot;
+AS
+SELECT
+    invoice_date,
+    product_id,
+    region,
+    currency_code,
+    SUM(net_amount) AS net_amount,
+    COUNT(*) AS invoice_count,
+    COUNT(DISTINCT customer_id) AS customer_count
+FROM lh_silver_revenue.revenue.invoices
+GROUP BY invoice_date, product_id, region, currency_code;
+</code></pre>
+<p>Open a pull request, and don&#39;t merge it yet. The new column doesn&#39;t change
+the columns that <code>sm_gold_revenue</code> reads. Renaming or dropping one of those
+columns would break the model, and a report in another workspace can read
+gold without appearing in this repo, so check every gold change this way.</p>
+<p><strong>Lineage.</strong> Open <code>dev-fin-revenue</code> and switch to lineage view from the
+workspace toolbar. It shows every item in the workspace, how the items
+connect, and upstream sources outside the workspace one level up. Select the
+arrow at the bottom right of the <code>lh_gold_revenue</code> card to highlight what it
+connects to. Lineage view doesn&#39;t show downstream items in other workspaces;
+impact analysis does.</p>
+<p><strong>Impact analysis.</strong> Open impact analysis from the <code>lh_gold_revenue</code> card, or
+from the <strong>Lineage</strong> option on the item&#39;s details page. It needs write
+permission on the item, which the Admin, Member and Contributor workspace
+roles give. Select <strong>All downstream items</strong>, then <strong>Browse by workspace</strong>.
+Items you can&#39;t access are shown as <strong>Limited access</strong>, without their names.</p>
+<p>Impact analysis lists what reads <code>lh_gold_revenue</code>, including
+<code>sm_gold_revenue</code> if lineage links the Direct Lake model to the lakehouse. If
+the model isn&#39;t listed, add it to your list yourself: the medallion&#39;s gold
+tier names it.</p>
+<p><strong>Notify the owners.</strong> Select <strong>Notify contacts</strong>, describe the change, and
+select <strong>Send</strong>. Fabric emails the contact lists of all the affected
+workspaces, including those you can&#39;t open. Learn&#39;s pages differ on who is on
+a contact list by default: the workspace&#39;s creator or its admins. The SPN
+created <code>dev-fin-revenue</code>, so the email might reach no person. Before you
+send, have a workspace admin add the people who own <code>dev-fin-revenue</code>, or a
+mail-enabled group, under More options &gt; <strong>Workspace settings</strong> &gt;
+<strong>Contact list</strong>. The workspace manifest doesn&#39;t cover the contact list, so
+set it in the UI.</p>
+<p><strong>Merge.</strong> Paste the list of downstream items into the pull request
+description, then merge. The provisioner updates the notebook definition, as
+in challenge 02. Run <code>nb_gold_mlv_revenue</code> once with <code>RunNotebook</code>, as in
+Task 3, so that <code>fact_revenue</code> gets the new column.</p>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> One medallion manifest produces ≥ 3 workspaces, ≥ 3 lakehouses, and ≥ 1
-semantic model, all with correct labels and endorsement.</li>
-<li class="task"><input disabled="" type="checkbox"> Removing the <code>endorsement: Certified</code> line on Gold fails validation.</li>
-<li class="task"><input disabled="" type="checkbox"> The Skill output is captured into <code>items/</code> so drift detection can check it.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>medallion/finance-revenue.yaml</code> passes validation, and a pull request
+that drops <code>endorsement: Certified</code> from a gold item, labels it General
+or removes its <code>Gold</code> tag fails <code>gold-metadata-minimum</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> Bronze, silver and gold hold data, gold refreshes on its 04:00 UTC
+schedule, you&#39;ve recorded who owns each notebook schedule and
+<code>jobs_list-item-schedules</code> shows who owns gold&#39;s schedule.</li>
+<li class="task"><input disabled="" type="checkbox"> After a refresh, the lineage view reports the row that <code>known_region</code>
+dropped, and <code>gold.fact_revenue</code> has no row without a region.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>sm_gold_revenue</code> was created from the files in the repo and reads
+gold in Direct Lake mode.</li>
+<li class="task"><input disabled="" type="checkbox"> Both gold items are Certified and labeled Confidential, and the drift
+report flags an endorsement mismatch until you certify again.</li>
+<li class="task"><input disabled="" type="checkbox"> A branch from <code>medallion-scaffold.yml</code> changes only files under
+<code>items/</code> and <code>medallion/</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> Before the Task 8 change merged, impact analysis listed what reads
+<code>lh_gold_revenue</code>, the pull request description named those items, and
+the people on <code>dev-fin-revenue</code>&#39;s contact list received your
+notification.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li><strong>Templatized variants.</strong> Parameterize the medallion manifest to support
-finance vs. marketing source schemas with one shared template.</li>
-<li><strong>Notebook tests.</strong> Each tier&#39;s transformation notebook gets a companion test
-notebook the validate workflow runs in dry-run mode.</li>
-<li><strong>Cost guardrails.</strong> Tag every medallion item with <code>cost-stream: finance-revenue</code>;
-build a Power BI report in Challenge 07 that breaks down spend per medallion.</li>
+<li><strong>Tag the medallion.</strong> Add a tenant tag named after the medallion to every
+item it lists, and make the validator require it.</li>
+<li><strong>Test the notebooks.</strong> Run the silver logic against the sample rows with
+PySpark in a pull request check.</li>
+<li><strong>Template it.</strong> Turn <code>finance-revenue</code> into a template that the scaffold
+workflow fills in, so every medallion starts from the same files.</li>
+<li><strong>Silver as a view.</strong> Rewrite <code>nb_silver_clean_revenue</code> as a materialized
+lake view in <code>lh_silver_revenue</code>, and compare the lineage.</li>
+<li><strong>Schedules as code.</strong> Create the gold schedule from the provisioner so the
+SPN owns it, have <code>drift.py</code> compare List Item Schedules with the
+medallion&#39;s <code>schedule</code>, and check the <code>.schedules</code> part that challenge 08&#39;s
+Git integration writes.</li>
+<li><strong>Create the model in one call.</strong> Create <code>sm_gold_revenue</code> with
+<code>POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/semanticModels</code>,
+which takes the definition in its request, and compare it with Create Item.</li>
+<li><strong>Schedule across lakehouses.</strong> Once silver is a view, refresh silver and
+gold together from gold&#39;s schedule: turn on <strong>Extended lineage</strong> in the
+schedule configuration and select silver&#39;s lakehouse. Including a lakehouse
+in the refresh needs ReadWrite on it and, if OneLake-based permissions are
+enabled, ReadWrite on the required views.</li>
+<li><strong>Add a report.</strong> Add <code>rpt_gold_revenue</code> over <code>sm_gold_revenue</code> as a
+manifest and definition. Add <code>Report</code> to <code>type</code> in
+<code>schemas/item.schema.json</code>, with a <code>report</code> block whose <code>source</code> names its
+definition folder, add <code>Report: &#39;^rpt_[a-z0-9_]{3,40}$&#39;</code> to <code>namePatterns</code>
+in <code>rules/items.yaml</code> and have the provisioner create it as Task 5 does for
+the semantic model. Challenge 08 needs it, so do it before then.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Event-triggered materialized lake view refresh — <a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/schedule-lineage-run" target="_blank" rel="noopener">Learn</a>. GA route: a time-based schedule.</p>
+</blockquote>
+<ul>
+<li><strong>Refresh on change.</strong> Refresh gold when silver changes instead of at a
+fixed time.</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li>Use the <strong>local MCP</strong> <code>docs_best-practices</code> tool with topic <code>medallion</code> before
-designing your manifest to read the official guidance the Skill follows.</li>
+<li>The local server&#39;s <code>docs_item-definitions</code> shows each item type&#39;s
+definition parts, and <code>docs_best-practices</code> covers long-running operations
+and throttling. Neither has a medallion topic.</li>
+<li>The <code>jobs_</code> tools run as you, aren&#39;t idempotent, and don&#39;t retry or poll.
+List runs or schedules before you submit again, and give a new schedule a
+future start: an enabled schedule with a past start runs at once.</li>
+<li><code>onelake_list-tables</code> and <code>onelake_get-table</code> list the tables the views
+created and show their schemas, without opening a notebook. They don&#39;t
+return rows.</li>
+<li><code>get_item_definition</code> returns each part in Base64. Ask Copilot to decode it
+before comparing it with the repo.</li>
+<li>The Core MCP&#39;s <code>update_item_definition</code> replaces the whole definition. Send
+every part, and commit the same change.</li>
+<li>No MCP tool sets endorsement or tags, changes an existing item&#39;s label or
+runs the scanner. The local server&#39;s <code>core_create-item</code> can set a label
+only when it creates an item. The scripts call REST for tags and the
+scanner, and people apply endorsement and labels.</li>
 </ul>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>The <code>e2e-medallion-architecture</code> skill is composable. If you only need
-Bronze → Silver, call it with just those tiers and skip Gold; your validator
-must allow that shape.</li>
+<li>Ask <code>e2e-medallion-architecture</code> only for the layers you need, and state
+the layout: three schema-enabled lakehouses in one workspace. Tell it to
+write files only: its end-to-end flow otherwise creates the items and runs
+the notebooks.</li>
+<li><code>spark-cli</code> writes view definitions in its authoring mode; ask it for files
+only. Its <code>mlv</code> mode helps you schedule, refresh, monitor and diagnose them.</li>
+<li><code>semantic-model-authoring</code> comes with <code>fabric-skills</code>. Use it for files only,
+let the provisioner create the model, and delete the report scaffold.</li>
+<li><code>onelake-catalog-cli</code>&#39;s audit modes only read. Its dataowner-audit mode
+doesn&#39;t report endorsement or labels. Its admin-audit mode does, but it
+needs a Fabric administrator.</li>
+<li>If the Skills aren&#39;t installed, run these from a terminal:</li>
+</ul>
+<pre><code class="language-bash">copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<h2 id="repository-files">Repository files</h2>
+<p>This challenge extends these files in the repo root:</p>
+<ul>
+<li><code>schemas/item.schema.json</code> and <code>rules/items.yaml</code></li>
+<li><code>scripts/validate_items.py</code>, <code>scripts/provision_items.py</code> and
+<code>scripts/_fabric.py</code></li>
+<li><code>scripts/drift.py</code></li>
+<li><code>.github/workflows/validate.yml</code></li>
+</ul>
+<p>It adds:</p>
+<ul>
+<li><code>medallion/finance-revenue.yaml</code> and <code>schemas/medallion.schema.json</code></li>
+<li><code>workspaces/stg-fin-revenue.yaml</code></li>
+<li>In <code>items/dev-fin-revenue/</code>: <code>lh_gold_revenue.yaml</code>,
+<code>nb_bronze_ingest_revenue.yaml</code> and <code>.py</code>, <code>nb_gold_mlv_revenue.yaml</code> and
+<code>.py</code>, <code>sm_gold_revenue.yaml</code> and <code>sm_gold_revenue.SemanticModel/</code></li>
+<li><code>.github/workflows/medallion-scaffold.yml</code></li>
 </ul>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/e2e-medallion-architecture" target="_blank" rel="noopener">Skills for Fabric — e2e-medallion-architecture</a></li>
-<li><a href="https://learn.microsoft.com/fabric/onelake/onelake-medallion-lakehouse-architecture" target="_blank" rel="noopener">Medallion architecture in Fabric</a></li>
-<li><a href="https://learn.microsoft.com/fabric/governance/endorsement-overview" target="_blank" rel="noopener">Endorsement in Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/overview-materialized-lake-view" target="_blank" rel="noopener">Materialized lake views overview</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/get-started-with-materialized-lake-views" target="_blank" rel="noopener">Get started with materialized lake views</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/refresh-materialized-lake-view" target="_blank" rel="noopener">Refresh materialized lake views</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/schedule-lineage-run" target="_blank" rel="noopener">Schedule a lineage run</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/view-lineage" target="_blank" rel="noopener">Materialized lake view lineage</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/data-quality" target="_blank" rel="noopener">Data quality in materialized lake views</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/job-scheduler" target="_blank" rel="noopener">Job scheduler</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/notebook-public-api" target="_blank" rel="noopener">Notebook public API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/job-scheduler/run-on-demand-item-job" target="_blank" rel="noopener">Run On Demand Item Job REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/job-scheduler/create-item-schedule" target="_blank" rel="noopener">Create Item Schedule REST API</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/semantic-model-definition" target="_blank" rel="noopener">Semantic model definition</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview" target="_blank" rel="noopener">Direct Lake overview</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/endorsement-overview" target="_blank" rel="noopener">Endorsement overview</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/endorsement-promote-certify" target="_blank" rel="noopener">Promote or certify items</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/tags-overview" target="_blank" rel="noopener">Tags in Microsoft Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/metadata-scanning-overview" target="_blank" rel="noopener">Metadata scanning</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/onelake-catalog-explore" target="_blank" rel="noopener">Explore the OneLake catalog</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/lineage" target="_blank" rel="noopener">Lineage in Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/impact-analysis" target="_blank" rel="noopener">Impact analysis</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/workspaces" target="_blank" rel="noopener">Workspaces</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process" target="_blank" rel="noopener">The deployment process</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines" target="_blank" rel="noopener">Lakehouse Git integration and deployment pipelines</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/onelake-medallion-lakehouse-architecture" target="_blank" rel="noopener">Medallion lakehouse architecture</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas" target="_blank" rel="noopener">Lakehouse schemas</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Core MCP tools</a></li>
+<li><a href="doc-mcp-and-skills.html">MCP servers and Skills</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/e2e-medallion-architecture" target="_blank" rel="noopener"><code>e2e-medallion-architecture</code> skill</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/spark-cli" target="_blank" rel="noopener"><code>spark-cli</code> skill</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/semantic-model-authoring" target="_blank" rel="noopener"><code>semantic-model-authoring</code> skill</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric/tree/main/skills/onelake-catalog-cli" target="_blank" rel="noopener"><code>onelake-catalog-cli</code> skill</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-design-the-medallion-manifest">Task 1 — Design the medallion manifest</a><a class="lvl-3" href="#task-2-policy-per-tier-defaults">Task 2 — Policy: per-tier defaults</a><a class="lvl-3" href="#task-3-validator-extension">Task 3 — Validator extension</a><a class="lvl-3" href="#task-4-provisioner-call-the-skill">Task 4 — Provisioner: call the Skill</a><a class="lvl-3" href="#task-5-apply-endorsement-and-labels">Task 5 — Apply endorsement and labels</a><a class="lvl-3" href="#task-6-smoke-test">Task 6 — Smoke test</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-declare-the-medallion">Task 1 — Declare the medallion</a><a class="lvl-3" href="#task-2-validate-the-medallion">Task 2 — Validate the medallion</a><a class="lvl-3" href="#task-3-scaffold-bronze-and-gold">Task 3 — Scaffold bronze and gold</a><a class="lvl-3" href="#task-4-build-gold-as-materialized-lake-views">Task 4 — Build gold as materialized lake views</a><a class="lvl-3" href="#task-5-create-the-semantic-model-from-files">Task 5 — Create the semantic model from files</a><a class="lvl-3" href="#task-6-certify-label-and-audit-gold">Task 6 — Certify, label and audit gold</a><a class="lvl-3" href="#task-7-scaffold-medallions-from-a-workflow">Task 7 — Scaffold medallions from a workflow</a><a class="lvl-3" href="#task-8-check-the-impact-of-a-gold-change">Task 8 — Check the impact of a gold change</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#repository-files">Repository files</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>

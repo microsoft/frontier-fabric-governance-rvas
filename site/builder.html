@@ -119,14 +119,15 @@
 
 
 
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
     const REPO = 'https://github.com/microsoft/frontier-fabric-governance-rvas';
     const PRESETS = {
       express: ['00', '01'],
-      oneday:  ['00', '01', '02', '05'],
-      rvas:    ['00', '01', '02', '04', '05', '07', 'Cap'],
+      oneday:  ['00', '01', '02', '03'],
+      rvas:    ['00', '01', '02', '03', '04', '05', '07', 'Cap'],
       full:    'ALL',
     };
 
@@ -201,7 +202,7 @@
       if (n === 0) return null;
       const onlyFoundation = sel.every((c) => c.id === '00' || c.id === '01');
       if (n <= 2 && onlyFoundation) return { name: 'Express demo', note: 'Execs · architects — narrate an existing run, no hands-on.' };
-      if (n >= 10) return { name: 'Multi-week engagement', note: 'All ten in the real tenant on real workloads.' };
+      if (n >= 10) return { name: 'Multi-week engagement', note: 'In the real tenant on real workloads, with weekly coaching.' };
       if (hasCap || n >= 6) return { name: '2-day RVAS', note: 'Mixed teams of 3–5 — the default delivery.' };
       return { name: '1-day immersion', note: 'Platform + data engineers — a focused subset.' };
     }
@@ -329,7 +330,7 @@
       const { missing, capThin } = missingDependencies(sel);
       if (missing.length || capThin) {
         lines.push('', '> ⚠ Dependencies to confirm: ' +
-          [missing.length ? missing.join(', ') : null, capThin ? 'Capstone needs ≥5 challenges' : null].filter(Boolean).join('; '));
+          [missing.length ? missing.join(', ') : null, capThin ? 'Capstone needs any 5+ challenges' : null].filter(Boolean).join('; '));
       }
       lines.push('', `Shareable plan: ${shareUrl()}`);
       return lines.join('\n');

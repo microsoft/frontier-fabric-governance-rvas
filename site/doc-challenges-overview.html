@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Agentic Governance Blueprint for Fabric — Challenges at a Glance · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="A visual, one-page-per-eye-movement tour of the 10 challenges that make up the Agentic Governance Blueprint for Fabric. Use this deck-style document when introducing the b…">
+  <meta name="description" content="A visual, one-page-per-eye-movement tour of the challenges that make up the Agentic Governance Blueprint for Fabric. Use this deck-style document when introducing the blue…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@
   <header class="container hero hero-compact" data-stage="core">
     <div class="eyebrow"><span class="eyebrow-line"></span>Guides &amp; reference</div>
     <h1 class="doc-h1">Agentic Governance Blueprint for Fabric — Challenges at a Glance</h1>
-    <p class="doc-tagline">A visual, one-page-per-eye-movement tour of the 10 challenges that make up the Agentic Governance Blueprint for Fabric. Use this deck-style document when introducing the b…</p>
+    <p class="doc-tagline">A visual, one-page-per-eye-movement tour of the challenges that make up the Agentic Governance Blueprint for Fabric. Use this deck-style document when introducing the blue…</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/docs/challenges-overview.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -54,7 +54,7 @@
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p>A visual, one-page-per-eye-movement tour of the 10 challenges that make up
+<p>A visual, one-page-per-eye-movement tour of the challenges that make up
 the <strong>Agentic Governance Blueprint for Fabric</strong>. Use this deck-style document
 when introducing the blueprint to customers, sponsors, or new participants.</p>
 </blockquote>
@@ -68,15 +68,20 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
     classDef capstone fill:#6A329F,stroke:#6A329F,color:#fff
 
     C00[&quot;🔐 00 — Setup&lt;br/&gt;Tenant · Identity · MCP · Skills&quot;]:::foundation
-    C01[&quot;📦 01 — Workspace as Code&lt;br/&gt;PR → validate → provision → drift&quot;]:::core
+    C01[&quot;📦 01 — Workspace as code&lt;br/&gt;PR → validate → provision → drift&quot;]:::core
 
-    C02[&quot;🧱 02 — Items as Code&lt;br/&gt;Lakehouses · Notebooks · Warehouses&quot;]:::governed
-    C03[&quot;🌐 03 — Domains, Capacities, Sensitivity&lt;br/&gt;Tenant geography · Purview labels&quot;]:::governed
-    C04[&quot;👥 04 — Access &amp;amp; RBAC Lifecycle&lt;br/&gt;Group-first · Expiring · JIT&quot;]:::governed
-    C05[&quot;🥇 05 — Medallion Bootstrap&lt;br/&gt;Bronze → Silver → Gold in one PR&quot;]:::intelligent
-    C06[&quot;🤖 06 — Data Agent Governance&lt;br/&gt;Allow-listed sources · RAI lint&quot;]:::intelligent
-    C07[&quot;📊 07 — Audit &amp;amp; Observability&lt;br/&gt;Eventhouse · Dashboard · Activator&quot;]:::intelligent
-    C08[&quot;🚀 08 — Deployment Pipelines&lt;br/&gt;dev → stg → prd · rollback&quot;]:::intelligent
+    C02[&quot;🧱 02 — Items as code&lt;br/&gt;Lakehouses · Notebooks · Warehouses&quot;]:::governed
+    C03[&quot;🌐 03 — Domains, capacities and sensitivity labels&lt;br/&gt;Subdomains · Capacities · Item labels&quot;]:::governed
+    C04[&quot;👥 04 — Access &amp;amp; RBAC lifecycle&lt;br/&gt;Group-first · Expiring · JIT&quot;]:::governed
+    C05[&quot;🥇 05 — Medallion architecture bootstrap&lt;br/&gt;Bronze → Silver → Gold in one manifest&quot;]:::intelligent
+    C06[&quot;🤖 06 — Fabric data agent governance&lt;br/&gt;Declared sources · Label clearance · Instruction lint&quot;]:::intelligent
+    C07[&quot;📊 07 — Audit &amp;amp; observability&lt;br/&gt;Eventhouse · Report · Activator&quot;]:::intelligent
+    C08[&quot;🚀 08 — Deployment pipelines&lt;br/&gt;dev → stg → prd · rollback&quot;]:::intelligent
+    C09[&quot;🏷️ 09 — OneLake catalog metadata&lt;br/&gt;Tags · Descriptions · Endorsement&quot;]:::governed
+    C10[&quot;🛡️ 10 — OneLake security as code&lt;br/&gt;Roles · Row and column access · Denied-read test&quot;]:::governed
+    C11[&quot;🚧 11 — Network exfiltration guardrails&lt;br/&gt;Outbound protection · IP rules · External shares&quot;]:::governed
+    C12[&quot;⚙️ 12 — Tenant settings and policies as code&lt;br/&gt;Settings · Capacity overrides · Fabric policies&quot;]:::governed
+    C13[&quot;🧭 13 — Purview Data Governance transition assessment&lt;br/&gt;Inventory · Gap register · Pilot&quot;]:::intelligent
 
     CAP[&quot;🏆 Capstone&lt;br/&gt;One business scenario, end-to-end&quot;]:::capstone
 
@@ -84,11 +89,19 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
     C01 --&gt; C02
     C01 --&gt; C03
     C01 --&gt; C04
+    C01 --&gt; C07
+    C01 --&gt; C11
     C02 --&gt; C05
-    C02 --&gt; C07
-    C02 --&gt; C08
-    C03 --&gt; C06
+    C02 --&gt; C10
+    C03 --&gt; C05
+    C03 --&gt; C12
     C04 --&gt; C06
+    C04 --&gt; C10
+    C04 --&gt; C13
+    C05 --&gt; C08
+    C05 --&gt; C09
+    C08 --&gt; C06
+    C09 --&gt; C13
 
     C02 --&gt; CAP
     C03 --&gt; CAP
@@ -97,12 +110,17 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
     C06 --&gt; CAP
     C07 --&gt; CAP
     C08 --&gt; CAP
+    C09 --&gt; CAP
+    C10 --&gt; CAP
+    C11 --&gt; CAP
+    C12 --&gt; CAP
+    C13 --&gt; CAP
 </code></pre>
 <p><strong>Legend</strong></p>
 <table>
 <thead>
 <tr>
-<th>Colour</th>
+<th>Color</th>
 <th>Layer</th>
 <th>What you get</th>
 </tr>
@@ -120,12 +138,12 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 <tr>
 <td>🟩 Green</td>
 <td><strong>Governed control plane</strong></td>
-<td>Items, domains, labels, RBAC — the &quot;front door&quot; governance</td>
+<td>Items, domains, labels, RBAC, catalog metadata, OneLake security, network rules, and tenant settings — the &quot;front door&quot; governance</td>
 </tr>
 <tr>
 <td>🟧 Orange</td>
 <td><strong>Intelligent governance</strong></td>
-<td>Medallion, agents, observability, promotion</td>
+<td>Medallion, agents, observability, promotion, and the Purview Data Governance transition</td>
 </tr>
 <tr>
 <td>🟪 Purple</td>
@@ -134,7 +152,7 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 </tbody></table>
 <hr>
-<h2 id="2-the-10-challenges-one-card-each">2. The 10 challenges, one card each</h2>
+<h2 id="2-the-challenges-one-card-each">2. The challenges, one card each</h2>
 <h3 id="00-setup">🔐 00 — Setup</h3>
 <blockquote>
 <p>Tenant, identity, and tooling are wired up. The agent can talk to Fabric.</p>
@@ -148,11 +166,11 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </thead>
 <tbody><tr>
 <td><strong>Outcome</strong></td>
-<td>Fabric tenant ready for RVAS (Real Value Acceleration Solutions), SPN federated to GitHub via OIDC, MCP + Skills installed and verified.</td>
+<td>Your tenant is ready for workspace-as-code. A private copy of this repository signs in to Fabric as a least-privilege service principal through OpenID Connect (OIDC), with no stored secret, and Copilot CLI has the Fabric MCP servers and Skills working. The copy also holds a baseline of your tenant settings.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
-<td>90–120 min</td>
+<td>120–150 min</td>
 </tr>
 <tr>
 <td><strong>Depends on</strong></td>
@@ -164,7 +182,7 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 </tbody></table>
 <hr>
-<h3 id="01-workspace-as-code">📦 01 — Workspace as Code</h3>
+<h3 id="01-workspace-as-code">📦 01 — Workspace as code</h3>
 <blockquote>
 <p>Nothing exists in the tenant unless a YAML manifest for it lives in <code>main</code>.</p>
 </blockquote>
@@ -177,7 +195,7 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </thead>
 <tbody><tr>
 <td><strong>Outcome</strong></td>
-<td>Workspaces created, updated, and decommissioned exclusively via Pull Requests. Drift detected nightly.</td>
+<td>Your Fabric workspaces are created and changed only through pull requests against YAML manifests, and a daily drift check reports changes made anywhere else.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
@@ -193,7 +211,7 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 </tbody></table>
 <hr>
-<h3 id="02-items-as-code">🧱 02 — Items as Code</h3>
+<h3 id="02-items-as-code">🧱 02 — Items as code</h3>
 <blockquote>
 <p>Governance reaches inside the workspace: every lakehouse, notebook, warehouse is declared.</p>
 </blockquote>
@@ -210,7 +228,7 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
-<td>120–180 min</td>
+<td>150–210 min</td>
 </tr>
 <tr>
 <td><strong>Depends on</strong></td>
@@ -218,13 +236,13 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 <tr>
 <td><strong>Customer value</strong></td>
-<td>Declared lakehouse ownership instead of &quot;mystery lakehouses&quot;; column-naming and secret-hygiene rules enforced at PR time.</td>
+<td>Declared lakehouse ownership instead of &quot;mystery lakehouses&quot;; item-naming and secret-hygiene rules enforced at PR time.</td>
 </tr>
 </tbody></table>
 <hr>
-<h3 id="03-domains-capacities-sensitivity">🌐 03 — Domains, Capacities, Sensitivity</h3>
+<h3 id="03-domains-capacities-and-sensitivity-labels">🌐 03 — Domains, capacities and sensitivity labels</h3>
 <blockquote>
-<p>Every workspace lands in the right domain, on the right capacity, with the right label.</p>
+<p>Every workspace lands in the right subdomain and on the right capacity, and its items carry the right label.</p>
 </blockquote>
 <table>
 <thead>
@@ -235,11 +253,11 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </thead>
 <tbody><tr>
 <td><strong>Outcome</strong></td>
-<td>Domains and capacities as code; sensitivity labels applied at provision time; label-promotion review flow.</td>
+<td>Every workspace sits in the subdomain and on the capacity its manifest declares, and only a PR changes either. Its items carry at least the label the manifest declares, applied by a domain default label or by people with label rights, and a nightly scan proves it. Production runs on its own capacity, both capacities have surge protection, Finance&#39;s domain admins choose who certifies Finance items, and a DLP policy for Highly Confidential items runs in simulation mode.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
-<td>120–180 min</td>
+<td>180–240 min</td>
 </tr>
 <tr>
 <td><strong>Depends on</strong></td>
@@ -251,7 +269,7 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 </tbody></table>
 <hr>
-<h3 id="04-access-rbac-lifecycle">👥 04 — Access &amp; RBAC Lifecycle</h3>
+<h3 id="04-access-rbac-lifecycle">👥 04 — Access &amp; RBAC lifecycle</h3>
 <blockquote>
 <p>Group-first, expiring assignments, JIT break-glass, quarterly access reviews.</p>
 </blockquote>
@@ -264,11 +282,11 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </thead>
 <tbody><tr>
 <td><strong>Outcome</strong></td>
-<td>Role assignments declared in <code>access/</code>; quarterly review workflow auto-opens PRs; break-glass paper-trail.</td>
+<td>Role assignments and workspace identities declared in <code>access/</code>; a quarterly review PR or issue per workspace that also lists OneLake security role members and item shares; break-glass grants that expire on their own; an alert a week before a time-bound grant expires.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
-<td>120–180 min</td>
+<td>150–210 min</td>
 </tr>
 <tr>
 <td><strong>Depends on</strong></td>
@@ -280,9 +298,9 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 </tbody></table>
 <hr>
-<h3 id="05-medallion-bootstrap">🥇 05 — Medallion Bootstrap</h3>
+<h3 id="05-medallion-architecture-bootstrap">🥇 05 — Medallion architecture bootstrap</h3>
 <blockquote>
-<p>One PR scaffolds a fully governed Bronze / Silver / Gold lakehouse set.</p>
+<p>One manifest declares a governed bronze, silver, and gold medallion, checked on every pull request.</p>
 </blockquote>
 <table>
 <thead>
@@ -293,25 +311,25 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </thead>
 <tbody><tr>
 <td><strong>Outcome</strong></td>
-<td>Per-tier sensitivity floors, endorsement, owners, schedules — produced by the <code>e2e-medallion-architecture</code> skill and captured back into manifests.</td>
+<td>One manifest declares the bronze, silver and gold layers of <code>dev-fin-revenue</code>: three lakehouses, the notebooks that fill them, gold materialized lake views and a Direct Lake semantic model. Validation blocks a gold item below the gold metadata minimum, constraints check gold&#39;s rows at each refresh, schedules keep gold current, and the drift report audits endorsement. Impact analysis shows what reads gold before a change to it merges.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
-<td>180–240 min</td>
+<td>240–330 min</td>
 </tr>
 <tr>
 <td><strong>Depends on</strong></td>
-<td>00, 01, 02</td>
+<td>00, 01, 02, 03</td>
 </tr>
 <tr>
 <td><strong>Customer value</strong></td>
-<td>Governed medallion setup through one PR, with tier-specific rules.</td>
+<td>Governed medallion declared in one manifest, with tier-specific rules.</td>
 </tr>
 </tbody></table>
 <hr>
-<h3 id="06-fabric-data-agent-governance">🤖 06 — Fabric Data Agent Governance</h3>
+<h3 id="06-fabric-data-agent-governance">🤖 06 — Fabric data agent governance</h3>
 <blockquote>
-<p>Natural-language Q&amp;A agents, but only over allow-listed sources with RAI-linted instructions.</p>
+<p>Natural-language Q&amp;A agents, but only over declared sources the agent is cleared to read, with linted instructions.</p>
 </blockquote>
 <table>
 <thead>
@@ -322,23 +340,23 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </thead>
 <tbody><tr>
 <td><strong>Outcome</strong></td>
-<td>Agent manifests gate data sources by sensitivity, RAI-lint catches refusal/scope gaps, drift detects out-of-band instruction edits.</td>
+<td>Production data agents exist only as reviewed manifests. Validation blocks undeclared sources and sources labeled above the agent&#39;s clearance, drift reports unmanaged agents, and the repo keeps dated reviews of the AI tenant settings.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
-<td>180–240 min</td>
+<td>210–300 min</td>
 </tr>
 <tr>
 <td><strong>Depends on</strong></td>
-<td>00, 01, 02, 03, 04</td>
+<td>00, 01, 02, 03, 04, 05, 08</td>
 </tr>
 <tr>
 <td><strong>Customer value</strong></td>
-<td>Business-user self-service Q&amp;A with source allow-lists and RAI instruction checks.</td>
+<td>Business-user self-service Q&amp;A over declared sources, with dated reviews of the AI tenant settings.</td>
 </tr>
 </tbody></table>
 <hr>
-<h3 id="07-audit-observability">📊 07 — Audit &amp; Observability</h3>
+<h3 id="07-audit-observability">📊 07 — Audit &amp; observability</h3>
 <blockquote>
 <p>Every governance event lands in an Eventhouse, surfaces in Power BI, trips Activator alerts.</p>
 </blockquote>
@@ -351,23 +369,23 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </thead>
 <tbody><tr>
 <td><strong>Outcome</strong></td>
-<td>KQL governance store, near-real-time ingestion of GitHub + Fabric activity, &quot;Governance Health&quot; dashboard, anomaly reflexes.</td>
+<td>GitHub and Fabric governance events land in one Eventhouse, <code>eh_gov_audit</code>. A Governance Health report shows pull request throughput, provisioning, drift, Fabric item changes and access. Activator emails the governance team when a control slips, a new external data share appears or a capacity becomes overloaded.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
-<td>240–300 min</td>
+<td>390–480 min</td>
 </tr>
 <tr>
 <td><strong>Depends on</strong></td>
-<td>00, 01, 02</td>
+<td>00, 01</td>
 </tr>
 <tr>
 <td><strong>Customer value</strong></td>
-<td>Visible governance events; SLOs around PR throughput, drift, label coverage.</td>
+<td>Governance events in one place, with alerts when a control slips.</td>
 </tr>
 </tbody></table>
 <hr>
-<h3 id="08-deployment-pipelines">🚀 08 — Deployment Pipelines</h3>
+<h3 id="08-deployment-pipelines">🚀 08 — Deployment pipelines</h3>
 <blockquote>
 <p>dev → stg → prd promotion via Fabric pipelines, gated by PR labels and the same environment approval.</p>
 </blockquote>
@@ -380,7 +398,65 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </thead>
 <tbody><tr>
 <td><strong>Outcome</strong></td>
-<td>Pipelines as code; label-driven promotion; <code>revert/prd</code> rollback flow with a post-mortem PR.</td>
+<td>Pipeline declared in <code>pipelines/</code>; label-driven promotion of the medallion to stg, then to prd after a <code>production</code> approval; rollback by reverting the merge and promoting the revert; per-stage shortcuts through a variable library.</td>
+</tr>
+<tr>
+<td><strong>Duration</strong></td>
+<td>300–420 min</td>
+</tr>
+<tr>
+<td><strong>Depends on</strong></td>
+<td>00, 01, 02, 03, 05</td>
+</tr>
+<tr>
+<td><strong>Customer value</strong></td>
+<td>Repeatable, auditable production releases with a rollback flow.</td>
+</tr>
+</tbody></table>
+<hr>
+<h3 id="09-onelake-catalog-metadata">🏷️ 09 — OneLake catalog metadata</h3>
+<blockquote>
+<p>Set tags and descriptions from manifests and audit endorsement.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Outcome</strong></td>
+<td>Tag taxonomy and item metadata as code; endorsement audited from the scanner; a PR check for metadata coverage.</td>
+</tr>
+<tr>
+<td><strong>Duration</strong></td>
+<td>120–180 min</td>
+</tr>
+<tr>
+<td><strong>Depends on</strong></td>
+<td>00, 01, 02, 03, 05</td>
+</tr>
+<tr>
+<td><strong>Customer value</strong></td>
+<td>An accurate OneLake catalog, now that Fabric holds the metadata people use to find and trust data.</td>
+</tr>
+</tbody></table>
+<hr>
+<h3 id="10-onelake-security-as-code">🛡️ 10 — OneLake security as code</h3>
+<blockquote>
+<p>Manage OneLake data access roles from manifests and prove a denied read fails.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Outcome</strong></td>
+<td>OneLake security roles declared in YAML, applied from a merged PR with an ETag, tested with a denied read, and checked for drift.</td>
 </tr>
 <tr>
 <td><strong>Duration</strong></td>
@@ -388,11 +464,98 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 <tr>
 <td><strong>Depends on</strong></td>
-<td>00, 01, 02</td>
+<td>00, 01, 02, 04</td>
 </tr>
 <tr>
 <td><strong>Customer value</strong></td>
-<td>Repeatable, auditable production releases with a rollback flow.</td>
+<td>Table, row, and column access kept in one reviewed place, with a test that proves it holds.</td>
+</tr>
+</tbody></table>
+<hr>
+<h3 id="11-network-exfiltration-guardrails">🚧 11 — Network exfiltration guardrails</h3>
+<blockquote>
+<p>Block unapproved data movement and prove each control with a failed copy.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Outcome</strong></td>
+<td>Outbound access protection, inbound IP rules and the external data share allow list declared in YAML; a tenant share audit; a decision on tenant-level Private Link.</td>
+</tr>
+<tr>
+<td><strong>Duration</strong></td>
+<td>180–240 min</td>
+</tr>
+<tr>
+<td><strong>Depends on</strong></td>
+<td>00, 01</td>
+</tr>
+<tr>
+<td><strong>Customer value</strong></td>
+<td>Data kept from leaving through notebooks, shortcuts, and shares, with evidence that each block works.</td>
+</tr>
+</tbody></table>
+<hr>
+<h3 id="12-tenant-settings-and-policies-as-code">⚙️ 12 — Tenant settings and policies as code</h3>
+<blockquote>
+<p>Manage tenant settings from YAML, catch portal drift, and block unapproved item types.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Outcome</strong></td>
+<td>Tenant settings and capacity overrides applied from YAML; a nightly drift report; a Fabric policy that blocks an item type.</td>
+</tr>
+<tr>
+<td><strong>Duration</strong></td>
+<td>120–180 min</td>
+</tr>
+<tr>
+<td><strong>Depends on</strong></td>
+<td>00, 01, 03</td>
+</tr>
+<tr>
+<td><strong>Customer value</strong></td>
+<td>Every tenant-wide switch reviewed in a PR, and portal changes noticed.</td>
+</tr>
+</tbody></table>
+<hr>
+<h3 id="13-purview-data-governance-transition-assessment">🧭 13 — Purview Data Governance transition assessment</h3>
+<blockquote>
+<p>Inventory Purview Data Governance, sort it into four buckets, and pilot one domain in Fabric.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Outcome</strong></td>
+<td>An inventory, a gap register with owners and decisions, a steward RACI and a one-domain pilot.</td>
+</tr>
+<tr>
+<td><strong>Duration</strong></td>
+<td>180–240 min</td>
+</tr>
+<tr>
+<td><strong>Depends on</strong></td>
+<td>00, 01, 02, 03, 04, 05, 09</td>
+</tr>
+<tr>
+<td><strong>Customer value</strong></td>
+<td>A decision on what moves to Fabric, what stays in Purview, and what needs a bridge before 2027-11-12.</td>
 </tr>
 </tbody></table>
 <hr>
@@ -438,20 +601,25 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
     end
     subgraph L2[&quot;Layer 2 · Core loop&quot;]
         direction TB
-        F01[&quot;01 — Workspace as Code&quot;]:::core
+        F01[&quot;01 — Workspace as code&quot;]:::core
     end
     subgraph L3[&quot;Layer 3 · Governed control plane&quot;]
         direction TB
         F02[&quot;02 — Items&quot;]:::governed
-        F03[&quot;03 — Domains/Capacities/Labels&quot;]:::governed
+        F03[&quot;03 — Domains, capacities and labels&quot;]:::governed
         F04[&quot;04 — Access &amp;amp; RBAC&quot;]:::governed
+        F09[&quot;09 — Catalog metadata&quot;]:::governed
+        F10[&quot;10 — OneLake security&quot;]:::governed
+        F11[&quot;11 — Network guardrails&quot;]:::governed
+        F12[&quot;12 — Tenant settings&quot;]:::governed
     end
     subgraph L4[&quot;Layer 4 · Intelligent governance&quot;]
         direction TB
         F05[&quot;05 — Medallion&quot;]:::intelligent
-        F06[&quot;06 — Data Agents&quot;]:::intelligent
-        F07[&quot;07 — Audit &amp;amp; Observability&quot;]:::intelligent
-        F08[&quot;08 — Deployment Pipelines&quot;]:::intelligent
+        F06[&quot;06 — Data agents&quot;]:::intelligent
+        F07[&quot;07 — Audit &amp;amp; observability&quot;]:::intelligent
+        F08[&quot;08 — Deployment pipelines&quot;]:::intelligent
+        F13[&quot;13 — Purview transition&quot;]:::intelligent
     end
 
     L1 --&gt; L2 --&gt; L3 --&gt; L4
@@ -471,7 +639,7 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 <tr>
 <td><strong>Least-privilege controls on production data</strong></td>
-<td>04 (RBAC) + 03 (sensitivity) + 06 (agents)</td>
+<td>04 (RBAC) + 10 (OneLake security) + 03 (sensitivity) + 06 (agents)</td>
 </tr>
 <tr>
 <td><strong>Faster medallion delivery for new business lines</strong></td>
@@ -479,7 +647,7 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 </tr>
 <tr>
 <td><strong>Target: audit pack for regulators in &lt; 1 day</strong></td>
-<td>07 (KQL store + dashboard)</td>
+<td>07 (KQL store + report)</td>
 </tr>
 <tr>
 <td><strong>Repeatable, reversible production releases</strong></td>
@@ -494,6 +662,22 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 <td>03 + 07</td>
 </tr>
 <tr>
+<td><strong>Find and trust data in the OneLake catalog</strong></td>
+<td>09 + 03</td>
+</tr>
+<tr>
+<td><strong>Block data exfiltration</strong></td>
+<td>11</td>
+</tr>
+<tr>
+<td><strong>Review every tenant-wide switch</strong></td>
+<td>12 + 00 (settings baseline)</td>
+</tr>
+<tr>
+<td><strong>Plan the move off Purview Data Governance before 2027-11-12</strong></td>
+<td>13 + 09</td>
+</tr>
+<tr>
 <td><strong>No long-lived secrets in CI/CD</strong></td>
 <td>00 (OIDC) — runs through all challenges</td>
 </tr>
@@ -501,40 +685,56 @@ when introducing the blueprint to customers, sponsors, or new participants.</p>
 <hr>
 <h2 id="5-suggested-adoption-paths">5. Suggested adoption paths</h2>
 <p>Pick the path that matches your starting point. All paths start with
-Challenges 00 and 01.</p>
+challenges 00 and 01. The <a href="doc-persona-training-plan.html">persona training plan</a>
+adds the Learn training and certification for each path&#39;s persona.</p>
 <h3 id="path-a-regulated-enterprise-governance-first">Path A — Regulated enterprise, governance-first</h3>
 <pre><code class="language-mermaid">flowchart LR
     A0([&quot;00&lt;br/&gt;Setup&quot;]) --&gt; A1([&quot;01&lt;br/&gt;Workspaces&quot;])
-    A1 --&gt; A3([&quot;03&lt;br/&gt;Domains·Labels&quot;])
+    A1 --&gt; A11([&quot;11&lt;br/&gt;Network&quot;])
+    A11 --&gt; A3([&quot;03&lt;br/&gt;Domains·Labels&quot;])
     A3 --&gt; A4([&quot;04&lt;br/&gt;RBAC&quot;])
     A4 --&gt; A7([&quot;07&lt;br/&gt;Audit&quot;])
-    A7 --&gt; AC([&quot;Capstone&quot;])
+    A7 --&gt; A2([&quot;02&lt;br/&gt;Items&quot;])
+    A2 --&gt; A5([&quot;05&lt;br/&gt;Medallion&quot;])
+    A5 --&gt; A9([&quot;09&lt;br/&gt;Catalog&quot;])
+    A9 --&gt; A13([&quot;13&lt;br/&gt;Transition&quot;])
+    A13 --&gt; AC([&quot;Capstone&quot;])
 </code></pre>
 <p><strong>Story:</strong> &quot;We need to prove control before we scale workloads.&quot;
-Skips items/medallion until the control plane is hardened.</p>
+Takes items and the medallion (02 and 05) once the control plane is hardened, then catalogs them (09) and runs the Purview transition assessment (13).</p>
 <h3 id="path-b-data-platform-team-delivery-first">Path B — Data-platform team, delivery-first</h3>
 <pre><code class="language-mermaid">flowchart LR
     B0([&quot;00&lt;br/&gt;Setup&quot;]) --&gt; B1([&quot;01&lt;br/&gt;Workspaces&quot;])
     B1 --&gt; B2([&quot;02&lt;br/&gt;Items&quot;])
-    B2 --&gt; B5([&quot;05&lt;br/&gt;Medallion&quot;])
+    B2 --&gt; B3([&quot;03&lt;br/&gt;Domains·Labels&quot;])
+    B3 --&gt; B5([&quot;05&lt;br/&gt;Medallion&quot;])
     B5 --&gt; B8([&quot;08&lt;br/&gt;Pipelines&quot;])
     B8 --&gt; BC([&quot;Capstone&quot;])
+    BC -. second wave .-&gt; B4([&quot;04&lt;br/&gt;RBAC&quot;])
+    B4 --&gt; B10([&quot;10&lt;br/&gt;OneLake security&quot;])
+    B10 --&gt; B7([&quot;07&lt;br/&gt;Audit&quot;])
 </code></pre>
 <p><strong>Story:</strong> &quot;We need to ship a governed medallion stack for a new business line by Q-end.&quot;
-Adds RBAC and audit in a second wave.</p>
+Takes 03 before 05, which uses its finance domain, and adds access (04 and 10) and audit (07) in a second wave.</p>
 <h3 id="path-c-ai-forward-enterprise">Path C — AI-forward enterprise</h3>
 <pre><code class="language-mermaid">flowchart LR
     C0([&quot;00&lt;br/&gt;Setup&quot;]) --&gt; C1([&quot;01&lt;br/&gt;Workspaces&quot;])
     C1 --&gt; C2([&quot;02&lt;br/&gt;Items&quot;])
     C2 --&gt; C3([&quot;03&lt;br/&gt;Labels&quot;])
-    C3 --&gt; C4([&quot;04&lt;br/&gt;RBAC&quot;])
-    C4 --&gt; C6([&quot;06&lt;br/&gt;Data Agents&quot;])
+    C3 --&gt; C12([&quot;12&lt;br/&gt;Tenant settings&quot;])
+    C12 --&gt; C4([&quot;04&lt;br/&gt;RBAC&quot;])
+    C4 --&gt; C10([&quot;10&lt;br/&gt;OneLake security&quot;])
+    C10 --&gt; C5([&quot;05&lt;br/&gt;Medallion&quot;])
+    C5 --&gt; C8([&quot;08&lt;br/&gt;Pipelines&quot;])
+    C8 --&gt; C6([&quot;06&lt;br/&gt;Data Agents&quot;])
     C6 --&gt; CC([&quot;Capstone&quot;])
 </code></pre>
 <p><strong>Story:</strong> &quot;We want governed Copilot-style Q&amp;A over our data, and we need the
-guardrails <em>before</em> the first agent ships.&quot;</p>
-<h3 id="path-d-full-blueprint-2-day-rvas">Path D — Full blueprint (2-day RVAS)</h3>
-<p>00 → 01 → (02 + 03 + 04 in parallel by sub-teams) → (05 + 07 + 08 in parallel) → 06 → Capstone</p>
+guardrails <em>before</em> the first agent ships.&quot;
+Takes 05 and 08 before 06, which needs the gold lakehouse and semantic model in <code>prd-fin-revenue</code>.</p>
+<h3 id="path-d-full-blueprint-multi-week">Path D — Full blueprint (multi-week)</h3>
+<p>00 → 01 → (02 + 03 + 04 + 11 in parallel by sub-teams) → (05 + 07 + 10 + 12 in parallel) → 08 → (06 + 09) → 13 → Capstone</p>
+<p>For a week-by-week plan, see section 4.3 of the <a href="doc-delivery-guide.html">delivery guide</a>.</p>
 <hr>
 <h2 id="6-skills-challenges-matrix">6. Skills × Challenges matrix</h2>
 <table>
@@ -550,10 +750,15 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <th align="center">06</th>
 <th align="center">07</th>
 <th align="center">08</th>
+<th align="center">09</th>
+<th align="center">10</th>
+<th align="center">11</th>
+<th align="center">12</th>
+<th align="center">13</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>Fabric Core MCP</strong> (remote)</td>
+<td><strong>Fabric Core MCP Server</strong> (remote)</td>
 <td align="center">✅</td>
 <td align="center">✅</td>
 <td align="center">✅</td>
@@ -561,35 +766,102 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <td align="center">✅</td>
 <td align="center">✅</td>
 <td align="center">✅</td>
-<td align="center"></td>
 <td align="center">✅</td>
-</tr>
-<tr>
-<td><strong>Fabric local MCP</strong> (docs / OneLake)</td>
 <td align="center">✅</td>
-<td align="center"></td>
 <td align="center">✅</td>
-<td align="center"></td>
-<td align="center"></td>
 <td align="center">✅</td>
-<td align="center"></td>
+<td align="center">✅</td>
 <td align="center">✅</td>
 <td align="center">✅</td>
 </tr>
 <tr>
-<td><code>spark-authoring-cli</code></td>
+<td><strong>Fabric MCP Server</strong> (local)</td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✳️</td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><strong>Hosted OneLake MCP</strong> (Preview)</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✳️</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+</tr>
+<tr>
+<td><strong>Data Warehouse MCP</strong> (Preview)</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center">✅</td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center">✅</td>
+</tr>
+<tr>
+<td><strong>Microsoft MCP Server for IT Admins</strong> (optional)</td>
+<td align="center">✳️</td>
+<td align="center">✳️</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✳️</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 </tr>
 <tr>
-<td><code>spark-operations-cli</code></td>
+<td><code>onelake-catalog-cli</code></td>
+<td align="center">✅</td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center">✅</td>
+<td align="center">✅</td>
+<td align="center">✳️</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center">✅</td>
+</tr>
+<tr>
+<td><code>search-consumption-cli</code></td>
+<td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
@@ -599,21 +871,16 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center">✳️</td>
-</tr>
-<tr>
-<td><code>sqldw-authoring-cli</code></td>
 <td align="center"></td>
-<td align="center"></td>
-<td align="center">✅</td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center">✅</td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 </tr>
 <tr>
-<td><code>sqldw-operations-cli</code></td>
+<td><code>fabric-policies-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
@@ -623,9 +890,12 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center">✳️</td>
+<td align="center">✅</td>
+<td align="center"></td>
 </tr>
 <tr>
-<td><code>eventhouse-authoring-cli</code></td>
+<td><code>deployment-pipelines-authoring-cli</code></td>
+<td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
@@ -635,9 +905,14 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <td align="center"></td>
 <td align="center">✅</td>
 <td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
 </tr>
 <tr>
-<td><code>eventhouse-consumption-cli</code></td>
+<td><code>git-integration-operations-cli</code></td>
+<td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
@@ -647,9 +922,14 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <td align="center"></td>
 <td align="center">✅</td>
 <td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
 </tr>
 <tr>
-<td><code>eventstream-authoring-cli</code></td>
+<td><code>variable-library-cli</code></td>
+<td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
@@ -659,41 +939,9 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <td align="center"></td>
 <td align="center">✅</td>
 <td align="center"></td>
-</tr>
-<tr>
-<td><code>powerbi-authoring-cli</code></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
-<td align="center">✳️</td>
-<td align="center"></td>
-<td align="center">✅</td>
-<td align="center"></td>
-<td align="center">✅</td>
-<td align="center"></td>
-</tr>
-<tr>
-<td><code>powerbi-consumption-cli</code></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center">✳️</td>
-<td align="center"></td>
-<td align="center"></td>
-</tr>
-<tr>
-<td><code>activator-authoring-cli</code></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center">✳️</td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center">✅</td>
 <td align="center"></td>
 </tr>
 <tr>
@@ -707,9 +955,189 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><code>spark-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✳️</td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center">✅</td>
+</tr>
+<tr>
+<td><code>sqldw-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+</tr>
+<tr>
+<td><code>sqldb-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><code>eventhouse-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><code>eventstream-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><code>activator-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><code>semantic-model-authoring</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✳️</td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><code>powerbi-report-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✳️</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><code>fabriciq</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+</tr>
+<tr>
+<td><code>ontology-cli</code></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center">✳️</td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
+<td align="center"></td>
 </tr>
 <tr>
 <td><strong>GitHub Actions + OIDC</strong></td>
+<td align="center">✅</td>
+<td align="center">✅</td>
+<td align="center">✅</td>
+<td align="center">✅</td>
+<td align="center">✅</td>
 <td align="center">✅</td>
 <td align="center">✅</td>
 <td align="center">✅</td>
@@ -726,26 +1154,20 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center">✅</td>
+<td align="center">✳️</td>
 <td align="center"></td>
-<td align="center"></td>
-<td align="center">✅</td>
-<td align="center">✅</td>
-<td align="center"></td>
-</tr>
-<tr>
-<td><strong>Microsoft Graph MCP</strong></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
+<td align="center">✳️</td>
 <td align="center">✳️</td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
 <td align="center"></td>
+<td align="center"></td>
+<td align="center">✅</td>
 </tr>
 </tbody></table>
 <p>✅ = used in core tasks · ✳️ = used in stretch goals / optional paths</p>
+<p>Every Skill in the table comes with the <code>fabric-skills</code> plugin, except <code>powerbi-report-cli</code>, which comes with <code>powerbi-authoring</code>. <a href="doc-mcp-and-skills.html"><code>docs/mcp-and-skills.md</code></a> gives each server&#39;s status and how to add it.</p>
 <hr>
 <h2 id="7-what-done-looks-like-maturity-journey">7. What &quot;done&quot; looks like — maturity journey</h2>
 <pre><code class="language-mermaid">timeline
@@ -754,14 +1176,16 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
         Day 0 : Empty tenant, ad-hoc ClickOps
     section After 00 + 01
         Week 1 : Identity wired, OIDC live&lt;br/&gt;Workspaces created via PR&lt;br/&gt;Drift detected nightly
-    section After 02 + 03 + 04
-        Week 3 : Items, domains, labels, RBAC&lt;br/&gt;all flow through PRs&lt;br/&gt;Quarterly access reviews automated
-    section After 05 + 08
-        Week 5 : Medallion bootstrap as a single PR&lt;br/&gt;dev → stg → prd promotion via pipelines&lt;br/&gt;Rollback in minutes
-    section After 06 + 07
-        Week 7 : Governed Data Agents live&lt;br/&gt;Real-time governance dashboard&lt;br/&gt;Activator alerts on anomalies
+    section After 02 + 03 + 04 + 11
+        Week 3 : Items, domains, labels, RBAC, and network rules&lt;br/&gt;all flow through PRs&lt;br/&gt;Quarterly access reviews automated
+    section After 05 + 07 + 10 + 12
+        Week 5 : Medallion declared in one manifest&lt;br/&gt;Governance report and Activator alerts&lt;br/&gt;OneLake security roles and tenant settings as code
+    section After 08 + 06 + 09
+        Week 7 : dev → stg → prd promotion via pipelines&lt;br/&gt;Rollback by reverting the merge&lt;br/&gt;Governed data agents live&lt;br/&gt;Catalog metadata as code
+    section After 13
+        Week 8 : Purview Data Governance inventory and gap register&lt;br/&gt;One domain piloted in Fabric
     section Capstone
-        Week 8 : One business scenario&lt;br/&gt;delivered end-to-end&lt;br/&gt;through the customer&#39;s own governance plane
+        Week 9 : One business scenario&lt;br/&gt;delivered end-to-end&lt;br/&gt;through the customer&#39;s own governance plane
 </code></pre>
 <hr>
 <h2 id="8-talking-points-for-executive-briefings">8. Talking points for executive briefings</h2>
@@ -771,16 +1195,16 @@ guardrails <em>before</em> the first agent ships.&quot;</p>
 item, role assignment, label, agent, and promotion is a YAML file in Git,
 reviewed via Pull Request, applied by a service principal with no long-lived
 secrets. AI agents help authors and reviewers move faster — they never bypass
-the gate. The blueprint covers 10 challenges that take a team from an empty
-tenant to a fully governed control plane in under two days.&quot;</em></p>
+the gate. The blueprint&#39;s challenges take a team from an empty
+tenant to a fully governed control plane over several weeks.&quot;</em></p>
 </blockquote>
 <p>When you have <strong>3 minutes</strong>, add:</p>
 <ul>
 <li><strong>Identity</strong> is federated (OIDC) — no client secrets anywhere in CI/CD.</li>
 <li><strong>The validator</strong> uses the same code path locally and in CI.</li>
 <li><strong>Drift</strong> runs nightly; out-of-band changes surface as GitHub issues.</li>
-<li><strong>Skills for Fabric</strong> support medallion, eventhouse, Power BI, and
-Activator tasks within the PR workflow.</li>
+<li><strong>Skills for Fabric</strong> support medallion, eventhouse, Power BI, Activator,
+catalog, and deployment pipeline tasks within the PR workflow.</li>
 <li><strong>Customer feedback</strong> becomes PRs that add or adapt challenges after each
 delivery.</li>
 </ul>
@@ -821,10 +1245,34 @@ delivery.</li>
 <td>Fabric / governance terms</td>
 <td><a href="doc-glossary.html"><code>docs/glossary.md</code></a></td>
 </tr>
+<tr>
+<td>The one-time tenant and repository setup</td>
+<td><a href="doc-setup.html"><code>docs/setup.md</code></a></td>
+</tr>
+<tr>
+<td>Challenge order, Learn training, and certifications by persona</td>
+<td><a href="doc-persona-training-plan.html"><code>docs/persona-training-plan.md</code></a></td>
+</tr>
+<tr>
+<td>The naming, organization, and access-group rules</td>
+<td><a href="doc-governance-rules.html"><code>docs/governance-rules.md</code></a></td>
+</tr>
+<tr>
+<td>The Microsoft 365 declarative agent (legacy option)</td>
+<td><a href="doc-m365-agent.html"><code>docs/m365-agent.md</code></a></td>
+</tr>
+<tr>
+<td>The Copilot Studio agent runbook</td>
+<td><a href="doc-copilot-studio-agent.html"><code>docs/copilot-studio-agent.md</code></a></td>
+</tr>
+<tr>
+<td>The governance agent&#39;s Azure deployment record</td>
+<td><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/docs/deployment-handoff.md" target="_blank" rel="noopener"><code>docs/deployment-handoff.md</code></a></td>
+</tr>
 </tbody></table>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#1-the-blueprint-in-one-picture">1. The blueprint in one picture</a><a class="lvl-2" href="#2-the-10-challenges-one-card-each">2. The 10 challenges, one card each</a><a class="lvl-3" href="#00-setup">🔐 00 — Setup</a><a class="lvl-3" href="#01-workspace-as-code">📦 01 — Workspace as Code</a><a class="lvl-3" href="#02-items-as-code">🧱 02 — Items as Code</a><a class="lvl-3" href="#03-domains-capacities-sensitivity">🌐 03 — Domains, Capacities, Sensitivity</a><a class="lvl-3" href="#04-access-rbac-lifecycle">👥 04 — Access &amp;amp; RBAC Lifecycle</a><a class="lvl-3" href="#05-medallion-bootstrap">🥇 05 — Medallion Bootstrap</a><a class="lvl-3" href="#06-fabric-data-agent-governance">🤖 06 — Fabric Data Agent Governance</a><a class="lvl-3" href="#07-audit-observability">📊 07 — Audit &amp;amp; Observability</a><a class="lvl-3" href="#08-deployment-pipelines">🚀 08 — Deployment Pipelines</a><a class="lvl-3" href="#capstone-end-to-end-integration">🏆 Capstone — End-to-end integration</a><a class="lvl-2" href="#3-the-four-governance-layers">3. The four governance layers</a><a class="lvl-2" href="#4-customer-outcomes-mapped-to-challenges">4. Customer outcomes mapped to challenges</a><a class="lvl-2" href="#5-suggested-adoption-paths">5. Suggested adoption paths</a><a class="lvl-3" href="#path-a-regulated-enterprise-governance-first">Path A — Regulated enterprise, governance-first</a><a class="lvl-3" href="#path-b-data-platform-team-delivery-first">Path B — Data-platform team, delivery-first</a><a class="lvl-3" href="#path-c-ai-forward-enterprise">Path C — AI-forward enterprise</a><a class="lvl-3" href="#path-d-full-blueprint-2-day-rvas">Path D — Full blueprint (2-day RVAS)</a><a class="lvl-2" href="#6-skills-challenges-matrix">6. Skills × Challenges matrix</a><a class="lvl-2" href="#7-what-done-looks-like-maturity-journey">7. What &amp;quot;done&amp;quot; looks like — maturity journey</a><a class="lvl-2" href="#8-talking-points-for-executive-briefings">8. Talking points for executive briefings</a><a class="lvl-2" href="#9-pointers-for-deeper-reading">9. Pointers for deeper reading</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#1-the-blueprint-in-one-picture">1. The blueprint in one picture</a><a class="lvl-2" href="#2-the-challenges-one-card-each">2. The challenges, one card each</a><a class="lvl-3" href="#00-setup">🔐 00 — Setup</a><a class="lvl-3" href="#01-workspace-as-code">📦 01 — Workspace as code</a><a class="lvl-3" href="#02-items-as-code">🧱 02 — Items as code</a><a class="lvl-3" href="#03-domains-capacities-and-sensitivity-labels">🌐 03 — Domains, capacities and sensitivity labels</a><a class="lvl-3" href="#04-access-rbac-lifecycle">👥 04 — Access &amp;amp; RBAC lifecycle</a><a class="lvl-3" href="#05-medallion-architecture-bootstrap">🥇 05 — Medallion architecture bootstrap</a><a class="lvl-3" href="#06-fabric-data-agent-governance">🤖 06 — Fabric data agent governance</a><a class="lvl-3" href="#07-audit-observability">📊 07 — Audit &amp;amp; observability</a><a class="lvl-3" href="#08-deployment-pipelines">🚀 08 — Deployment pipelines</a><a class="lvl-3" href="#09-onelake-catalog-metadata">🏷️ 09 — OneLake catalog metadata</a><a class="lvl-3" href="#10-onelake-security-as-code">🛡️ 10 — OneLake security as code</a><a class="lvl-3" href="#11-network-exfiltration-guardrails">🚧 11 — Network exfiltration guardrails</a><a class="lvl-3" href="#12-tenant-settings-and-policies-as-code">⚙️ 12 — Tenant settings and policies as code</a><a class="lvl-3" href="#13-purview-data-governance-transition-assessment">🧭 13 — Purview Data Governance transition assessment</a><a class="lvl-3" href="#capstone-end-to-end-integration">🏆 Capstone — End-to-end integration</a><a class="lvl-2" href="#3-the-four-governance-layers">3. The four governance layers</a><a class="lvl-2" href="#4-customer-outcomes-mapped-to-challenges">4. Customer outcomes mapped to challenges</a><a class="lvl-2" href="#5-suggested-adoption-paths">5. Suggested adoption paths</a><a class="lvl-3" href="#path-a-regulated-enterprise-governance-first">Path A — Regulated enterprise, governance-first</a><a class="lvl-3" href="#path-b-data-platform-team-delivery-first">Path B — Data-platform team, delivery-first</a><a class="lvl-3" href="#path-c-ai-forward-enterprise">Path C — AI-forward enterprise</a><a class="lvl-3" href="#path-d-full-blueprint-multi-week">Path D — Full blueprint (multi-week)</a><a class="lvl-2" href="#6-skills-challenges-matrix">6. Skills × Challenges matrix</a><a class="lvl-2" href="#7-what-done-looks-like-maturity-journey">7. What &amp;quot;done&amp;quot; looks like — maturity journey</a><a class="lvl-2" href="#8-talking-points-for-executive-briefings">8. Talking points for executive briefings</a><a class="lvl-2" href="#9-pointers-for-deeper-reading">9. Pointers for deeper reading</a></nav></aside>
       </div>
     </div>
   </main>

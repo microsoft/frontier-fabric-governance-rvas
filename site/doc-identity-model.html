@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Identity model · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="This model gates production writes to Fabric on a merged, human-reviewed PR and environment approval. Read-only PR checks and drift detection use separate">
+  <meta name="description" content="One app registration, gh-fabric-workspace-provisioner, is the only identity this repository uses to change Fabric. It writes only in the provision workflow, after a review…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -43,7 +43,7 @@
   <header class="container hero hero-compact" data-stage="core">
     <div class="eyebrow"><span class="eyebrow-line"></span>Guides &amp; reference</div>
     <h1 class="doc-h1">Identity model</h1>
-    <p class="doc-tagline">This model gates production writes to Fabric on a merged, human-reviewed PR and environment approval. Read-only PR checks and drift detection use separate</p>
+    <p class="doc-tagline">One app registration, gh-fabric-workspace-provisioner, is the only identity this repository uses to change Fabric. It writes only in the provision workflow, after a review…</p>
     <div class="hero-actions">
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/docs/identity-model.md" target="_blank" rel="noopener">View source ↗</a>
       <a class="btn btn-ghost" href="docs.html">All docs</a>
@@ -53,166 +53,218 @@
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
-<p>This model gates production writes to Fabric on a merged, human-reviewed PR
-and environment approval. Read-only PR checks and drift detection use separate
-GitHub subjects. Every challenge in the RVAS (Real Value Acceleration Solutions)
-program uses the same model.</p>
+<p>One app registration, <code>gh-fabric-workspace-provisioner</code>, is the only identity this repository uses to change Fabric. It writes only in the <code>provision</code> workflow, after a reviewed pull request merges to <code>main</code> and an approver releases the <code>production</code> environment. The <code>validate</code> and <code>drift</code> workflows only read, and each signs in to the same app with its own federated credential. <a href="#pull-request-runs">Pull request runs</a> explains what that means for pull requests. Every challenge in the RVAS (Real Value Acceleration Solutions) program uses this model.</p>
 <h2 id="actors">Actors</h2>
 <table>
 <thead>
 <tr>
 <th>Actor</th>
 <th>What it is</th>
-<th>Why it exists</th>
+<th>Role</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><strong>RVAS participant</strong></td>
-<td>Human with a Microsoft Entra ID account in the tenant</td>
-<td>Opens PRs, reviews PRs, asks the agent questions</td>
+<td>Participant</td>
+<td>A person with a Microsoft Entra ID account in the tenant</td>
+<td>Opens and reviews pull requests, and asks the agent questions</td>
 </tr>
 <tr>
-<td><strong><code>gh-fabric-workspace-provisioner</code></strong></td>
-<td>Entra app registration (service principal)</td>
-<td>The <em>only</em> identity allowed to write to Fabric in production</td>
+<td><code>gh-fabric-workspace-provisioner</code></td>
+<td>The Entra app registration and its service principal</td>
+<td>The identity every workflow signs in as</td>
 </tr>
 <tr>
-<td><strong><code>sg-fabric-workspace-provisioner</code></strong></td>
-<td>Entra security group containing the SPN</td>
-<td>The unit of grant for Fabric tenant settings</td>
+<td><code>sg-fabric-workspace-provisioner</code></td>
+<td>An Entra security group that contains the service principal</td>
+<td>Receives the tenant settings and the capacity Contributor permissions</td>
 </tr>
 <tr>
-<td><strong>GitHub Actions runner</strong></td>
-<td>Self-hosted or hosted runner</td>
-<td>Executes validate/provision/drift workflows</td>
+<td><code>fabric-gov</code></td>
+<td>A self-hosted GitHub Actions runner with that label</td>
+<td>Runs the <code>validate</code>, <code>provision</code> and <code>drift</code> workflows</td>
 </tr>
 <tr>
-<td><strong>Reviewer (CODEOWNERS)</strong></td>
-<td>Human or team listed in <code>.github/CODEOWNERS</code></td>
-<td>Required PR approver before merge</td>
+<td>Code owner</td>
+<td>A user or team listed in <code>.github/CODEOWNERS</code></td>
+<td>Approves pull requests before they merge</td>
 </tr>
 <tr>
-<td><strong>Environment approver</strong></td>
-<td>Human(s) on the GitHub <code>production</code> environment</td>
-<td>Manual gate between merge and provision</td>
+<td>Environment approver</td>
+<td>A required reviewer on the <code>production</code> environment</td>
+<td>Releases each provisioning run after the merge</td>
+</tr>
+<tr>
+<td>Entra administrator</td>
+<td>A person who can grant admin consent for Microsoft Graph application permissions</td>
+<td>Creates the app, the group and the federated credentials, and grants the Graph permissions</td>
+</tr>
+<tr>
+<td>Fabric and capacity administrators</td>
+<td>People in your organization</td>
+<td>Turn on the tenant settings and grant the capacity permissions. The service principal never holds these roles.</td>
 </tr>
 </tbody></table>
 <h2 id="trust-chain">Trust chain</h2>
-<pre><code>                ┌──────────────────────┐
-                │ Participant          │
-                └──────────┬───────────┘
-                           │ opens / approves PR
-                           ▼
-                ┌──────────────────────┐
-                │ GitHub Actions       │
-                │ (validate / provision)│
-                └──────────┬───────────┘
-                           │ federated OIDC token
-                           ▼
-                ┌──────────────────────┐
-                │ Microsoft Entra ID   │
-                │ token exchange       │
-                └──────────┬───────────┘
-                           │ Bearer access token
-                           ▼
-                ┌──────────────────────┐
-                │ Fabric / Power BI    │
-                │ REST APIs            │
-                └──────────────────────┘
+<pre><code class="language-text">┌───────────────────────────────┐
+│ Participant                   │
+└───────────────┬───────────────┘
+                │ opens and reviews pull requests,
+                │ approves production runs
+                ▼
+┌───────────────────────────────┐
+│ GitHub Actions on fabric-gov  │
+│ validate, provision, drift    │
+└───────────────┬───────────────┘
+                │ GitHub OIDC token
+                ▼
+┌───────────────────────────────┐
+│ Microsoft Entra ID            │
+│ token exchange                │
+└───────────────┬───────────────┘
+                │ access tokens
+                ▼
+┌───────────────────────────────┐
+│ Fabric REST APIs              │
+│ Microsoft Graph               │
+└───────────────────────────────┘
 </code></pre>
-<p>No long-lived secrets exist anywhere in the chain. The SPN never holds a client
-secret; GitHub trades its short-lived OIDC token for a Fabric access token at
-runtime.</p>
-<h2 id="federated-credential-design">Federated credential design</h2>
-<p>The SPN has <strong>three</strong> federated credentials, one per allowed GitHub subject:</p>
+<p>No step uses a client secret or certificate. In <code>provision</code> and <code>drift</code>, and in <code>validate</code> when <code>LIVE_CHECKS</code> is <code>true</code>, <code>azure/login</code> signs the Azure CLI in to the app with the job&#39;s short-lived GitHub OIDC token. <code>DefaultAzureCredential</code> in the scripts then gets Fabric and Microsoft Graph tokens from that session.</p>
+<h2 id="federated-credentials">Federated credentials</h2>
+<p>The app has one federated credential per workflow:</p>
 <table>
 <thead>
 <tr>
-<th>Purpose</th>
-<th>Subject claim</th>
-<th>When it fires</th>
+<th>Workflow</th>
+<th>Entity type</th>
+<th>Subject</th>
+<th>When it runs</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Read-only checks during PR</td>
-<td><code>repo:&lt;org&gt;/&lt;repo&gt;:pull_request</code></td>
-<td><code>validate.yml</code> on <code>pull_request</code></td>
+<td><code>validate</code></td>
+<td>Pull request</td>
+<td><code>&lt;prefix&gt;:pull_request</code></td>
+<td>On each pull request that changes <code>workspaces/</code>, <code>rules/</code>, <code>schemas/</code>, <code>scripts/</code> or <code>validate.yml</code></td>
 </tr>
 <tr>
-<td>Drift detection</td>
-<td><code>repo:&lt;org&gt;/&lt;repo&gt;:ref:refs/heads/main</code></td>
-<td>nightly <code>drift.yml</code></td>
+<td><code>provision</code></td>
+<td>Environment <code>production</code></td>
+<td><code>&lt;prefix&gt;:environment:production</code></td>
+<td>After a push to <code>main</code> that changes <code>workspaces/</code>, <code>rules/</code>, <code>scripts/</code> or <code>provision.yml</code>, or a manual run, once an approver releases <code>production</code></td>
 </tr>
 <tr>
-<td>Write to Fabric in prod</td>
-<td><code>repo:&lt;org&gt;/&lt;repo&gt;:environment:production</code></td>
-<td><code>provision.yml</code> only after the environment is approved</td>
+<td><code>drift</code></td>
+<td>Branch <code>main</code></td>
+<td><code>&lt;prefix&gt;:ref:refs/heads/main</code></td>
+<td>Daily at 03:17 UTC, or a manual run from <code>main</code></td>
 </tr>
 </tbody></table>
-<p>Audience is always <code>api://AzureADTokenExchange</code>.</p>
-<h2 id="required-fabric-tenant-settings">Required Fabric tenant settings</h2>
-<p>These are toggled in <strong>Fabric Admin Portal → Tenant settings</strong> and scoped to
-the security group <code>sg-fabric-workspace-provisioner</code>. For setup steps,
-see <a href="doc-setup.html"><code>docs/setup.md</code></a>.</p>
+<p><code>&lt;prefix&gt;</code> is <code>repo:&lt;owner&gt;@&lt;owner-id&gt;/&lt;repo&gt;@&lt;repo-id&gt;</code> if your repository uses GitHub&#39;s immutable subjects, and <code>repo:&lt;owner&gt;/&lt;repo&gt;</code> if it doesn&#39;t. Repositories created, renamed or transferred after 2026-07-15 use immutable subjects, and older ones can opt in. All three use the audience <code>api://AzureADTokenExchange</code>. <a href="doc-setup.html#add-the-federated-credentials">One-time setup</a> shows how to add them.</p>
+<h2 id="pull-request-runs">Pull request runs</h2>
+<p>The <code>validate</code> job has <code>id-token: write</code> and signs in when <code>LIVE_CHECKS</code> is <code>true</code>. GitHub runs the workflow and scripts as they are in the pull request, so anyone who can push a branch to your repository can change them to sign in whatever <code>LIVE_CHECKS</code> says. They then act as <code>gh-fabric-workspace-provisioner</code>, with every permission the service principal holds, before anyone reviews the change and without the <code>production</code> approval.</p>
+<p>To close that gap, choose one of these:</p>
 <ul>
-<li><strong>Service principals can use Fabric APIs</strong></li>
-<li><strong>Service principals can access read-only admin APIs</strong></li>
-<li><strong>Service principals can access admin APIs used for updates</strong></li>
-<li><strong>Create workspaces</strong> — restrict to <code>sg-fabric-workspace-provisioner</code> (+ break-glass admin)</li>
-<li><strong>Allow service principals to create and use profiles</strong> (only if your scenario needs it)</li>
+<li>Give pull request runs their own app. Register a second app with only the pull request federated credential. Add it to its own security group in &quot;Service principals can call Fabric public APIs&quot;, and grant it <code>GroupMember.Read.All</code> (or <code>Group.Read.All</code>). Give it no capacity or workspace roles, and keep it out of <code>sg-fabric-workspace-provisioner</code>. Then remove the pull request credential from <code>gh-fabric-workspace-provisioner</code>, and in your copy of <code>validate.yml</code> set <code>client-id</code> to a repository variable that holds the second app&#39;s client ID.</li>
+<li>Don&#39;t add the pull request credential, and leave <code>LIVE_CHECKS</code> at <code>false</code>, the default. <code>validate</code> then skips the sign-in step and needs no token. With <code>true</code> and no credential, the sign-in step fails and the job carries on. The live checks then report &quot;live check skipped&quot; warnings instead of running.</li>
 </ul>
-<h2 id="roles-assigned-to-the-spn">Roles assigned to the SPN</h2>
+<p>Either way, limit the <code>production</code> environment&#39;s deployments to <code>main</code>, as <a href="doc-setup.html#configure-the-repository">One-time setup</a> says. A pull request run then can&#39;t use that environment or its credential, even with an approval (<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags" target="_blank" rel="noopener">Deployments and environments</a>).</p>
+<p>All three workflows also share the <code>fabric-gov</code> runner, so code from a pull request runs on the machine that later runs <code>provision</code>. GitHub warns that self-hosted runners &quot;can be persistently compromised by untrusted code in a workflow&quot; and should almost never be used for public repositories (<a href="https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners" target="_blank" rel="noopener">Secure use reference</a>). Keep your copy of this repository private, or give <code>validate</code> a runner of its own.</p>
+<p>In a lab where everyone who can push to the repository is trusted, one app with all three credentials is enough.</p>
+<h2 id="tenant-settings">Tenant settings</h2>
+<p><code>sg-fabric-workspace-provisioner</code> is enabled in four tenant settings:</p>
 <table>
 <thead>
 <tr>
-<th>Role</th>
-<th>Granted at</th>
+<th>Setting</th>
+<th>Why the service principal needs it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Service principals can create workspaces, connections, and deployment pipelines</td>
+<td><code>provision.py</code> creates workspaces. Off by default in new tenants.</td>
+</tr>
+<tr>
+<td>Service principals can call Fabric public APIs</td>
+<td>Every Fabric call the scripts make. Some Learn pages still use the older name &quot;Service principals can use Fabric APIs&quot; for this setting or the one above.</td>
+</tr>
+<tr>
+<td>Service principals can access read-only admin APIs</td>
+<td><code>drift.py</code> lists workspaces and their access. Challenge 03 also uses it for the <a href="https://learn.microsoft.com/fabric/governance/metadata-scanning-overview" target="_blank" rel="noopener">scanner APIs</a> (Power BI admin API; no Fabric API yet).</td>
+</tr>
+<tr>
+<td>Service principals can access admin APIs used for updates</td>
+<td>Fabric admin APIs that change data, such as assigning workspaces to domains. Challenge 00 turns it on. The shipped scripts don&#39;t use it. Challenge 03 uses it for the domain APIs.</td>
+</tr>
+</tbody></table>
+<p>The two admin API settings let the service principal, which isn&#39;t a Fabric administrator, call the admin APIs that support service principals. The group also needs <strong>Create workspaces</strong>, because the Create Workspace API checks it. A Fabric administrator turns these on in <strong>OneLake catalog</strong> &gt; <strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>, or in the Admin portal where Govern isn&#39;t available. <a href="doc-setup.html#turn-on-the-tenant-settings">One-time setup</a> has the steps.</p>
+<h2 id="what-the-service-principal-holds">What the service principal holds</h2>
+<table>
+<thead>
+<tr>
+<th>Grant</th>
+<th>Where</th>
 <th>Used for</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>Fabric Administrator</td>
-<td>Microsoft 365 Admin Center → Roles</td>
-<td>Domain assignment, admin APIs, tenant-wide listings</td>
+<td>Membership of <code>sg-fabric-workspace-provisioner</code></td>
+<td>Microsoft Entra ID</td>
+<td>The tenant settings above</td>
 </tr>
 <tr>
-<td>Capacity Admin</td>
-<td>Each in-scope Fabric capacity</td>
-<td><code>assignToCapacity</code>, capacity scale ops</td>
+<td>Contributor permissions, through the group</td>
+<td>Each capacity in <code>approvedCapacities</code></td>
+<td>Creating workspaces on a capacity and assigning workspaces to it</td>
 </tr>
 <tr>
-<td>Member of MIP label publishing scope</td>
-<td>Microsoft Purview → Information Protection</td>
-<td>Applying sensitivity labels via API</td>
+<td>Admin role</td>
+<td>Each workspace it manages. It gets this role automatically on workspaces it creates.</td>
+<td>Assigning the capacity and adding the owners from the manifest</td>
+</tr>
+<tr>
+<td><code>GroupMember.Read.All</code> (or <code>Group.Read.All</code>) and <code>User.Read.All</code></td>
+<td>Microsoft Graph application permissions, with admin consent</td>
+<td>Checking that owner groups exist and looking up owner users&#39; object IDs</td>
 </tr>
 </tbody></table>
-<h2 id="what-participants-don39t-get">What participants <em>don&#39;t</em> get</h2>
+<p>If a call returns 401 or 403, the scripts stop and report it. They never read either as &quot;not found&quot;. <a href="doc-troubleshooting.html#sign-in-and-permissions">Troubleshooting</a> lists the usual causes.</p>
+<h2 id="what-it-never-gets">What it never gets</h2>
 <ul>
-<li>Direct Fabric Administrator role.</li>
-<li>Owner of the SPN.</li>
-<li>Ability to push to <code>main</code> (branch-protected; only Actions can push).</li>
-<li>Ability to bypass the <code>production</code> environment gate.</li>
+<li>The Fabric administrator role or a capacity administrator role.</li>
+<li>Power BI or Fabric API permissions that need admin consent, such as <code>Tenant.ReadWrite.All</code>. Admin APIs reject a service principal that has them.</li>
+<li>A place in a sensitivity label publishing policy. <a href="doc-setup.html#keep-the-service-principal-out-of-admin-roles">Keep the service principal out of admin roles</a> explains how items get labeled instead.</li>
+<li>A client secret or certificate.</li>
 </ul>
-<h2 id="day-2-changes-you39ll-do-during-the-rvas">Day-2 changes you&#39;ll do during the RVAS</h2>
-<p>For each new resource type (items, domains, agents…), extend the SPN&#39;s
-permissions through these steps rather than adding raw API scopes:</p>
+<h2 id="what-participants-dont-get">What participants don&#39;t get</h2>
+<ul>
+<li>Ownership of the app registration, which would let them add a credential to it.</li>
+<li>Direct pushes to <code>main</code>. Branch protection requires a reviewed pull request.</li>
+<li>A provisioning run without an environment approver. <a href="#pull-request-runs">Pull request runs</a> covers a way around that gate and how to close it.</li>
+</ul>
+<h2 id="day-2-changes">Day-2 changes</h2>
+<p>When a challenge needs the service principal to do more:</p>
 <ol>
-<li>Add a new federated credential subject if it needs its own environment.</li>
-<li>Add new Fabric tenant settings to the same security group.</li>
-<li>Document the change in the relevant challenge&#39;s <code>challenge.md</code>.</li>
+<li>Turn on the tenant setting it needs for <code>sg-fabric-workspace-provisioner</code>. Don&#39;t add Power BI or Fabric API permissions to the app.</li>
+<li>If a new workflow job uses its own environment, add a federated credential for that environment&#39;s subject, and limit the environment&#39;s deployments to <code>main</code>, as for <code>production</code> (<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags" target="_blank" rel="noopener">Deployments and environments</a>).</li>
+<li>Record the change in that challenge&#39;s <code>challenge.md</code>.</li>
 </ol>
-<p>If you ever need to grant a <em>human</em> the ability to do something the SPN does,
-add them to a security group that holds those grants — do not edit the SPN.</p>
+<p>To give a person one of the service principal&#39;s abilities, grant it to a security group they&#39;re in. Don&#39;t change the service principal for them.</p>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://learn.microsoft.com/azure/active-directory/workload-identities/workload-identity-federation-create-trust" target="_blank" rel="noopener">Workload identity federation for GitHub Actions</a></li>
-<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-service-principals" target="_blank" rel="noopener">Power BI / Fabric service principals</a></li>
-<li><a href="https://learn.microsoft.com/fabric/admin/roles" target="_blank" rel="noopener">Fabric admin role</a></li>
-<li><a href="https://learn.microsoft.com/purview/sensitivity-labels" target="_blank" rel="noopener">Microsoft Purview information protection scope</a></li>
+<li><a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust" target="_blank" rel="noopener">Create a trust relationship between an app and an external identity provider</a></li>
+<li><a href="https://docs.github.com/en/actions/concepts/security/openid-connect" target="_blank" rel="noopener">OpenID Connect</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-developer" target="_blank" rel="noopener">Developer admin settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis" target="_blank" rel="noopener">Enable service principal authentication for admin APIs</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/identity-support" target="_blank" rel="noopener">Identity support for logging into the Microsoft Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/roles" target="_blank" rel="noopener">Understand Microsoft Fabric admin roles</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/capacity-settings" target="_blank" rel="noopener">Manage your Fabric capacity</a></li>
+<li><a href="https://learn.microsoft.com/graph/permissions-reference" target="_blank" rel="noopener">Microsoft Graph permissions reference</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments" target="_blank" rel="noopener">Deployments and environments</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/secure-use" target="_blank" rel="noopener">Secure use reference</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#actors">Actors</a><a class="lvl-2" href="#trust-chain">Trust chain</a><a class="lvl-2" href="#federated-credential-design">Federated credential design</a><a class="lvl-2" href="#required-fabric-tenant-settings">Required Fabric tenant settings</a><a class="lvl-2" href="#roles-assigned-to-the-spn">Roles assigned to the SPN</a><a class="lvl-2" href="#what-participants-don39t-get">What participants don&amp;#39;t get</a><a class="lvl-2" href="#day-2-changes-you39ll-do-during-the-rvas">Day-2 changes you&amp;#39;ll do during the RVAS</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#actors">Actors</a><a class="lvl-2" href="#trust-chain">Trust chain</a><a class="lvl-2" href="#federated-credentials">Federated credentials</a><a class="lvl-2" href="#pull-request-runs">Pull request runs</a><a class="lvl-2" href="#tenant-settings">Tenant settings</a><a class="lvl-2" href="#what-the-service-principal-holds">What the service principal holds</a><a class="lvl-2" href="#what-it-never-gets">What it never gets</a><a class="lvl-2" href="#what-participants-dont-get">What participants don&amp;#39;t get</a><a class="lvl-2" href="#day-2-changes">Day-2 changes</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>

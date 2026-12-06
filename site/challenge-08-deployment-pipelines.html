@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Challenge 08 — Deployment pipelines &amp; cross-environment promotion · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: items promote dev → stg → prd through Fabric deployment pipelines, gated by PR labels and the same production environment approval as Challenge 01.">
+  <meta name="description" content="Outcome: a merged PR reaches stg-fin-revenue, then prd-fin-revenue, only through the finance-revenue deployment pipeline. A label on the merged PR starts each promotion, a…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -45,161 +45,1366 @@
     <h1 class="doc-h1">Challenge 08 — Deployment pipelines &amp; cross-environment promotion</h1>
     <p class="doc-tagline">dev → stg → prd promotion via Fabric pipelines, gated by PR labels and the same environment approval.</p>
     <div class="doc-meta">
-      <span class="dm">⏱ <b>180–240 min</b></span>
-      <span class="dm">depends <b>00, 01, 02</b></span>
+      <span class="dm">⏱ <b>300–420 min</b></span>
+      <span class="dm">depends <b>00, 01, 02, 03, 05</b></span>
     </div>
-    <div class="doc-tags"><span class="tag">pipelines</span><span class="tag">promotion</span><span class="tag">rollback</span></div>
+    <div class="doc-tags"><span class="tag">pipelines</span><span class="tag">promotion</span><span class="tag">rollback</span><span class="tag">variable libraries</span><span class="tag">Git</span></div>
     <div class="hero-actions">
       <a class="btn btn-primary" href="builder.html#sel=08">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/08-deployment-pipelines/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-07-audit-observability.html">← 07 · Audit &amp; Observability</a><a href="challenge-capstone.html">Cap · Capstone — End-to-end integration →</a></div>
+    <div class="doc-nav"><a href="challenge-07-audit-observability.html">← 07 · Audit &amp; observability</a><a href="challenge-09-onelake-catalog-metadata.html">09 · OneLake catalog metadata →</a></div>
   </header>
   <main>
     <div class="container">
       <div class="doc-layout">
         <article class="prose">
 <blockquote>
-<p><strong>Outcome:</strong> items promote dev → stg → prd through <strong>Fabric deployment
-pipelines</strong>, gated by PR labels and the same <code>production</code> environment approval
-as Challenge 01.</p>
+<p><strong>Outcome:</strong> a merged PR reaches <code>stg-fin-revenue</code>, then <code>prd-fin-revenue</code>,
+only through the <code>finance-revenue</code> deployment pipeline. A label on the merged
+PR starts each promotion, and prd also needs an approval and proof that stg
+holds the same merge. A rollback is a revert of the merge, promoted the same
+way.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Use Fabric deployment pipelines to promote items instead of moving them manually
-between workspaces in the portal. Reuse the PR review, OIDC authentication, and
-environment gate from Challenge 01 when &quot;going to prod&quot;.</p>
+<p>Copying items between workspaces by hand leaves no review, no audit trail and
+no way back. This challenge gives the finance revenue medallion one route to
+production. Only <code>dev-fin-revenue</code> connects to Git, and it changes only through
+PRs to <code>main</code>. Feature work happens in a branched workspace,
+<code>sbx-fin-revenue-feature</code>, which is never promoted. <code>stg-fin-revenue</code> and
+<code>prd-fin-revenue</code> get content only from the deployment pipeline. dev and stg
+run on <code>contosononprodf2</code>, and prd runs on <code>contosoprodf4</code>.</p>
+<p>Fabric has no workspace snapshot to restore. A deploy copies item definitions,
+not data, so Git is the history, and a rollback is a revert that you promote
+like any other change.</p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Model Fabric deployment pipelines as code.</li>
-<li>Trigger a stage promotion (<code>dev → stg</code>, <code>stg → prd</code>) from a PR label.</li>
-<li>Reuse the <code>production</code> GitHub environment as the manual gate for prod
-promotions.</li>
-<li>Implement a rollback flow (<code>revert/prd</code>) that re-applies the previous
-successful state.</li>
+<li>Connect only <code>dev-fin-revenue</code> to Git, change it only through PRs, and do
+feature work in a branched sandbox that&#39;s never promoted.</li>
+<li>Declare the pipeline in <code>pipelines/finance-revenue.yaml</code> and validate it
+before merge, with production rules keyed on the manifests&#39; <code>environment</code>
+field.</li>
+<li>Promote a merged PR with a label, signing in with OIDC through a <code>staging</code>
+and a <code>production</code> environment, and prove that stg holds the same merge
+before prd gets it.</li>
+<li>Point the semantic model in each stage at its own lakehouse with a
+parameter rule that a stage admin owns.</li>
+<li>Roll back by reverting the merge, and state what a revert can&#39;t undo.</li>
+<li>Check each stage from chat with the Fabric MCP servers, and run Git and
+pipeline operations with the <code>git-integration-operations-cli</code> and
+<code>deployment-pipelines-authoring-cli</code> Skills.</li>
+<li>Tell what Git and a deploy carry from what each stage keeps, set the
+active value set of each stage&#39;s variable library with the
+<code>variable-library-cli</code> Skill, and give each stage one deploy route.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Challenges 00–02 complete.</li>
-<li>For each pipeline you intend to model, you have a dev / stg / prd workspace
-trio under repo management.</li>
+<li><p>Challenges <a href="challenge-00-setup.html">00</a>,
+<a href="challenge-01-workspace-as-code.html">01</a>,
+<a href="challenge-02-items-as-code.html">02</a>,
+<a href="challenge-03-domains-capacities-sensitivity.html">03</a> and
+<a href="challenge-05-medallion-bootstrap.html">05</a> complete. The SPN&#39;s group,
+<code>sg-fabric-workspace-provisioner</code>, is enabled in the four tenant settings
+from challenge 00:</p>
+<ul>
+<li>Service principals can create workspaces, connections, and deployment pipelines</li>
+<li>Service principals can call Fabric public APIs</li>
+<li>Service principals can access read-only admin APIs</li>
+<li>Service principals can access admin APIs used for updates</li>
 </ul>
+<p>For new customers, the first setting is off by default
+(<a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-developer#service-principals-can-create-workspaces-connections-and-deployment-pipelines" target="_blank" rel="noopener">Learn</a>)
+and the second is on
+(<a href="https://learn.microsoft.com/fabric/admin/service-admin-portal-developer#service-principals-can-call-fabric-public-apis" target="_blank" rel="noopener">Learn</a>).
+A Fabric administrator finds them in OneLake catalog &gt; Govern &gt;
+Configurations &gt; Tenant settings
+(<a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis#enable-service-principal-authentication" target="_blank" rel="noopener">Learn</a>).
+Where Govern hasn&#39;t rolled out yet, use Settings &gt; Admin portal &gt; Tenant
+settings
+(<a href="https://learn.microsoft.com/fabric/admin/about-tenant-settings#how-to-get-to-the-tenant-settings" target="_blank" rel="noopener">Learn</a>).</p>
+</li>
+<li><p>The same administrator enables these settings for the people who connect,
+update and branch out from dev
+(<a href="https://learn.microsoft.com/fabric/admin/git-integration-admin-settings" target="_blank" rel="noopener">Learn</a>):</p>
+<ul>
+<li>Users can create Fabric items (<a href="https://learn.microsoft.com/fabric/cicd/git-integration/git-get-started#fabric-prerequisites" target="_blank" rel="noopener">Learn</a>)</li>
+<li>Users can synchronize workspace items with their Git repositories</li>
+<li>Users can sync workspace items with GitHub repositories</li>
+<li>Users can export workspace items with applied sensitivity labels to Git repositories</li>
+<li>Create workspaces, which branching out to a new workspace needs
+(<a href="https://learn.microsoft.com/fabric/cicd/git-integration/git-get-started#fabric-prerequisites" target="_blank" rel="noopener">Learn</a>)</li>
+</ul>
+</li>
+<li><p>The SPN isn&#39;t a Fabric administrator or a capacity admin, has no
+admin-consent required permissions for Fabric or Power BI
+(<a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis#how-to-check-if-your-app-has-admin-consent-required-permissions" target="_blank" rel="noopener">Learn</a>)
+and isn&#39;t in any label publishing policy.
+It has Contributor permissions on both capacities and is Admin of
+<code>dev-fin-revenue</code>, <code>stg-fin-revenue</code> and <code>prd-fin-revenue</code>. It becomes an
+admin of the pipeline by creating it.</p>
+</li>
+<li><p>The stage admin groups, <code>grp_fabric_stg_fin_admin</code> and
+<code>grp_fabric_prd_fin_admin</code>, are security groups. Microsoft 365 groups can&#39;t
+be pipeline admins.</p>
+</li>
+<li><p>From 2027-02-28, users without read and write permission on a workspace&#39;s
+items can&#39;t use Git integration on it
+(<a href="https://learn.microsoft.com/fabric/cicd/git-integration/git-integration-process#permissions" target="_blank" rel="noopener">Learn</a>).
+From the same date, in a workspace whose items carry sensitivity labels with
+protection policies, users also need read and write permission on all its
+items to deploy to it or assign it to certain pipeline stages
+(<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process#permissions" target="_blank" rel="noopener">Learn</a>).
+Today, protection policies don&#39;t integrate with Fabric CI/CD: deployment
+pipelines and Git integration use only workspace permissions
+(<a href="https://learn.microsoft.com/fabric/governance/protection-policies-overview#considerations-and-limitations" target="_blank" rel="noopener">Learn</a>).
+If a protection policy covers these workspaces, see the protection policy
+stretch goal before 2027-02-28.</p>
+</li>
+<li><p>Challenge 00&#39;s GitHub Enterprise Cloud organization supports branch limits
+and required reviewers on environments in private repositories
+(<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags" target="_blank" rel="noopener">Deployments and environments</a>).</p>
+</li>
+<li><p>A manifest in <code>workspaces/</code> for each stage, in challenge 01&#39;s format:
+<code>dev-fin-revenue.yaml</code> from <a href="challenge-02-items-as-code.html">challenge 02</a>,
+<code>stg-fin-revenue.yaml</code> from
+<a href="challenge-05-medallion-bootstrap.html">challenge 05</a> and
+<code>prd-fin-revenue.yaml</code> from Task 3 of
+<a href="challenge-03-domains-capacities-sensitivity.html">challenge 03</a>. If prd&#39;s
+isn&#39;t merged yet, merge Task 3&#39;s manifest with <code>capacity: contosoprodf4</code>, as
+challenge 03&#39;s Task 9 says.</p>
+</li>
+<li><p><code>dev-fin-revenue</code> holds the medallion from challenges 02 and 05:
+<code>lh_bronze_revenue</code>, <code>lh_silver_revenue</code>, <code>lh_gold_revenue</code>,
+<code>nb_bronze_ingest_revenue</code>, <code>nb_silver_clean_revenue</code>, <code>nb_gold_mlv_revenue</code>,
+<code>sm_gold_revenue</code> and <code>rpt_gold_revenue</code>. <code>sm_gold_revenue</code> is a Direct Lake
+on OneLake model over <code>lh_gold_revenue</code>, and <code>rpt_gold_revenue</code> is a report
+on the model. If you skipped challenge 05&#39;s <strong>Add a report</strong> stretch goal, do
+it now, so the report has a manifest. The warehouse, <code>wh_gold_revenue</code>, stays
+outside the medallion, and the pipeline doesn&#39;t deploy it.</p>
+</li>
+<li><p>If the tenant setting Block republish and disable package refresh is on,
+only a model&#39;s owner can update it. That can block the SPN&#39;s deploys after a
+stage admin takes over <code>sm_gold_revenue</code> in Task 6, so check the setting
+with your Fabric administrator first.</p>
+</li>
+<li><p>For Task 9, three ADLS Gen2 storage accounts, one per stage, such as
+<code>stcontosofindev</code>, <code>stcontosofinstg</code> and <code>stcontosofinprd</code>, each with a
+<code>reference</code> container holding budget files under <code>budget/</code>. Create a
+Fabric cloud connection to each in Settings &gt; Manage connections and
+gateways, and note their IDs. Give the SPN the User role on all three:
+binding a shortcut to a connection needs permission on it, and the SPN
+deploys the shortcut to every stage.</p>
+</li>
+<li><p>The Fabric Core MCP server, the local Fabric MCP server and Skills for
+Fabric, installed as shown below.</p>
+</li>
+</ul>
+<p>To install the Core MCP server and the Skills, run from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<p>In a Copilot CLI session, <code>/mcp add</code> adds the server too.</p>
+<p>Task 6 also uses the job and OneLake tools of the local Fabric MCP server,
+which <code>--mode all</code> exposes by name. If you didn&#39;t add it in challenge 02 or 05,
+add it from a terminal. It needs Node.js 22 or later and <code>npx</code> on your <code>PATH</code>:</p>
+<pre><code class="language-bash">copilot mcp add fabric-local -- npx -y @microsoft/fabric-mcp@latest server start --mode all
+</code></pre>
 <h2 id="tasks">Tasks</h2>
-<h3 id="task-1-pipeline-manifest">Task 1 — Pipeline manifest</h3>
-<p>Add <code>schemas/pipeline.schema.json</code> and example:</p>
-<pre><code class="language-yaml"># pipelines/finance-revenue.yaml
-name: finance-revenue
-description: &quot;Promotion pipeline for the Finance Revenue medallion stack.&quot;
+<h3 id="task-1-connect-dev-to-git">Task 1 — Connect dev to Git</h3>
+<p>Fabric commits straight to the branch a workspace is connected to, so connect
+dev to a seed branch first. Branch protection on <code>main</code> would block those
+commits.</p>
+<ol>
+<li><p>Create the seed branch from a clone of this repository:</p>
+<pre><code class="language-bash">git fetch origin
+git switch -c init/fin-revenue origin/main
+git push -u origin init/fin-revenue
+</code></pre>
+</li>
+<li><p>Create a fine-grained personal access token for this repository with read
+and write access to Contents. Fabric uses it to commit and update.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-02): Semantic models in Git integration — <a href="https://learn.microsoft.com/fabric/cicd/git-integration/intro-to-git-integration#supported-items" target="_blank" rel="noopener">Learn</a>. GA route: export <code>sm_gold_revenue</code> with Get Item Definition and commit it, then publish it and its reports to each stage with fabric-cicd.</p>
+</blockquote>
+</li>
+<li><p>In <code>dev-fin-revenue</code>, open Workspace settings &gt; Git integration, select
+GitHub and add the token. Choose this repository, branch <code>init/fin-revenue</code>
+and Git folder <code>fabric/finance-revenue</code>, then select Connect and sync. The
+folder is empty, so the initial sync copies dev&#39;s items into it. Each item
+gets a <code>&lt;display name&gt;.&lt;type&gt;</code> folder with a <code>.platform</code> file that records
+its type, display name and description.</p>
+</li>
+<li><p>Let each stage point the model at its own lakehouse. Deployment pipelines
+have no data source rules for Direct Lake on OneLake models, so use a
+parameter
+(<a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-develop#use-m-parameters-with-deployment-pipelines" target="_blank" rel="noopener">Learn</a>).
+Live edit <code>sm_gold_revenue</code> in Power BI Desktop: open the OneLake catalog,
+select the model, and choose Connect &gt; Edit
+(<a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-power-bi-desktop#live-edit-a-semantic-model-with-direct-lake" target="_blank" rel="noopener">Learn</a>).
+Open TMDL view and drag Expressions from the Model tab into the editor to
+script the shared expression that holds the <code>AzureStorage.DataLake</code>
+connection
+(<a href="https://learn.microsoft.com/power-bi/transform-model/desktop-tmdl-view" target="_blank" rel="noopener">TMDL view</a>,
+<a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-power-bi-desktop#tmdl-view" target="_blank" rel="noopener">Direct Lake in Power BI Desktop</a>).
+Add this parameter at the same indentation as that expression:</p>
+<pre><code class="language-tmdl">expression OneLakeSourceUrl = &quot;https://onelake.dfs.fabric.microsoft.com/&lt;workspace-id&gt;/&lt;item-id&gt;&quot; meta [IsParameterQuery = true, IsParameterQueryRequired = true, Type = &quot;Text&quot;]
+</code></pre>
+<p>Use dev&#39;s workspace ID and the lakehouse&#39;s item ID, not the ID of its SQL
+analytics endpoint. In the existing Direct Lake expression, replace the
+quoted URL with the parameter, for example
+<code>AzureStorage.DataLake(OneLakeSourceUrl, [HierarchicalNavigation = true])</code>
+(<a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-develop#power-query-connectors" target="_blank" rel="noopener">Learn</a>).
+Keep the expression&#39;s name, annotations and any other connection options
+unchanged. Apply the change, then commit it from dev&#39;s Source control pane.</p>
+<p>Live editing needs Power BI Desktop on Windows, the XMLA endpoint enabled
+for the tenant, XMLA read-write on the capacity, Write on the model, Viewer
+on the lakehouse and a paid license
+(<a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-power-bi-desktop#requirements-and-permissions" target="_blank" rel="noopener">Direct Lake in Power BI Desktop</a>,
+<a href="https://learn.microsoft.com/power-bi/fundamentals/desktop-get-the-desktop#minimum-requirements" target="_blank" rel="noopener">Get Power BI Desktop</a>,
+<a href="https://learn.microsoft.com/power-bi/transform-model/service-edit-data-models#limitations" target="_blank" rel="noopener">Edit data models in the Power BI service</a>).
+Capacities default to read-only, so a capacity admin sets the capacity&#39;s
+XMLA Endpoint workload setting to Read Write
+(<a href="https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools#enable-xmla-read-write" target="_blank" rel="noopener">Learn</a>).</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-02): TMDL view on the web — <a href="https://learn.microsoft.com/power-bi/transform-model/desktop-tmdl-view#tmdl-view-in-power-bi-service-preview" target="_blank" rel="noopener">Learn</a>. GA route: live edit in Power BI Desktop, as in this step.</p>
+</blockquote>
+<p>Without Windows, make the same change in TMDL view on the web: open the
+model from the workspace and select TMDL View (Preview). It needs semantic
+model editing turned on in the admin portal and Write on the model
+(<a href="https://learn.microsoft.com/power-bi/transform-model/service-edit-data-models#enabling-semantic-model-editing-in-the-admin-portal" target="_blank" rel="noopener">Learn</a>,
+<a href="https://learn.microsoft.com/power-bi/transform-model/service-edit-data-models#permissions" target="_blank" rel="noopener">Permissions</a>).</p>
+</li>
+<li><p>Open the PR, review it and merge it:</p>
+<pre><code class="language-bash">gh pr create --base main --head init/fin-revenue --fill
+</code></pre>
+<p>Then a workspace Admin uses Switch branch in dev&#39;s Source control pane to
+move dev to <code>main</code>. From now on, dev changes only when someone updates it
+from <code>main</code>.</p>
+<p>Git now owns dev&#39;s items: their definitions and their <code>.platform</code> files,
+which hold each item&#39;s display name and description
+(<a href="https://learn.microsoft.com/fabric/cicd/git-integration/source-code-format#platform-file" target="_blank" rel="noopener">Learn</a>).</p>
+<p>Change <code>scripts/provision_items.py</code> from challenge 02 so that, in any
+workspace that a file in <code>pipelines/</code> names as its <code>dev</code> stage (Task 2 adds
+the first), it only sets tags on items that already exist: it doesn&#39;t create
+items or update their descriptions or definitions there, and it skips its
+shortcut pass. Elsewhere it still creates items and sets their descriptions.</p>
+<p>Add or change a dev item, or its description, in its folder under
+<code>fabric/finance-revenue/</code> and in its files under <code>items/dev-fin-revenue/</code>,
+with the same description in both. Until both are on <code>main</code> and dev is
+updated from it, <code>drift.py</code> from challenge 02 reports the difference.</p>
+</li>
+<li><p>For feature work, a developer selects Branch out in dev&#39;s Source control
+pane and creates a new workspace, <code>sbx-fin-revenue-feature</code>, on a new
+branch, <code>feature/fin-revenue-margin</code>. They commit there and open a PR to
+<code>main</code>. The sandbox has no manifest, so <code>drift.py</code> reports it as unmanaged.
+Delete it once its PR merges.</p>
+</li>
+</ol>
+<h3 id="task-2-declare-the-pipeline">Task 2 — Declare the pipeline</h3>
+<p>Create <code>pipelines/finance-revenue.yaml</code>. It names the stages, the groups that
+administer the pipeline and the items a promotion deploys:</p>
+<pre><code class="language-yaml">name: finance-revenue
+description: &quot;Promotes the finance revenue medallion from dev to stg to prd.&quot;
+gitFolder: fabric/finance-revenue
+admins:
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_stg_fin_admin&gt;
+    groupName: grp_fabric_stg_fin_admin
+  - principalType: Group
+    identifier: &lt;object-id-of-grp_fabric_prd_fin_admin&gt;
+    groupName: grp_fabric_prd_fin_admin
 stages:
   - name: dev
-    workspace: dev-fin-gold
+    workspace: dev-fin-revenue
   - name: stg
-    workspace: stg-fin-gold
+    workspace: stg-fin-revenue
+    promotionLabel: promote/stg
+    githubEnvironment: staging
   - name: prd
-    workspace: prd-fin-gold
-promotionRules:
-  - from: dev
-    to: stg
-    label: promote/stg
-    requiresReviewers: [&quot;@org/fabric-platform&quot;]
-  - from: stg
-    to: prd
-    label: promote/prd
-    requiresReviewers: [&quot;@org/fabric-governance&quot;, &quot;@org/security&quot;]
-    environment: production
-itemsToPromote:
-  - kind: Lakehouse
-    namePattern: &quot;lh_gold_*&quot;
-  - kind: SemanticModel
-    namePattern: &quot;sm_gold_*&quot;
-  - kind: Report
-    namePattern: &quot;rpt_gold_*&quot;
+    workspace: prd-fin-revenue
+    promotionLabel: promote/prd
+    githubEnvironment: production
+items:
+  - type: Lakehouse
+    pattern: &quot;^lh_(bronze|silver|gold)_revenue$&quot;
+  - type: Notebook
+    pattern: &quot;^nb_(bronze_ingest|silver_clean|gold_mlv)_revenue$&quot;
+  - type: SemanticModel
+    pattern: &quot;^sm_gold_revenue$&quot;
+  - type: Report
+    pattern: &quot;^rpt_gold_revenue[a-z0-9_]*$&quot;
 </code></pre>
-<h3 id="task-2-validate-pipeline-manifests">Task 2 — Validate pipeline manifests</h3>
-<p>Extend <code>scripts/validate.py</code>:</p>
+<p><code>promote.py</code> adds both groups as pipeline admins, and each is Admin of its
+stage&#39;s workspace through its manifest. <code>githubEnvironment</code> names the GitHub
+environment that gates the stage. Replace the placeholders with the groups&#39;
+Entra object IDs, as in the stage manifests.</p>
+<p>Add <code>schemas/pipeline.schema.json</code> (JSON Schema draft 2020-12). It requires the
+fields above, rejects any others and enforces:</p>
 <ul>
-<li>Every <code>stages[*].workspace</code> references a workspace manifest.</li>
-<li>Stages are in order <code>dev</code> → <code>stg</code> → <code>prd</code>.</li>
-<li><code>prd</code> rule must require <code>environment: production</code>.</li>
-<li><code>itemsToPromote[*].namePattern</code> is a valid regex.</li>
+<li>three stages, named dev, stg and prd in that order, with workspaces that
+start with <code>dev-</code>, <code>stg-</code> or <code>prd-</code></li>
+<li>admins with <code>principalType: Group</code> and a GUID <code>identifier</code></li>
+<li>a <code>promotionLabel</code> that matches <code>^promote/(stg|prd)$</code> and a
+<code>githubEnvironment</code> of <code>staging</code> or <code>production</code></li>
+<li>an item <code>type</code> of <code>Lakehouse</code>, <code>Notebook</code>, <code>SemanticModel</code> or <code>Report</code></li>
 </ul>
-<h3 id="task-3-promoteyml-workflow">Task 3 — <code>promote.yml</code> workflow</h3>
-<p>Add <code>.github/workflows/promote.yml</code>:</p>
-<pre><code class="language-yaml">on:
-  pull_request:
+<p>The <code>*</code> rule in <code>.github/CODEOWNERS</code> already sends <code>pipelines/</code> to the
+maintainers. To let the <code>fabric-security</code> team from challenge 03&#39;s Task 7
+approve pipeline changes too, add this line, with the owner you set in
+challenge 00&#39;s Task 7 in place of <code>@your-org/fabric-governance-maintainers</code>:</p>
+<pre><code class="language-text">/pipelines/  @your-org/fabric-governance-maintainers @your-org/fabric-security
+</code></pre>
+<p>With <strong>Require review from Code Owners</strong> from challenge 00&#39;s Task 9, an
+approval from either owner is enough
+(<a href="https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-and-branch-protection" target="_blank" rel="noopener">GitHub Docs</a>).
+If the security team must approve every pipeline change, name it alone, as
+challenge 03&#39;s Task 7 does for <code>/workspaces/prd-*.yaml</code>.</p>
+<h3 id="task-3-validate-the-pipeline-before-merge">Task 3 — Validate the pipeline before merge</h3>
+<p>Add <code>check_pipelines(manifests)</code> to <code>scripts/validate.py</code>. It reads every
+<code>pipelines/*.yaml</code> file and returns a <code>FileResult</code> for each, with a blocking
+finding for each rule it breaks:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Blocks when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>pipeline-schema</code></td>
+<td>the file doesn&#39;t match <code>schemas/pipeline.schema.json</code></td>
+</tr>
+<tr>
+<td><code>pipeline-stage-order</code></td>
+<td>the stages aren&#39;t dev, stg and prd in that order, or a workspace&#39;s prefix differs from its stage</td>
+</tr>
+<tr>
+<td><code>pipeline-stage-manifest</code></td>
+<td>a stage&#39;s workspace has no manifest, or the manifest&#39;s <code>environment</code> differs from the stage name</td>
+</tr>
+<tr>
+<td><code>pipeline-prd-gate</code></td>
+<td>the stage whose manifest has <code>environment: prd</code> doesn&#39;t use <code>promote/prd</code> and <code>production</code></td>
+</tr>
+<tr>
+<td><code>pipeline-item-pattern</code></td>
+<td>a pattern matches no item under <code>gitFolder</code>, by the <code>.platform</code> file&#39;s <code>metadata.type</code> and <code>metadata.displayName</code> or by the <code>&lt;name&gt;.&lt;Type&gt;</code> folder</td>
+</tr>
+</tbody></table>
+<p>Call it in <code>main()</code>, just before <code>render_markdown</code>:</p>
+<pre><code class="language-python">results.extend(check_pipelines(all_workspace_files()))
+</code></pre>
+<p>Then add <code>&#39;pipelines/**&#39;</code> and <code>&#39;fabric/**&#39;</code> to the <code>paths</code> in
+<code>.github/workflows/validate.yml</code>, so renaming an item in dev also runs the
+check.</p>
+<h3 id="task-4-labels-environments-and-promoteyml">Task 4 — Labels, environments and <code>promote.yml</code></h3>
+<ol>
+<li><p>Anyone with write access to the repository creates the labels:</p>
+<pre><code class="language-bash">gh label create promote/stg --color 1D76DB --description &quot;Deploy this merged PR from dev to stg&quot;
+gh label create promote/prd --color B60205 --description &quot;Deploy this merged PR from stg to prd after approval&quot;
+</code></pre>
+</li>
+<li><p>A repository admin, or the owner of a personal repository, creates the
+<code>staging</code> environment and limits its deployments to <code>main</code>
+(<a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments#creating-an-environment" target="_blank" rel="noopener">Managing environments for deployment</a>):</p>
+<pre><code class="language-bash">repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+gh api --method PUT &quot;repos/$repo/environments/staging&quot; -F &#39;deployment_branch_policy[protected_branches]=false&#39; -F &#39;deployment_branch_policy[custom_branch_policies]=true&#39;
+gh api --method POST &quot;repos/$repo/environments/staging/deployment-branch-policies&quot; -f name=main -f type=branch
+</code></pre>
+<p>Without a branch limit, a workflow on any branch could use <code>staging</code> and
+sign in with its federated credential. <code>promote.yml</code> still runs, because a
+<code>pull_request_target</code> run&#39;s <code>GITHUB_REF</code> is the default branch, and branch
+rules match <code>GITHUB_REF</code>
+(<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags" target="_blank" rel="noopener">Deployments and environments</a>,
+<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request_target" target="_blank" rel="noopener">Events that trigger workflows</a>).</p>
+</li>
+<li><p>An owner of the <code>gh-fabric-workspace-provisioner</code> app registration, or an
+Application Administrator or Cloud Application Administrator, adds the
+<code>staging</code> federated credential from a clone of the repository
+(<a href="https://learn.microsoft.com/graph/api/federatedidentitycredential-post?view=graph-rest-1.0#permissions" target="_blank" rel="noopener">Learn</a>).
+It reuses the subject prefix of challenge 00&#39;s <code>production</code> credential:</p>
+<pre><code class="language-bash">app_id=$(gh variable get AZURE_CLIENT_ID)
+prefix=$(az ad app federated-credential list --id &quot;$app_id&quot; --query &quot;[?ends_with(subject, &#39;:environment:production&#39;)].subject | [0]&quot; -o tsv)
+prefix=${prefix%:environment:production}
+echo &quot;$prefix&quot;
+</code></pre>
+<p>Check that the echoed prefix names your repository.</p>
+<pre><code class="language-bash">az ad app federated-credential create --id &quot;$app_id&quot; --parameters &#39;{&quot;name&quot;:&quot;github-staging&quot;,&quot;issuer&quot;:&quot;https://token.actions.githubusercontent.com&quot;,&quot;subject&quot;:&quot;&#39;&quot;${prefix:?Run challenge 00 first}&quot;&#39;:environment:staging&quot;,&quot;audiences&quot;:[&quot;api://AzureADTokenExchange&quot;]}&#39;
+</code></pre>
+<p>GitHub issues immutable subjects,
+<code>repo:&lt;owner&gt;@&lt;owner-id&gt;/&lt;repo&gt;@&lt;repo-id&gt;:…</code>, for repositories created,
+renamed or transferred after 2026-07-15, and challenge 00 creates a new
+repository. A subject built from the repository&#39;s name alone drops the
+IDs, so the stg sign-in would fail with <code>AADSTS700213</code>. Reusing
+production&#39;s prefix keeps whichever format challenge 00 used
+(<a href="https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims" target="_blank" rel="noopener">OpenID Connect</a>).
+An app registration holds at most 20 federated credentials
+(<a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations#general-federated-identity-credential-considerations" target="_blank" rel="noopener">Learn</a>).</p>
+<p>The <code>production</code> environment, with its required reviewers, <code>main</code> limit
+and federated credential, comes from challenge 00.</p>
+</li>
+<li><p>Create <code>.github/workflows/promote.yml</code>:</p>
+<pre><code class="language-yaml">name: promote
+
+on:
+  pull_request_target:
     types: [labeled]
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ (github.event.label.name == &#39;promote/stg&#39; || github.event.label.name == &#39;promote/prd&#39;) &amp;&amp; &#39;promote-finance-revenue&#39; || format(&#39;promote-skip-{0}&#39;, github.run_id) }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   promote:
-    if: startsWith(github.event.label.name, &#39;promote/&#39;)
+    if: &gt;-
+      github.event.pull_request.merged == true &amp;&amp;
+      (github.event.label.name == &#39;promote/stg&#39; || github.event.label.name == &#39;promote/prd&#39;)
     runs-on: [self-hosted, fabric-gov]
-    environment: ${{ contains(github.event.label.name, &#39;prd&#39;) &amp;&amp; &#39;production&#39; || &#39;&#39; }}
+    environment: ${{ github.event.label.name == &#39;promote/prd&#39; &amp;&amp; &#39;production&#39; || &#39;staging&#39; }}
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ github.event.label.name == &#39;promote/prd&#39; &amp;&amp; &#39;prd&#39; || &#39;stg&#39; }}
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/login@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python venv
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet --upgrade pip
+          .venv/bin/pip install --quiet -r scripts/requirements.txt
+          echo &quot;$GITHUB_WORKSPACE/.venv/bin&quot; &gt;&gt; $GITHUB_PATH
+
+      - name: Azure login (OIDC)
+        uses: azure/login@7ddb5af1ef8758cf1353cf3b42f940aee27ba21c # v3.0.2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
-      - run: python scripts/promote.py --label &quot;${{ github.event.label.name }}&quot; \
-                                      --pr ${{ github.event.pull_request.number }}
+          allow-no-subscriptions: true
+
+      - name: Promote
+        run: python scripts/promote.py
+
+      - name: Comment on the PR
+        if: always() &amp;&amp; hashFiles(&#39;promotion-report.md&#39;) != &#39;&#39;
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: promotion-${{ env.TARGET }}
+          path: promotion-report.md
 </code></pre>
-<h3 id="task-4-implement-scriptspromotepy">Task 4 — Implement <code>scripts/promote.py</code></h3>
-<p>In <code>promote.py</code>:</p>
-<ol>
-<li>Resolve the pipeline manifest whose items match the PR diff (or accept an
-explicit <code>--pipeline</code> argument set by a PR comment).</li>
-<li>Look up the Fabric deployment pipeline ID by name (create if absent).</li>
-<li>Bind stages to workspace IDs via the deployment pipelines API.</li>
-<li>Compute the item set to promote (intersect <code>itemsToPromote[*].namePattern</code>
-with items present in the <em>source</em> stage workspace).</li>
-<li>Call <strong>Deploy stage</strong> API for <code>from → to</code>.</li>
-<li>Poll the long-running operation. On success, post a summary on the PR.
-On failure, leave the PR open.</li>
+</li>
 </ol>
-<h3 id="task-5-rollback">Task 5 — Rollback</h3>
-<p><code>revert/prd</code> label triggers <code>scripts/promote.py --revert prd</code>:</p>
-<ol>
-<li>Find the previous successful deployment for the pipeline.</li>
-<li>Re-deploy that snapshot to prd (via the deployment pipelines API).</li>
-<li>Open a follow-up issue requiring a post-mortem PR.</li>
-</ol>
-<h3 id="task-6-verify-via-fabric-core-mcp">Task 6 — Verify via Fabric Core MCP</h3>
-<pre><code>Show items in workspace prd-fin-gold. Highlight which were updated in the last hour.
-List the deployment pipelines I have access to. Which stage is each workspace in?
+<p><code>pull_request_target</code> runs the workflow and scripts from <code>main</code>, with OIDC and
+a write token, so never check out the PR&#39;s head. The merged change is already
+on <code>main</code>.</p>
+<p>Anyone with triage access can add a label, so the <code>production</code> environment&#39;s
+required reviewers are the gate for prd. To run a promotion again, remove the
+label and add it back. Promotions share one concurrency group and run one at a
+time. With <code>queue: max</code>, up to 100 promotions wait their turn instead of being
+canceled. Runs started by other labels get their own group, so they can&#39;t take
+a promotion&#39;s place. A prd run that waits for approval can hold the group, so
+approve or reject it promptly. Waiting runs usually start in the order they
+began waiting, but GitHub doesn&#39;t guarantee that order
+(<a href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency" target="_blank" rel="noopener">Control the concurrency of workflows and jobs</a>,
+<a href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency" target="_blank" rel="noopener">Workflow syntax</a>).</p>
+<h3 id="task-5-write-promotepy">Task 5 — Write <code>promote.py</code></h3>
+<p>Create <code>scripts/promote.py</code>. It deploys only the items the pipeline file
+declares, refuses prd unless stg holds the same merge, and writes
+<code>promotion-report.md</code> for the PR comment. It uses <code>_request</code>, <code>_paged</code> and
+<code>AuthError</code> from <code>scripts/_fabric.py</code>, and exits with code 3 on a 401 or 403,
+like <code>provision.py</code>.</p>
+<pre><code class="language-python">&quot;&quot;&quot;Promote a merged PR through the finance-revenue deployment pipeline.&quot;&quot;&quot;
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+import requests
+import yaml
+
+sys.path.insert(0, str(Path(__file__).parent))
+import _fabric as fab  # noqa: E402
+
+PIPELINE_FILE = Path(&quot;pipelines/finance-revenue.yaml&quot;)
+REPORT = Path(&quot;promotion-report.md&quot;)
+MAX_ITEMS = 300
+SOURCE = {&quot;stg&quot;: &quot;dev&quot;, &quot;prd&quot;: &quot;stg&quot;}
+MARKER = re.compile(
+    r&quot;&lt;!-- promote target=stg result=Succeeded sha=(\w+) operation=([\w-]+) --&gt;&quot;)
+
+
+class GateError(RuntimeError):
+    &quot;&quot;&quot;The promotion is blocked.&quot;&quot;&quot;
+
+
+def bind_stages(spec: dict) -&gt; tuple[str, dict[str, str]]:
+    &quot;&quot;&quot;Find or create the pipeline and assign each stage&#39;s workspace.
+
+    Returns the pipeline ID and a map from stage name to stage ID.&quot;&quot;&quot;
+    raise NotImplementedError(&quot;Task 5, step 1&quot;)
+
+
+def ensure_admins(pipeline_id: str, admins: list[dict]) -&gt; None:
+    &quot;&quot;&quot;Add each admin group as a pipeline Admin if it isn&#39;t one.&quot;&quot;&quot;
+    raise NotImplementedError(&quot;Task 5, step 2&quot;)
+
+
+def select_items(pipeline_id: str, stage_id: str, patterns: list[dict]) -&gt; list[dict]:
+    &quot;&quot;&quot;The source stage&#39;s items that the pipeline file declares.&quot;&quot;&quot;
+    url = f&quot;{fab.FABRIC_BASE}/deploymentPipelines/{pipeline_id}/stages/{stage_id}/items&quot;
+    chosen = [{&quot;sourceItemId&quot;: i[&quot;itemId&quot;], &quot;itemType&quot;: i[&quot;itemType&quot;]}
+              for i in fab._paged(url)
+              if any(p[&quot;type&quot;] == i[&quot;itemType&quot;]
+                     and re.fullmatch(p[&quot;pattern&quot;], i[&quot;itemDisplayName&quot;])
+                     for p in patterns)]
+    if not 0 &lt; len(chosen) &lt;= MAX_ITEMS:
+        raise GateError(f&quot;{len(chosen)} items match; a deploy takes 1 to {MAX_ITEMS}&quot;)
+    return chosen
+
+
+def newest_deploy(pipeline_id: str, stage_id: str) -&gt; dict | None:
+    &quot;&quot;&quot;The latest deploy into a stage, from the 20 most recent operations.&quot;&quot;&quot;
+    url = f&quot;{fab.FABRIC_BASE}/deploymentPipelines/{pipeline_id}/operations&quot;
+    deploys = [o for o in fab._paged(url)
+               if o.get(&quot;type&quot;) == &quot;Deploy&quot; and o.get(&quot;targetStageId&quot;) == stage_id]
+    return max(deploys, key=lambda o: o.get(&quot;executionStartTime&quot;, &quot;&quot;), default=None)
+
+
+def require_stg_evidence(pr: str, sha: str, pipeline_id: str, stg_id: str) -&gt; None:
+    &quot;&quot;&quot;Pass only if stg&#39;s newest deploy is this merge&#39;s successful stg promotion.&quot;&quot;&quot;
+    repo = os.environ[&quot;GITHUB_REPOSITORY&quot;]
+    r = requests.get(f&quot;https://api.github.com/repos/{repo}/issues/{pr}/comments&quot;,
+                     headers={&quot;Authorization&quot;: f&quot;Bearer {os.environ[&#39;GITHUB_TOKEN&#39;]}&quot;,
+                              &quot;Accept&quot;: &quot;application/vnd.github+json&quot;},
+                     params={&quot;per_page&quot;: 100}, timeout=30)
+    r.raise_for_status()
+    operations = [m.group(2) for c in r.json()
+                  if c[&quot;user&quot;][&quot;login&quot;] == &quot;github-actions[bot]&quot;
+                  for m in MARKER.finditer(c[&quot;body&quot;]) if m.group(1) == sha]
+    if not operations:
+        raise GateError(&quot;this merge hasn&#39;t reached stg; add promote/stg first&quot;)
+    newest = newest_deploy(pipeline_id, stg_id)
+    if not newest or newest[&quot;id&quot;] != operations[-1] or newest.get(&quot;status&quot;) != &quot;Succeeded&quot;:
+        raise GateError(&quot;stg changed since this PR was promoted; promote/stg again&quot;)
+
+
+def deploy(pipeline_id: str, source_id: str, target_id: str,
+           items: list[dict], note: str) -&gt; tuple[str, dict]:
+    &quot;&quot;&quot;Deploy the items, wait for the operation, and return the deploy&#39;s ID and final state.&quot;&quot;&quot;
+    r = fab._request(&quot;POST&quot;, f&quot;{fab.FABRIC_BASE}/deploymentPipelines/{pipeline_id}/deploy&quot;,
+                     json={&quot;sourceStageId&quot;: source_id, &quot;targetStageId&quot;: target_id,
+                           &quot;items&quot;: items, &quot;note&quot;: note}, expect=(200, 202))
+    if r.status_code == 200:
+        state = r.json()
+        return state[&quot;id&quot;], state
+    deployment_id = r.headers[&quot;deployment-id&quot;]
+    operation = r.headers[&quot;x-ms-operation-id&quot;]
+    while True:
+        time.sleep(int(r.headers.get(&quot;Retry-After&quot;, 20)))
+        r = fab._request(&quot;GET&quot;, f&quot;{fab.FABRIC_BASE}/operations/{operation}&quot;)
+        state = r.json()
+        if state[&quot;status&quot;] not in (&quot;NotStarted&quot;, &quot;Running&quot;):
+            return deployment_id, state
+
+
+def main() -&gt; int:
+    target, sha, pr = os.environ[&quot;TARGET&quot;], os.environ[&quot;MERGE_SHA&quot;], os.environ[&quot;PR_NUMBER&quot;]
+    lines = [f&quot;## Promotion to {target}&quot;, &quot;&quot;]
+    try:
+        spec = yaml.safe_load(PIPELINE_FILE.read_text())
+        pipeline_id, stages = bind_stages(spec)
+        ensure_admins(pipeline_id, spec[&quot;admins&quot;])
+        if target == &quot;prd&quot;:
+            require_stg_evidence(pr, sha, pipeline_id, stages[&quot;stg&quot;])
+        source = SOURCE[target]
+        items = select_items(pipeline_id, stages[source], spec[&quot;items&quot;])
+        deployment_id, state = deploy(pipeline_id, stages[source], stages[target],
+                                      items, f&quot;PR #{pr} merge {sha}&quot;)
+        lines.append(f&quot;Deployed {len(items)} items from {source} to {target}: &quot;
+                     f&quot;{state[&#39;status&#39;]}.&quot;)
+        if state[&quot;status&quot;] != &quot;Succeeded&quot;:
+            lines.append(f&quot;Error: {state.get(&#39;error&#39;)}&quot;)
+            return 1
+        if target == &quot;stg&quot;:
+            lines += [&quot;&quot;, f&quot;&lt;!-- promote target=stg result=Succeeded sha={sha} &quot;
+                          f&quot;operation={deployment_id} --&gt;&quot;]
+        return 0
+    except fab.AuthError as e:
+        lines.append(f&quot;Stopped on a permission error: {e}&quot;)
+        return 3
+    except GateError as e:
+        lines.append(f&quot;Blocked: {e}&quot;)
+        return 1
+    finally:
+        REPORT.write_text(&quot;\n&quot;.join(lines) + &quot;\n&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    sys.exit(main())
 </code></pre>
+<ol>
+<li>Complete <code>bind_stages()</code>. Find the pipeline by display name with List
+Deployment Pipelines, or create it with stages <code>dev</code>, <code>stg</code> and <code>prd</code>. Look
+up each workspace with <code>fab.get_workspace_by_name</code> and assign it to its
+stage if it isn&#39;t assigned yet.</li>
+<li>Complete <code>ensure_admins()</code>. Add each group in <code>admins</code> as a pipeline Admin
+with Add Deployment Pipeline Role Assignment if it isn&#39;t one already.</li>
+</ol>
+<p>The deploy note goes to the pipeline&#39;s history in the portal, but the gate
+doesn&#39;t read it back. The PR comment holds the evidence: after a successful stg
+deploy, it records the merge and the ID of this run&#39;s deploy (the
+<code>deployment-id</code> header, or <code>id</code> when the deploy answers 200). A prd run passes
+only if that deploy is still stg&#39;s newest. After your first stg promotion,
+check once that the recorded ID matches that deploy&#39;s <code>id</code> in List Deployment
+Pipeline Operations, which Task 8 step 3 lists.</p>
+<h3 id="task-6-promote-a-change">Task 6 — Promote a change</h3>
+<ol>
+<li><p>In <code>sbx-fin-revenue-feature</code>, add a measure to <code>sm_gold_revenue</code>, commit it
+to <code>feature/fin-revenue-margin</code> from the Source control pane, and open a PR
+to <code>main</code>. Merge it after review.</p>
+</li>
+<li><p>Update dev from <code>main</code>. In a Copilot CLI session:</p>
+<pre><code class="language-text">/git-integration-operations-cli Update dev-fin-revenue from Git and show me the Git status before and after.
+</code></pre>
+<p>If the update fails with <code>WorkspaceHeadMismatch</code>, dev changed after the
+status call. Ask the Skill to read the status again and retry.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-02): Semantic models in deployment pipelines — <a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines#supported-items" target="_blank" rel="noopener">Learn</a>. GA route: promote the lakehouses and notebooks with the pipeline, and publish <code>sm_gold_revenue</code> and its reports to each stage from Git with fabric-cicd.</p>
+</blockquote>
+<p>PBIR is the default report format, and Git integration exports reports as
+PBIR, but the deployment limitations list PBIR reports as unsupported
+(<a href="https://learn.microsoft.com/power-bi/developer/projects/projects-report" target="_blank" rel="noopener">PBIR format</a>,
+<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process#general-considerations-and-limitations" target="_blank" rel="noopener">Deployment limitations</a>).
+If the deploy fails on <code>rpt_gold_revenue</code>, take the GA route above and
+remove the <code>SemanticModel</code> and <code>Report</code> entries from the pipeline file, so
+only fabric-cicd deploys them.</p>
+</li>
+<li><p>Add the stg label to the merged PR:</p>
+<pre><code class="language-bash">PR=42
+gh pr edit &quot;$PR&quot; --add-label promote/stg
+</code></pre>
+<p>The first deploy creates the three lakehouses with their SQL analytics
+endpoints, the three notebooks, <code>sm_gold_revenue</code> and <code>rpt_gold_revenue</code> in
+stg. The lakehouses start empty. Until a rule is set, the new model still
+points at dev&#39;s lakehouse.</p>
+<p>This run also assigns the workspaces to their stages. The first deploy
+after a workspace is assigned can fail with
+<code>Alm_InvalidRequest_WorkloadUnavailable</code>. Wait 60 to 120 seconds, then
+remove the label and add it back.</p>
+</li>
+<li><p>A member of <code>grp_fabric_stg_fin_admin</code> takes over <code>sm_gold_revenue</code> in
+<code>stg-fin-revenue</code>, because only an item&#39;s owner can create rules for it:
+they open the model&#39;s settings and select Take over
+(<a href="https://learn.microsoft.com/power-bi/connect-data/service-datasets-permissions#what-are-the-semantic-model-permissions" target="_blank" rel="noopener">Semantic model permissions</a>).
+In the pipeline, they open stg&#39;s deployment rules and add a parameter rule
+for <code>OneLakeSourceUrl</code> with stg&#39;s IDs:</p>
+<pre><code class="language-text">https://onelake.dfs.fabric.microsoft.com/&lt;stg-workspace-id&gt;/&lt;stg-lakehouse-id&gt;
+</code></pre>
+</li>
+<li><p>Remove <code>promote/stg</code> and add it again, so the rule applies. The first deploy
+copied dev&#39;s labels to the new items: the bronze and silver lakehouses and
+the three notebooks arrive as General, below stg&#39;s Confidential floor. Other
+items can arrive below it too. Before any data lands, a member of
+<code>grp_fabric_stg_fin_admin</code> checks every item&#39;s label against the floor in
+stg&#39;s manifest, and any lower label is raised to Confidential with route 2
+or 3 from Task 5 of
+<a href="challenge-03-domains-capacities-sensitivity.html">challenge 03</a>. A later
+deploy copies a label only when the source&#39;s label has protection and the
+target&#39;s doesn&#39;t
+(<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process#item-properties-copied-during-deployment" target="_blank" rel="noopener">Learn</a>).
+So the raised label stays, unless dev&#39;s label has protection and the raised
+one doesn&#39;t.</p>
+<p>A deploy copies definitions, not data, so the same member then fills stg by
+running its notebooks in order with the local server, as in Tasks 3 and 4 of
+<a href="challenge-05-medallion-bootstrap.html">challenge 05</a>. In a Copilot CLI
+session:</p>
+<pre><code class="language-text">Run nb_bronze_ingest_revenue in stg-fin-revenue with jobs_run-on-demand-item-job and job type RunNotebook, then check it with jobs_get-item-job-instance until it finishes.
+</code></pre>
+<p>When it succeeds, run <code>nb_silver_clean_revenue</code> the same way, then
+<code>nb_gold_mlv_revenue</code>, which creates gold&#39;s materialized lake views and
+fills them. Each call starts a new run, so check
+<code>jobs_list-item-job-instances</code> before you submit one again. Then check the
+tables:</p>
+<pre><code class="language-text">Use onelake_list-tables to list the tables in lh_gold_revenue in stg-fin-revenue.
+</code></pre>
+<p>The first deploy also copied the schedules: the bronze and silver notebooks&#39;
+runs and gold&#39;s view refresh on <code>lh_gold_revenue</code>. A schedule&#39;s owner is the
+identity that created or last modified it, and taking over an item doesn&#39;t
+transfer its schedules&#39; ownership or update their authentication context
+(<a href="https://learn.microsoft.com/fabric/fundamentals/job-scheduler#schedule-ownership-and-item-takeover" target="_blank" rel="noopener">Learn</a>).
+So the same member updates each schedule and checks that it&#39;s on, then sets
+failure notifications on the two notebooks and <code>lh_gold_revenue</code> to
+<code>grp_fabric_stg_fin_admin</code>, as in Task 4 of
+<a href="challenge-05-medallion-bootstrap.html">challenge 05</a>. For a real ingest,
+the owner of bronze&#39;s schedule also needs permission to read its Key Vault
+secret, as Task 3 of <a href="challenge-05-medallion-bootstrap.html">challenge 05</a>
+says.</p>
+<p>To check who owns gold&#39;s schedule, list the <code>RefreshMaterializedLakeViews</code>
+schedules of <code>lh_gold_revenue</code> with <code>jobs_list-item-schedules</code>. The tool
+needs a job type, and Learn names none for notebook schedules, so record who
+updated each notebook schedule.</p>
+<p>Then refresh the model and check in lineage view that it reads stg&#39;s
+lakehouse.</p>
+</li>
+<li><p>Add <code>promote/prd</code>. The run waits for a production reviewer, then deploys
+from stg to prd if stg&#39;s newest deploy is this PR&#39;s. If another PR reached
+stg since, promote that PR instead: its content includes this one. A member
+of <code>grp_fabric_prd_fin_admin</code> takes over the model in prd, sets the same
+rule with prd&#39;s IDs, then removes <code>promote/prd</code> and adds it again.</p>
+<p>That member then does the rest of step 5 in prd, from the labels to the
+lineage check, with <code>grp_fabric_prd_fin_admin</code> for failure notifications.</p>
+</li>
+</ol>
+<p>The first stage can&#39;t have rules, and a deploy copies item definitions, not
+data.</p>
+<p>A deployed lakehouse starts empty, and later deploys never overwrite its tables
+or files
+(<a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines" target="_blank" rel="noopener">Learn</a>).
+The notebooks need no rule: they have no default lakehouse and name each table
+as <code>lakehouse.schema.table</code>, and Spark resolves the missing workspace part with
+its defaults
+(<a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas" target="_blank" rel="noopener">Lakehouse schemas</a>).
+Step 5&#39;s <code>onelake_list-tables</code> check confirms it.</p>
+<h3 id="task-7-roll-back">Task 7 — Roll back</h3>
+<p>Fabric has no snapshot to restore. To undo a promoted change, revert its merge
+on <code>main</code> and promote the revert:</p>
+<pre><code class="language-bash">PR=42
+SHA=$(gh pr view &quot;$PR&quot; --json mergeCommit --jq .mergeCommit.oid)
+git fetch origin
+git switch -c &quot;revert/pr-$PR&quot; origin/main
+git revert -m 1 &quot;$SHA&quot;
+git push -u origin &quot;revert/pr-$PR&quot;
+gh pr create --base main --head &quot;revert/pr-$PR&quot; --title &quot;Revert PR $PR&quot; --body &quot;Rolls back PR $PR.&quot;
+</code></pre>
+<p>Drop <code>-m 1</code> if the PR was squash merged. If it was rebase merged, revert each
+of its commits instead. Merge the revert PR and update dev from Git as in
+Task 6. Then add <code>promote/stg</code> to the revert PR and, once stg looks right,
+<code>promote/prd</code>. Use a reset only on a branch nobody else uses, such as a
+feature branch before its PR merges. On <code>main</code>, always revert.</p>
+<p>List what the revert can&#39;t undo in the revert PR:</p>
+<ul>
+<li>Data doesn&#39;t roll back. Rows loaded or tables changed since the original
+deploy stay as they are, so reload them from their source. Reverting a data
+item (one that stores data, such as a lakehouse) to an older version can
+break its data, need you to drop the data, or make the update fail
+(<a href="https://learn.microsoft.com/fabric/cicd/best-practices-cicd#rolling-back-changes" target="_blank" rel="noopener">Learn</a>).
+Check this before you merge the revert.</li>
+<li>If the original PR deleted an item, the revert re-creates it in dev with a
+new item ID, no data and no sensitivity label, and whoever updated dev
+becomes its owner
+(<a href="https://learn.microsoft.com/fabric/cicd/git-integration/git-integration-process#differences-between-git-integration-and-recycle-bin-item-recovery-behavior" target="_blank" rel="noopener">Git integration process</a>,
+<a href="https://learn.microsoft.com/fabric/cicd/git-integration/git-get-started#commit-changes-to-git" target="_blank" rel="noopener">Commit changes</a>).
+The pipeline doesn&#39;t pair the new item with an old copy still in stg or
+prd. A deploy would add a second item with the same name, or fail for a
+Power BI item such as a report or semantic model
+(<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines#item-pairing" target="_blank" rel="noopener">Item pairing</a>,
+<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process#general-considerations-and-limitations" target="_blank" rel="noopener">Deployment limitations</a>).
+Before you promote the revert, copy out any data you need from the old
+copies, then delete them in stg and prd. Set the item&#39;s sensitivity label
+again in dev, because a deploy copies the label to a new item. After the
+deploys, redo Task 6 step 5 for the item in each stage: raise its label to
+the stage&#39;s floor, run the stage&#39;s notebooks and update the schedules. If
+the item is <code>sm_gold_revenue</code>, each
+stage admin takes it over again and re-creates its deployment rule,
+because deleting an item deletes its rules
+(<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules#considerations-and-limitations" target="_blank" rel="noopener">Learn</a>).</li>
+<li>Deploying backward, from a later stage to an earlier one, works only into an
+empty stage, so you can&#39;t copy prd back over stg.</li>
+<li>Undo in a workspace&#39;s Source control pane discards only changes that aren&#39;t
+committed yet. An item it brings back after a deletion loses its sensitivity
+label, and its owner becomes the person who undid the change.</li>
+<li>List Deployment Pipeline Operations returns at most the 20 most recent
+deploys. Each PR keeps one promotion comment for stg and one for prd, each
+with only its latest result.</li>
+<li>If the revert removes an item, delete it in stg and prd after the deploys.
+A deploy doesn&#39;t delete target items that aren&#39;t in the source
+(<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines#deployment-method" target="_blank" rel="noopener">Learn</a>).</li>
+</ul>
+<h3 id="task-8-verify-each-stage">Task 8 — Verify each stage</h3>
+<ol>
+<li><p>Check the stages from chat with the Core MCP. In a Copilot CLI session:</p>
+<pre><code class="language-text">List the items in stg-fin-revenue and prd-fin-revenue with their types.
+List the role assignments on prd-fin-revenue.
+</code></pre>
+<p>stg and prd hold the three lakehouses with their SQL analytics endpoints,
+the three notebooks, <code>sm_gold_revenue</code> and <code>rpt_gold_revenue</code>, and nothing
+else until Task 9 adds <code>vl_gold_revenue</code>. prd&#39;s roles are its manifest&#39;s
+owners and the SPN.</p>
+</li>
+<li><p>Check the pipeline with the Skill. In a Copilot CLI session:</p>
+<pre><code class="language-text">/deployment-pipelines-authoring-cli Show the stages of the finance-revenue pipeline, the items in each stage and the last five deploy operations.
+</code></pre>
+</li>
+<li><p>Without the Skill, a pipeline admin can read the same operations with the
+REST API:</p>
+<pre><code class="language-bash">PIPELINE_ID=$(az rest --method get --resource https://api.fabric.microsoft.com --url https://api.fabric.microsoft.com/v1/deploymentPipelines --query &quot;value[?displayName==&#39;finance-revenue&#39;].id | [0]&quot; --output tsv)
+az rest --method get --resource https://api.fabric.microsoft.com --url &quot;https://api.fabric.microsoft.com/v1/deploymentPipelines/$PIPELINE_ID/operations&quot; --query &quot;value[].{id:id,type:type,status:status,target:targetStageId,start:executionStartTime,end:executionEndTime}&quot; --output table
+</code></pre>
+</li>
+</ol>
+<h3 id="task-9-set-up-what-a-deploy-doesnt-carry">Task 9 — Set up what a deploy doesn&#39;t carry</h3>
+<p>Git and a deploy carry item definitions. Data, permissions, labels and most
+settings stay with each stage:</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Git</th>
+<th>Deploy</th>
+<th>Set it up in each stage</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Item definitions: lakehouse metadata, notebook code, model and report definitions, a variable library&#39;s variables and value sets</td>
+<td>Yes</td>
+<td>Yes, overwriting the paired item in the target</td>
+<td>Nothing: change them through PRs</td>
+</tr>
+<tr>
+<td>Data in tables and files</td>
+<td>No, and never overwritten</td>
+<td>No, and never overwritten</td>
+<td>Run the stage&#39;s notebooks, as in Task 6 step 5</td>
+</tr>
+<tr>
+<td>Lakehouse shortcuts</td>
+<td>Yes, in <code>shortcuts.metadata.json</code></td>
+<td>Yes, replacing every shortcut in the target lakehouse. Targets in the same workspace are remapped but must exist there; external targets stay the same unless variables set them</td>
+<td>Variables in <code>vl_gold_revenue</code> (steps 2 to 5)</td>
+</tr>
+<tr>
+<td>Active value set</td>
+<td>No: it&#39;s workspace state</td>
+<td>No: a new library starts on the default value set</td>
+<td>A stage admin sets it once (step 5)</td>
+</tr>
+<tr>
+<td>Workspace roles and settings, and item permissions</td>
+<td>No</td>
+<td>No: the target keeps its own</td>
+<td>Roles from the manifests and <code>provision.py</code> in <a href="challenge-01-workspace-as-code.html">challenge 01</a>; a stage admin for the rest</td>
+</tr>
+<tr>
+<td>OneLake security roles</td>
+<td>Preview: definitions in <code>data-access-roles.json</code>, without members</td>
+<td>Same as Git</td>
+<td>Step 7</td>
+</tr>
+<tr>
+<td>Sensitivity labels</td>
+<td>No: Git doesn&#39;t store them</td>
+<td>Only to a new item or an empty stage, or when the source&#39;s label has protection and the target&#39;s doesn&#39;t</td>
+<td>After each deploy, a stage admin checks each label against the stage&#39;s floor, and any lower label is raised, as in Task 6 step 5</td>
+</tr>
+<tr>
+<td>Model refresh schedule, data source credentials, query caching and endorsement</td>
+<td>No</td>
+<td>No</td>
+<td>A stage admin; certification needs an approved certifier</td>
+</tr>
+<tr>
+<td>The model&#39;s lakehouse</td>
+<td>dev&#39;s <code>OneLakeSourceUrl</code></td>
+<td>Replaced by a parameter rule</td>
+<td>The rule from Task 6</td>
+</tr>
+<tr>
+<td>Schedules: the bronze and silver notebooks&#39; runs and gold&#39;s view refresh</td>
+<td>Yes, in a <code>.schedules</code> file in the item&#39;s definition</td>
+<td>Yes, with the item</td>
+<td>A stage admin updates each schedule to own it and sets failure notifications (Task 6 step 5)</td>
+</tr>
+</tbody></table>
+<p>If the model has row-level security roles, a deploy doesn&#39;t copy their
+members either: a stage admin assigns them in each stage.</p>
+<p>The <code>Tables/dbo/fx_rates</code> shortcut that
+<a href="challenge-02-items-as-code.html">challenge 02</a> adds to <code>lh_silver_revenue</code>
+targets <code>lh_fin_ref</code> in <code>dev-fin-core</code>. A deploy never auto-binds a reference
+to an item in another workspace
+(<a href="https://learn.microsoft.com/fabric/cicd/cross-workspace-dependency-binding#dependency-binding-compatibility" target="_blank" rel="noopener">Learn</a>),
+so stg&#39;s and prd&#39;s copies still read <code>dev-fin-core</code>&#39;s reference data, and their
+readers need read access to <code>lh_fin_ref</code>. The medallion&#39;s notebooks don&#39;t read
+it. In production, give each stage its own reference lakehouse and point the
+shortcut at it with an item reference variable that each stage&#39;s value set
+overrides
+(<a href="https://learn.microsoft.com/fabric/cicd/variable-library/item-reference-variable-type#supported-items" target="_blank" rel="noopener">Item reference variable type</a>),
+or update its target after each deploy, in the portal or with the OneLake APIs,
+as challenge 02 says.</p>
+<ol>
+<li><p>Branch out from dev again, as in Task 1, to a new workspace,
+<code>sbx-fin-revenue-feature</code>, on a new branch, <code>feature/fin-revenue-config</code>.</p>
+</li>
+<li><p>In the sandbox, create <code>vl_gold_revenue</code> with two String variables:</p>
+<ul>
+<li><code>reference_location</code>, defaulting to
+<code>https://stcontosofindev.dfs.core.windows.net</code></li>
+<li><code>reference_connection_id</code>, defaulting to dev&#39;s connection ID</li>
+</ul>
+<p>Learn also lists a Connection reference type for connection IDs
+(<a href="https://learn.microsoft.com/fabric/cicd/variable-library/variable-types#supported-types-in-variable-libraries" target="_blank" rel="noopener">Learn</a>).
+Check which type the Manage shortcut pane accepts for the connection
+before you create the library.</p>
+<p>Add value sets <code>stg</code> and <code>prd</code>, each overriding both variables with that
+stage&#39;s values. dev uses the default value set, so don&#39;t add a <code>dev</code> value
+set: its overrides would repeat the defaults and keep the old values when
+the defaults change.</p>
+<p>Step 4&#39;s commit writes the library to Git. Its files look like this,
+without their <code>$schema</code> lines. <code>variables.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;variables&quot;: [
+    {
+      &quot;name&quot;: &quot;reference_location&quot;,
+      &quot;type&quot;: &quot;String&quot;,
+      &quot;value&quot;: &quot;https://stcontosofindev.dfs.core.windows.net&quot;
+    },
+    {
+      &quot;name&quot;: &quot;reference_connection_id&quot;,
+      &quot;type&quot;: &quot;String&quot;,
+      &quot;value&quot;: &quot;&lt;dev-connection-id&gt;&quot;
+    }
+  ]
+}
+</code></pre>
+<p><code>valueSets/stg.json</code>:</p>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;stg&quot;,
+  &quot;variableOverrides&quot;: [
+    {
+      &quot;name&quot;: &quot;reference_location&quot;,
+      &quot;value&quot;: &quot;https://stcontosofinstg.dfs.core.windows.net&quot;
+    },
+    {
+      &quot;name&quot;: &quot;reference_connection_id&quot;,
+      &quot;value&quot;: &quot;&lt;stg-connection-id&gt;&quot;
+    }
+  ]
+}
+</code></pre>
+<p><code>valueSets/prd.json</code> has prd&#39;s values, and <code>settings.json</code> lists the value
+sets in order: <code>{&quot;valueSetsOrder&quot;: [&quot;stg&quot;, &quot;prd&quot;]}</code>. Git doesn&#39;t hold the
+active value set.</p>
+</li>
+<li><p>In the sandbox&#39;s <code>lh_gold_revenue</code>, create the ADLS Gen2 shortcut
+<code>Files/budget</code> to <code>/reference/budget</code> on dev&#39;s account, with dev&#39;s
+connection. Right-click it, select Manage shortcut &gt; Edit target, and
+assign <code>reference_location</code> to the location and <code>reference_connection_id</code>
+to the connection. Only this pane assigns variables to a shortcut; the
+REST API can&#39;t.</p>
+</li>
+<li><p>Commit both items from the sandbox&#39;s Source control pane. Pull the branch
+and add the library to the items in <code>pipelines/finance-revenue.yaml</code>:</p>
+<pre><code class="language-yaml">items:
+  - type: Lakehouse
+    pattern: &quot;^lh_(bronze|silver|gold)_revenue$&quot;
+  - type: Notebook
+    pattern: &quot;^nb_(bronze_ingest|silver_clean|gold_mlv)_revenue$&quot;
+  - type: VariableLibrary
+    pattern: &quot;^vl_gold_revenue$&quot;
+  - type: SemanticModel
+    pattern: &quot;^sm_gold_revenue$&quot;
+  - type: Report
+    pattern: &quot;^rpt_gold_revenue[a-z0-9_]*$&quot;
+</code></pre>
+<p>Add <code>VariableLibrary</code> to the item types in <code>schemas/pipeline.schema.json</code>.</p>
+<p>In the same branch, describe the library in
+<code>items/dev-fin-revenue/vl_gold_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-fin-revenue
+type: VariableLibrary
+name: vl_gold_revenue
+description: &quot;Per-stage ADLS Gen2 location and connection for the budget shortcut in lh_gold_revenue.&quot;
+owner: grp_fabric_dev_fin_admin
+sensitivityLabel: Confidential
+tags: []
+</code></pre>
+<p>Set the same description in <code>metadata.description</code> of
+<code>fabric/finance-revenue/vl_gold_revenue.VariableLibrary/.platform</code>, as
+Task 1 says. Add <code>VariableLibrary</code> to <code>type</code> in <code>schemas/item.schema.json</code>,
+with no type block, and add <code>VariableLibrary: &#39;^vl_[a-z0-9_]{3,40}$&#39;</code> to
+<code>namePatterns</code> in <code>rules/items.yaml</code>.</p>
+<p>Committing the lakehouse also wrote <code>Files/budget</code> to its
+<code>shortcuts.metadata.json</code>, so Git owns the shortcut. As challenge 02 says,
+change a shortcut in the manifest and in that file in the same PR, so the
+shortcut rules still review it. Add it under <code>lakehouse</code> in
+<code>items/dev-fin-revenue/lh_gold_revenue.yaml</code>:</p>
+<pre><code class="language-yaml">lakehouse:
+  schemaEnabled: true
+  shortcuts:
+    - path: Files/budget
+      target: https://stcontosofindev.dfs.core.windows.net/reference/budget
+      mode: delegated
+      justification: &quot;Finance analysts read the budget files through the connection&#39;s identity, because shortcuts to ADLS are always delegated.&quot;
+</code></pre>
+<p>The entry records dev&#39;s target, and each stage&#39;s value set points that
+stage&#39;s shortcut at its own account. If you&#39;ve done challenge 10, also add
+the shortcut to <code>onelake-security/delegated-shortcuts.yaml</code> for the security
+team to approve, or challenge 10&#39;s <code>shortcut-delegated-approved</code> rule fails.</p>
+<p>Push and open a PR to <code>main</code>. <code>pipeline-item-pattern</code> passes because the
+PR also adds <code>vl_gold_revenue.VariableLibrary/</code>. Delete the sandbox once
+the PR merges.</p>
+</li>
+<li><p>Merge, update dev from Git as in Task 6, and add <code>promote/stg</code>. The deploy
+creates the library in stg with the default value set active, so stg&#39;s
+shortcut still reads dev&#39;s account. Set stg&#39;s value set right after this
+first deploy, before anything reads <code>budget</code>. Learn pages disagree on
+whether a deployment plan sets the active value set, so don&#39;t count on
+one. Read the active value set back after each first deploy.</p>
+<p>A member of <code>grp_fabric_stg_fin_admin</code> sets it. In a Copilot CLI session:</p>
+<pre><code class="language-text">/variable-library-cli Set the active value set of vl_gold_revenue in stg-fin-revenue to stg, then read it back.
+</code></pre>
+<p>Without the Skill:</p>
+<pre><code class="language-bash">WS_ID=$(az rest --method get --resource https://api.fabric.microsoft.com --url https://api.fabric.microsoft.com/v1/workspaces --query &quot;value[?displayName==&#39;stg-fin-revenue&#39;].id | [0]&quot; --output tsv)
+VL_ID=$(az rest --method get --resource https://api.fabric.microsoft.com --url &quot;https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/variableLibraries&quot; --query &quot;value[?displayName==&#39;vl_gold_revenue&#39;].id | [0]&quot; --output tsv)
+az rest --method patch --resource https://api.fabric.microsoft.com --url &quot;https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/variableLibraries/$VL_ID&quot; --headers &quot;Content-Type=application/json&quot; --body &#39;{&quot;properties&quot;:{&quot;activeValueSetName&quot;:&quot;stg&quot;}}&#39;
+az rest --method get --resource https://api.fabric.microsoft.com --url &quot;https://api.fabric.microsoft.com/v1/workspaces/$WS_ID/variableLibraries/$VL_ID&quot; --query properties.activeValueSetName --output tsv
+</code></pre>
+<p>Check stg&#39;s <code>Files/budget</code>. If it still lists dev&#39;s files, remove
+<code>promote/stg</code> and add it again. Then add <code>promote/prd</code>, and a member of
+<code>grp_fabric_prd_fin_admin</code> sets <code>prd</code> right after, the same way. Later
+deploys from <code>promote.py</code> don&#39;t change the active value set, so each stage
+keeps its own.</p>
+<p>Git doesn&#39;t carry labels, so label dev&#39;s library Confidential by hand, as in
+Task 5 of <a href="challenge-03-domains-capacities-sensitivity.html">challenge 03</a>,
+to match its manifest. The libraries in stg and prd arrive with dev&#39;s label,
+or with none, so a stage admin checks each against the floor, as in Task 6
+step 5.</p>
+</li>
+<li><p>Check both stages with the Core MCP. In a Copilot CLI session:</p>
+<pre><code class="language-text">List the items in stg-fin-revenue and prd-fin-revenue with their types.
+Get the definition of vl_gold_revenue in prd-fin-revenue.
+</code></pre>
+<p>Both stages now also hold <code>vl_gold_revenue</code>. The definition shows the
+value sets but not the active one; read that with the Skill or the GET in
+step 5.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-02): OneLake security data access roles in Git and deployment pipelines — <a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines" target="_blank" rel="noopener">Learn</a>. GA route: define the roles in each stage from code, as in challenge 10.</p>
+</blockquote>
+</li>
+<li><p>If <code>lh_gold_revenue</code> has OneLake security roles, Git and deploys carry
+their definitions in <code>data-access-roles.json</code> only after the lakehouse is
+opted in to tracking them. Preview object types are off by default, and
+only a workspace Admin or Member can sync roles. If a deploy fails with
+<code>LakehouseImportUserActionNeededForObjectOverwrite</code>, the target lakehouse
+uses OneLake security but isn&#39;t opted in, so the deploy won&#39;t overwrite its
+roles: turn on tracking and opt-in there, reconcile its roles and deploy
+again. Entra members aren&#39;t carried; they survive only on roles whose names
+match exactly. Keep role names identical across stages, or define the roles
+from code, as in
+<a href="challenge-10-onelake-security-as-code.html">challenge 10</a>.</p>
+<p>If the SPN owns a stage&#39;s lakehouse, OneLake security doesn&#39;t sync to its
+SQL analytics endpoint
+(<a href="https://learn.microsoft.com/fabric/onelake/security/troubleshoot-onelake-security-for-sql-analytics-endpoints" target="_blank" rel="noopener">Learn</a>).
+Before you test the roles there, a member of that stage&#39;s Admin group takes
+the lakehouse over, as challenge 10 does: in the lakehouse&#39;s settings, on
+the <strong>About</strong> tab, select <strong>Take over</strong>. Taking over an item doesn&#39;t change
+who owns its schedules, so check them, as in Task 6 step 5.</p>
+</li>
+</ol>
+<h3 id="task-10-choose-one-deploy-route-per-stage">Task 10 — Choose one deploy route per stage</h3>
+<p>Other tools can deploy the same Git content. Give stg and prd one route each,
+and never point a second tool at them. Two tools overwrite each other&#39;s
+changes and split the history. The pipeline also doesn&#39;t pair an item that
+another tool created. Its next deploy adds a second item with the same name.
+For a Power BI item, such as a report or semantic model, the deploy fails
+instead
+(<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines#item-pairing" target="_blank" rel="noopener">Item pairing</a>,
+<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process#general-considerations-and-limitations" target="_blank" rel="noopener">Deployment limitations</a>).
+Branched workspaces are never stages.</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>What it does</th>
+<th>What to weigh</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pipeline with <code>promote.py</code> (this challenge)</td>
+<td>Deploys stage to stage, up to 300 items per deploy</td>
+<td>Rules per stage; history is the last 20 operations and each PR&#39;s latest result per stage</td>
+</tr>
+<tr>
+<td>fabric-cicd v1.4.0</td>
+<td>Publishes the Git folder to a workspace on every run</td>
+<td><code>environment</code> picks the <code>parameter.yml</code> values and activates the value set with that name; without it, the active value set stays. <code>parameter.yml</code> offers <code>find_replace</code>, <code>key_value_replace</code>, <code>spark_pool</code> and <code>semantic_model_binding</code>. Shortcuts publish only with the <code>enable_shortcut_publish</code> feature flag. No deployment plans</td>
+</tr>
+<tr>
+<td>Fabric CLI v1.9.0</td>
+<td><code>fab deploy</code> publishes from a config file through fabric-cicd; <code>fab import</code> and <code>fab export</code> move single items</td>
+<td>By default, <code>fab deploy</code> also removes target items that aren&#39;t in the source; skip unpublish in the config file to stop it</td>
+</tr>
+<tr>
+<td>Terraform <code>microsoft/fabric</code> v1.15.1</td>
+<td><code>fabric_deployment_pipeline</code>, <code>fabric_deployment_pipeline_role_assignment</code>, <code>fabric_workspace_git</code> and <code>fabric_variable_library</code> declare the pipeline, its roles, a Git connection and a library</td>
+<td>It doesn&#39;t deploy content; <code>fabric_workspace_git</code> supports an SPN only with a configured connection</td>
+</tr>
+<tr>
+<td>Deployment plans (Preview)</td>
+<td>Add item order, and actions before or after an item deploys, such as running a notebook, to a deploy through a pipeline, Git or the REST API</td>
+<td>One plan per operation and one target workspace per run; no workspace configuration such as connections or workspace identities; stops at the first failure and doesn&#39;t roll back; Learn pages disagree on whether a plan sets a library&#39;s active value set</td>
+</tr>
+</tbody></table>
+<p>Workspace Private Link doesn&#39;t support deployment pipelines or semantic models:
+a workspace in a pipeline can&#39;t block public access, and a workspace that
+holds a semantic model can&#39;t turn on workspace-level private links. A stage
+that needs Private Link, as in
+<a href="challenge-11-network-exfiltration-guardrails.html">challenge 11</a>, can&#39;t be
+in this pipeline or hold <code>sm_gold_revenue</code>. Decide which matters more for
+each workspace before you turn it on.</p>
+<ol>
+<li><p>Check from chat that only the pipeline can change stg and prd. In a
+Copilot CLI session:</p>
+<pre><code class="language-text">List the role assignments on stg-fin-revenue and prd-fin-revenue.
+</code></pre>
+<p>Expect only each manifest&#39;s owners and the SPN. Anyone else with
+Contributor or above could publish to the stage with another tool.</p>
+</li>
+<li><p>Check that neither stage is connected to Git. In a Copilot CLI session:</p>
+<pre><code class="language-text">/git-integration-operations-cli Show whether stg-fin-revenue and prd-fin-revenue are connected to Git.
+</code></pre>
+<p>If either is, a workspace Admin disconnects it in Workspace settings &gt; Git
+integration &gt; Disconnect workspace
+(<a href="https://learn.microsoft.com/fabric/cicd/git-integration/git-integration-process#workspace-roles" target="_blank" rel="noopener">Learn</a>).</p>
+</li>
+</ol>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> Labelling a PR with <code>promote/stg</code> promotes items from <code>dev</code> → <code>stg</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> Labelling a PR with <code>promote/prd</code> <em>also</em> triggers the <code>production</code>
-environment gate before the items move.</li>
-<li class="task"><input disabled="" type="checkbox"> <code>revert/prd</code> puts prd back to the prior successful snapshot.</li>
+<li class="task"><input disabled="" type="checkbox"> Only <code>dev-fin-revenue</code> is connected to Git, on <code>main</code> with folder
+<code>fabric/finance-revenue</code>, and the sandbox is deleted after its PR merges.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>validate.py</code> blocks a pipeline file whose stages are out of order,
+whose prd stage doesn&#39;t use <code>promote/prd</code> and <code>production</code>, or whose
+item pattern matches nothing in <code>fabric/finance-revenue</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>promote/stg</code> on a merged PR deploys only the declared items from dev to
+stg, and the PR comment holds the stg marker.</li>
+<li class="task"><input disabled="" type="checkbox"> <code>promote/prd</code> waits for a production reviewer, and stops without
+deploying when stg has had a newer deploy than the PR&#39;s.</li>
+<li class="task"><input disabled="" type="checkbox"> In each stage, <code>sm_gold_revenue</code> reads that stage&#39;s <code>lh_gold_revenue</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> stg&#39;s and prd&#39;s lakehouses hold tables from that stage&#39;s own notebook
+runs, and a member of the stage&#39;s Admin group owns each schedule.</li>
+<li class="task"><input disabled="" type="checkbox"> Every item the pipeline deploys to stg and prd carries Confidential or a
+higher label.</li>
+<li class="task"><input disabled="" type="checkbox"> After a revert PR is promoted, stg and prd hold the earlier definitions,
+and the revert PR lists what didn&#39;t roll back.</li>
+<li class="task"><input disabled="" type="checkbox"> The SPN isn&#39;t a Fabric administrator or a capacity admin, and the
+pipeline&#39;s other admins are security groups.</li>
+<li class="task"><input disabled="" type="checkbox"> In stg and prd, <code>vl_gold_revenue</code> has that stage&#39;s value set active,
+and <code>Files/budget</code> lists that stage&#39;s files.</li>
+<li class="task"><input disabled="" type="checkbox"> stg and prd aren&#39;t connected to Git, and their roles match their
+manifests&#39; owners and the SPN.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li><strong>Schema-drift checks.</strong> Before promoting Gold semantic models, run a schema
-diff between source and target — block on breaking changes.</li>
-<li><strong>Selective promotion.</strong> Allow PR comments like <code>/promote only sm_gold_revenue</code>
-to override <code>itemsToPromote</code>.</li>
-<li><strong>Canary releases.</strong> Use deployment rules / source-control branching to ship a
-subset of users a new gold report first; gate full rollout on a metric.</li>
+<li><strong>Git status gate.</strong> Before a stg promotion, call Get Status on dev and stop
+when dev has incoming or uncommitted changes, so stg gets exactly what <code>main</code>
+holds. The SPN needs its own Git credentials for this call. Set them with
+<a href="https://learn.microsoft.com/rest/api/fabric/core/git/update-my-git-credentials" target="_blank" rel="noopener">Update My Git Credentials</a>,
+using a configured connection the SPN has permission on, because an SPN
+can&#39;t use the Automatic source. Check them with
+<a href="https://learn.microsoft.com/rest/api/fabric/core/git/get-my-git-credentials" target="_blank" rel="noopener">Get My Git Credentials</a>.
+These calls need Contributor or higher on dev
+(<a href="https://learn.microsoft.com/rest/api/fabric/core/git/get-status#permissions" target="_blank" rel="noopener">Learn</a>).</li>
+<li><strong>Breaking-change gate.</strong> Before a prd promotion, get <code>sm_gold_revenue</code>&#39;s
+definition from stg and from prd with
+<a href="https://learn.microsoft.com/rest/api/fabric/semanticmodel/items/get-semantic-model-definition" target="_blank" rel="noopener">Get Semantic Model Definition</a>,
+which returns TMDL by default. When it answers 202, poll the operation as
+<code>deploy()</code> does, then read the definition from <code>/operations/{id}/result</code>.
+Compare the tables, columns and measures in the <code>definition/tables/</code> parts,
+and raise <code>GateError</code> when prd has one that stg doesn&#39;t: the deploy would
+remove it, and reports or queries outside the pipeline may use it. If the
+model has an encrypted sensitivity label, the SPN needs usage rights that
+let it remove the label.</li>
+<li><strong>Pipeline drift.</strong> Extend <code>drift.py</code> to list each stage&#39;s items and report
+any that <code>pipelines/finance-revenue.yaml</code> doesn&#39;t declare, apart from each
+lakehouse&#39;s SQL analytics endpoint. Add them to its report and exit 2, as
+for other drift, so <code>drift.yml</code> opens its usual issue labeled <code>drift</code> and
+<code>governance</code>.</li>
+<li><strong>Selective promotion.</strong> Deploy only the items a PR changed, by mapping its
+changed files under <code>fabric/finance-revenue/</code> to items through their
+<code>.platform</code> files. A deploy fails when an item&#39;s dependency is missing from
+the target, so add new dependencies too
+(<a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process#autobinding-in-the-same-workspace" target="_blank" rel="noopener">Learn</a>).</li>
+<li><strong>fabric-cicd for one stage.</strong> Create an empty <code>sbx-fin-revenue-cicd</code> on
+<code>contosononprodf2</code>. Publish <code>fabric/finance-revenue/</code> to it with
+fabric-cicd v1.4.0, <code>environment=&quot;stg&quot;</code>, and the <code>enable_shortcut_publish</code>
+feature flag on for <code>budget</code>. In <code>parameter.yml</code>, add two <code>find_replace</code>
+entries for <code>OneLakeSourceUrl</code>: dev&#39;s workspace ID becomes <code>$workspace.$id</code>
+and dev&#39;s lakehouse ID becomes <code>$items.Lakehouse.lh_gold_revenue.$id</code>.
+Compare with stg, then delete the sandbox.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-02): Deployment plans — <a href="https://learn.microsoft.com/fabric/cicd/deployment-plan/deployment-plan-overview" target="_blank" rel="noopener">Learn</a>. GA route: deploy with <code>promote.py</code>, then set each stage&#39;s value set as in Task 9.</p>
+</blockquote>
+<ul>
+<li><strong>Deployment plan.</strong> Create a plan that deploys <code>vl_gold_revenue</code> before
+<code>lh_gold_revenue</code>, names <code>stg</code> as the library&#39;s active value set, and runs
+a notebook after <code>sm_gold_revenue</code> deploys. Attach it to a deploy to stg.
+After the deploy, read the library&#39;s active value set in stg. If it isn&#39;t
+<code>stg</code>, set it as in Task 9.
+To attach it from <code>promote.py</code>, add <code>?beta=true</code> to the deploy URL and an
+<code>options.deploymentPlan</code> object with the plan&#39;s <code>itemId</code> and
+<code>&quot;referenceType&quot;: &quot;ByItemId&quot;</code>; plan support in that API is Beta.
+Make the notebook fail once, and record what the failed run left in stg:
+nothing rolls back.</li>
+</ul>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-02): Protection policies — <a href="https://learn.microsoft.com/fabric/governance/protection-policies-create#create-a-protection-policy-for-fabric" target="_blank" rel="noopener">Learn</a>. GA route: none; stretch task.</p>
+</blockquote>
+<ul>
+<li><strong>Protection policies.</strong> In each protection policy that covers items in
+<code>dev-fin-revenue</code>, <code>stg-fin-revenue</code> or <code>prd-fin-revenue</code>, turn on Allow
+users to retain full control. Under Add users and groups, add
+<code>sg-fabric-workspace-provisioner</code>, the stage admin groups and the people
+who update dev from Git. An SPN can be added only through a security group
+(<a href="https://learn.microsoft.com/fabric/governance/protection-policies-create#prerequisites" target="_blank" rel="noopener">Learn</a>).
+Do this before 2027-02-28, when deploys and Git integration start to need
+read and write permission on every item.</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li>The Core MCP <code>get_operation_state</code> and <code>get_operation_result</code> tools poll
-long-running operations. Use the same API from <code>promote.py</code>.</li>
+<li>The Core MCP server has no tools for Git integration or deployment pipelines.
+The scripts and Skills call REST for those, and the scripts would call REST
+anyway, because they run unattended as the SPN.</li>
+<li><code>list_items</code>, <code>get_item</code> and <code>list_workspace_roles</code> check a stage from chat.</li>
+<li>In <code>fabric-local</code>, <code>jobs_list-item-job-instances</code> shows a notebook&#39;s runs in
+a stage, and <code>onelake_list-tables</code> shows what they wrote.</li>
+<li><code>get_item_definition</code> exports an item&#39;s definition, the first step of the GA
+route for <code>sm_gold_revenue</code>. Don&#39;t call <code>update_item_definition</code> on stg or
+prd: only the pipeline changes them.</li>
+<li><code>get_item_definition</code> on <code>vl_gold_revenue</code> returns its variables and value
+sets, but not the active value set, which is workspace state. Read that
+with <code>/variable-library-cli</code> or Get Variable Library.</li>
+<li>The remote Core MCP server has no operation tools. To check a long-running
+operation from chat, use the local server, <code>fabric-local</code>, from the
+prerequisites. It has <code>core_get-operation-state</code> and
+<code>core_get-operation-result</code>.</li>
 </ul>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>Use <code>sqldw-operations-cli</code> and <code>spark-operations-cli</code> to check warehouse runtime
-stats and Spark job health before promotion as a &quot;stage gate&quot; check.</li>
+<li><code>/git-integration-operations-cli</code> connects workspaces, commits, updates and
+reads Git status. It&#39;s experimental, and it leaves out branch switching,
+<code>fab deploy</code>, fabric-cicd and rebinding items across workspaces. Task 1
+switches branches in the portal, and Task 6 rebinds the model with a
+deployment rule.</li>
+<li><code>/deployment-pipelines-authoring-cli</code> creates pipelines, assigns workspaces,
+deploys forward or backward, polls the operation and manages pipeline roles.
+An SPN can use it only if its group is in the tenant setting for creating
+deployment pipelines. In this challenge, use it to inspect; <code>promote.yml</code>
+does the deploys.</li>
+<li><code>/variable-library-cli</code> creates variable libraries, edits their variables
+and value sets, and sets the active value set. It keeps the definition, in
+Git, apart from the active value set, which each workspace keeps, and won&#39;t
+write an override equal to the default. To assign variables to a shortcut,
+it sends you to the Manage shortcut pane: the REST API can&#39;t.</li>
+</ul>
+<h2 id="repository-files">Repository files</h2>
+<ul>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/validate.yml" target="_blank" rel="noopener"><code>.github/workflows/validate.yml</code></a> and
+<a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/validate.py" target="_blank" rel="noopener"><code>scripts/validate.py</code></a>: Task 3 adds
+<code>check_pipelines()</code> and the <code>pipelines/**</code> and <code>fabric/**</code> paths.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/.github/workflows/provision.yml" target="_blank" rel="noopener"><code>.github/workflows/provision.yml</code></a>:
+<code>promote.yml</code> copies its venv step and OIDC sign-in.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/_fabric.py" target="_blank" rel="noopener"><code>scripts/_fabric.py</code></a>: <code>promote.py</code> uses its
+<code>_request</code>, <code>_paged</code> and <code>AuthError</code>.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/scripts/drift.py" target="_blank" rel="noopener"><code>scripts/drift.py</code></a>: reports the sandbox as
+unmanaged, and the pipeline drift stretch goal extends it.</li>
+<li><a href="https://github.com/microsoft/frontier-fabric-governance-rvas/tree/main/.github/CODEOWNERS" target="_blank" rel="noopener"><code>.github/CODEOWNERS</code></a>: Task 2.</li>
+<li>New in this challenge: <code>pipelines/finance-revenue.yaml</code>,
+<code>schemas/pipeline.schema.json</code>, <code>scripts/promote.py</code>,
+<code>.github/workflows/promote.yml</code>, <code>items/dev-fin-revenue/vl_gold_revenue.yaml</code>
+and <code>fabric/finance-revenue/</code>. That folder holds a <code>&lt;display name&gt;.&lt;type&gt;</code>
+folder for each dev item, including <code>vl_gold_revenue.VariableLibrary/</code> after
+Task 9.</li>
+<li>Changed in Task 1: <code>scripts/provision_items.py</code>. Changed in Task 9:
+<code>schemas/item.schema.json</code>, <code>rules/items.yaml</code> and
+<code>items/dev-fin-revenue/lh_gold_revenue.yaml</code>.</li>
 </ul>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines" target="_blank" rel="noopener">Fabric deployment pipelines</a></li>
-<li><a href="https://learn.microsoft.com/rest/api/fabric/core/deployment-pipelines" target="_blank" rel="noopener">Deployment pipelines REST API</a></li>
-<li><a href="https://learn.microsoft.com/fabric/cicd/git-integration/intro-to-git-integration" target="_blank" rel="noopener">Git integration in Fabric</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/git-integration/intro-to-git-integration" target="_blank" rel="noopener">Git integration</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/git-integration/git-get-started" target="_blank" rel="noopener">Get started with Git integration</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/git-integration/git-integration-process" target="_blank" rel="noopener">Git integration process</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/git-integration/branched-workspace" target="_blank" rel="noopener">Branched workspaces</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/git-integration/source-code-format" target="_blank" rel="noopener">Source code format</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/git-integration-admin-settings" target="_blank" rel="noopener">Git integration tenant settings</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines" target="_blank" rel="noopener">Deployment pipelines</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/understand-the-deployment-process" target="_blank" rel="noopener">The deployment process</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/deploy-content" target="_blank" rel="noopener">Deploy content</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules" target="_blank" rel="noopener">Create deployment rules</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/pipeline-automation-fabric" target="_blank" rel="noopener">Automate deployment pipelines</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/best-practices-cicd#rolling-back-changes" target="_blank" rel="noopener">CI/CD best practices: rolling back changes</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/troubleshoot-cicd" target="_blank" rel="noopener">Troubleshoot CI/CD</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-develop" target="_blank" rel="noopener">Develop Direct Lake semantic models</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/direct-lake-power-bi-desktop" target="_blank" rel="noopener">Direct Lake in Power BI Desktop</a></li>
+<li><a href="https://learn.microsoft.com/power-bi/transform-model/desktop-tmdl-view" target="_blank" rel="noopener">TMDL view</a></li>
+<li><a href="https://learn.microsoft.com/power-bi/connect-data/service-datasets-understand#semantic-model-ownership" target="_blank" rel="noopener">Semantic model ownership</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/power-bi/datasets/take-over-in-group" target="_blank" rel="noopener">Take Over In Group</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/protection-policies-overview" target="_blank" rel="noopener">Protection policies</a></li>
+<li><a href="https://learn.microsoft.com/fabric/governance/protection-policies-create" target="_blank" rel="noopener">Create protection policies</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-git-deployment-pipelines" target="_blank" rel="noopener">Lakehouse Git integration and deployment pipelines</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/notebook-source-control-deployment" target="_blank" rel="noopener">Notebook source control and deployment</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas" target="_blank" rel="noopener">Lakehouse schemas</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/overview-materialized-lake-view" target="_blank" rel="noopener">Materialized lake views</a></li>
+<li><a href="https://learn.microsoft.com/fabric/data-engineering/materialized-lake-views/schedule-lineage-run" target="_blank" rel="noopener">Schedule a materialized lake view refresh</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/job-scheduler" target="_blank" rel="noopener">Job scheduler</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/item-ownership-take-over" target="_blank" rel="noopener">Take ownership of Fabric items</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/security/troubleshoot-onelake-security-for-sql-analytics-endpoints" target="_blank" rel="noopener">Troubleshoot OneLake security for SQL analytics endpoints</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/cross-workspace-dependency-binding" target="_blank" rel="noopener">Dependency binding in cross-workspace deployment</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/variable-library/variable-library-overview" target="_blank" rel="noopener">Variable libraries</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/variable-library/variable-library-cicd" target="_blank" rel="noopener">Variable library CI/CD</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/variable-library/variable-library-permissions" target="_blank" rel="noopener">Variable library permissions</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/variable-library/variable-types" target="_blank" rel="noopener">Variable types</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/variable-library/item-reference-variable-type" target="_blank" rel="noopener">Item reference variable type</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/assign-variables-to-shortcuts" target="_blank" rel="noopener">Assign variables to shortcuts</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/onelake-shortcuts" target="_blank" rel="noopener">OneLake shortcuts</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-pipelines/assign-pipeline" target="_blank" rel="noopener">Assign a workspace to a deployment pipeline</a></li>
+<li><a href="https://learn.microsoft.com/fabric/cicd/deployment-plan/deployment-plan-overview" target="_blank" rel="noopener">Deployment plans</a></li>
+<li><a href="https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support" target="_blank" rel="noopener">Workspace Private Link supported scenarios</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/deployment-pipelines/deploy-stage-content" target="_blank" rel="noopener">Deploy Stage Content</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/deployment-pipelines/list-deployment-pipeline-operations" target="_blank" rel="noopener">List Deployment Pipeline Operations</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/deployment-pipelines/list-deployment-pipeline-stage-items" target="_blank" rel="noopener">List Deployment Pipeline Stage Items</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/deployment-pipelines/list-deployment-pipelines" target="_blank" rel="noopener">List Deployment Pipelines</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/deployment-pipelines/create-deployment-pipeline" target="_blank" rel="noopener">Create Deployment Pipeline</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/deployment-pipelines/assign-workspace-to-stage" target="_blank" rel="noopener">Assign Workspace To Stage</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/deployment-pipelines/add-deployment-pipeline-role-assignment" target="_blank" rel="noopener">Add Deployment Pipeline Role Assignment</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/long-running-operations/get-operation-state" target="_blank" rel="noopener">Get Operation State</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/git/get-status" target="_blank" rel="noopener">Git - Get Status</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/git/update-my-git-credentials" target="_blank" rel="noopener">Git - Update My Git Credentials</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/git/get-my-git-credentials" target="_blank" rel="noopener">Git - Get My Git Credentials</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/git/update-from-git" target="_blank" rel="noopener">Git - Update From Git</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/variable-library-definition" target="_blank" rel="noopener">Variable library definition</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/variablelibrary/items/get-variable-library" target="_blank" rel="noopener">Get Variable Library</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/variablelibrary/items/update-variable-library" target="_blank" rel="noopener">Update Variable Library</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/enable-service-principal-admin-apis" target="_blank" rel="noopener">Enable service principal access to admin APIs</a></li>
+<li><a href="https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect" target="_blank" rel="noopener">Connect GitHub Actions to Azure with OpenID Connect</a></li>
+<li><a href="https://learn.microsoft.com/cli/azure/ad/app/federated-credential" target="_blank" rel="noopener">az ad app federated-credential</a></li>
+<li><a href="https://microsoft.github.io/fabric-cicd/latest/" target="_blank" rel="noopener">fabric-cicd</a></li>
+<li><a href="https://microsoft.github.io/fabric-cicd/latest/how_to/parameterization/" target="_blank" rel="noopener">fabric-cicd parameterization</a></li>
+<li><a href="https://microsoft.github.io/fabric-cli/commands/fs/deploy/" target="_blank" rel="noopener">Fabric CLI deploy</a></li>
+<li><a href="https://registry.terraform.io/providers/microsoft/fabric/latest/docs" target="_blank" rel="noopener">Terraform provider for Fabric</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows" target="_blank" rel="noopener">Events that trigger workflows</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments" target="_blank" rel="noopener">Managing environments for deployment</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments" target="_blank" rel="noopener">Deployments and environments</a></li>
+<li><a href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency" target="_blank" rel="noopener">Control workflow concurrency</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims" target="_blank" rel="noopener">OpenID Connect immutable subject claims</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Core MCP server tools</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/overview-core-mcp-server" target="_blank" rel="noopener">Core MCP server</a></li>
+<li><a href="https://github.com/microsoft/mcp/blob/main/servers/Fabric.Mcp.Server/README.md" target="_blank" rel="noopener">Fabric MCP server</a></li>
+<li><a href="https://github.com/microsoft/skills-for-fabric" target="_blank" rel="noopener">Skills for Fabric</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-pipeline-manifest">Task 1 — Pipeline manifest</a><a class="lvl-3" href="#task-2-validate-pipeline-manifests">Task 2 — Validate pipeline manifests</a><a class="lvl-3" href="#task-3-promoteyml-workflow">Task 3 — promote.yml workflow</a><a class="lvl-3" href="#task-4-implement-scriptspromotepy">Task 4 — Implement scripts/promote.py</a><a class="lvl-3" href="#task-5-rollback">Task 5 — Rollback</a><a class="lvl-3" href="#task-6-verify-via-fabric-core-mcp">Task 6 — Verify via Fabric Core MCP</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-connect-dev-to-git">Task 1 — Connect dev to Git</a><a class="lvl-3" href="#task-2-declare-the-pipeline">Task 2 — Declare the pipeline</a><a class="lvl-3" href="#task-3-validate-the-pipeline-before-merge">Task 3 — Validate the pipeline before merge</a><a class="lvl-3" href="#task-4-labels-environments-and-promoteyml">Task 4 — Labels, environments and promote.yml</a><a class="lvl-3" href="#task-5-write-promotepy">Task 5 — Write promote.py</a><a class="lvl-3" href="#task-6-promote-a-change">Task 6 — Promote a change</a><a class="lvl-3" href="#task-7-roll-back">Task 7 — Roll back</a><a class="lvl-3" href="#task-8-verify-each-stage">Task 8 — Verify each stage</a><a class="lvl-3" href="#task-9-set-up-what-a-deploy-doesnt-carry">Task 9 — Set up what a deploy doesn&amp;#39;t carry</a><a class="lvl-3" href="#task-10-choose-one-deploy-route-per-stage">Task 10 — Choose one deploy route per stage</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#repository-files">Repository files</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>

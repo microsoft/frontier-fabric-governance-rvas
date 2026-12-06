@@ -37,7 +37,7 @@ const escapeHtml = (s = '') =>
    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const slugify = (s = '') =>
-  s.toLowerCase().replace(/&[a-z]+;/g, ' ').replace(/<[^>]+>/g, '')
+  s.toLowerCase().replace(/&#\d+;/g, '').replace(/&[a-z]+;/g, ' ').replace(/<[^>]+>/g, '')
    .replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-');
 
 // Strip inline Markdown to plain text (for descriptions / meta tags).
@@ -441,7 +441,7 @@ const docsHero = `
       <h2>Guides and reference.</h2>
       <p>
         Find setup instructions, governance rules, and agent runbooks here.
-        For hands-on labs, browse the <a href="index.html">ten challenges</a>
+        For hands-on labs, browse the <a href="index.html">challenges</a>
         or <a href="builder.html">build a custom delivery</a>.
       </p>
     </div>

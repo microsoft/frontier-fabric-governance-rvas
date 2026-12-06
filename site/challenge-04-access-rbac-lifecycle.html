@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Challenge 04 — Access &amp; RBAC lifecycle · Agentic Governance Blueprint for Fabric</title>
-  <meta name="description" content="Outcome: every Fabric workspace role assignment is declared in access/, Group-first, has an expiresOn, and is reviewed quarterly. Stale or risky bindings open automatic re…">
+  <meta name="description" content="Outcome: every Fabric workspace role assignment is declared in access/, Group-first, with an expiresOn date on every User binding, and so is each workspace identity. The p…">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -45,15 +45,15 @@
     <h1 class="doc-h1">Challenge 04 — Access &amp; RBAC lifecycle</h1>
     <p class="doc-tagline">Use group-first access, expiring assignments, JIT break-glass, and quarterly reviews.</p>
     <div class="doc-meta">
-      <span class="dm">⏱ <b>120–180 min</b></span>
+      <span class="dm">⏱ <b>150–210 min</b></span>
       <span class="dm">depends <b>00, 01</b></span>
     </div>
-    <div class="doc-tags"><span class="tag">RBAC</span><span class="tag">group-first</span><span class="tag">JIT</span></div>
+    <div class="doc-tags"><span class="tag">RBAC</span><span class="tag">group-first</span><span class="tag">JIT</span><span class="tag">workspace identity</span><span class="tag">OneLake security</span></div>
     <div class="hero-actions">
       <a class="btn btn-primary" href="builder.html#sel=04">＋ Add to a delivery</a>
       <a class="btn btn-ghost" href="https://github.com/microsoft/frontier-fabric-governance-rvas/blob/main/challenges/04-access-rbac-lifecycle/challenge.md" target="_blank" rel="noopener">View source ↗</a>
     </div>
-    <div class="doc-nav"><a href="challenge-03-domains-capacities-sensitivity.html">← 03 · Domains, Capacities, Sensitivity</a><a href="challenge-05-medallion-bootstrap.html">05 · Medallion Bootstrap →</a></div>
+    <div class="doc-nav"><a href="challenge-03-domains-capacities-sensitivity.html">← 03 · Domains, capacities and sensitivity labels</a><a href="challenge-05-medallion-bootstrap.html">05 · Medallion architecture bootstrap →</a></div>
   </header>
   <main>
     <div class="container">
@@ -61,131 +61,515 @@
         <article class="prose">
 <blockquote>
 <p><strong>Outcome:</strong> every Fabric workspace role assignment is declared in <code>access/</code>,
-Group-first, has an <code>expiresOn</code>, and is reviewed quarterly. Stale or risky
-bindings open automatic remediation PRs.</p>
+Group-first, with an <code>expiresOn</code> date on every User binding, and so is each
+workspace identity. The provisioner applies the manifest, drift opens an
+issue, and expiring bindings open review PRs.</p>
 </blockquote>
 <h2 id="why-this-challenge-exists">Why this challenge exists</h2>
-<p>Put RBAC in version control with explicit expiry to make role sprawl
-visible: contractors added directly to a workspace and never removed, user accounts
-as sole admins, and &quot;temporary&quot; elevation that becomes permanent.</p>
+<p>Role sprawl builds up quietly: contractors added straight to a workspace and
+never removed, user accounts as the only admins, and &quot;temporary&quot; elevation that
+becomes permanent. Declaring roles in Git with expiry dates makes the sprawl
+visible, and every change gets a reviewer.</p>
 <h2 id="learning-objectives">Learning objectives</h2>
 <ol>
-<li>Model workspace role assignments as code with expiry.</li>
+<li>Declare workspace role assignments as code, with an expiry date on every User
+binding.</li>
 <li>Enforce &quot;Group preferred, User by exception&quot; in validation.</li>
-<li>Automate quarterly access reviews via PR opened by a scheduled workflow.</li>
-<li>Build a JIT &quot;break-glass&quot; PR template that auto-expires.</li>
-<li>Query workspace roles from chat via the Fabric Core MCP.</li>
+<li>Reconcile workspaces with their manifests, and report drift before removing
+anything.</li>
+<li>Run a quarterly access review from a scheduled workflow, covering bindings,
+OneLake security role members and item shares.</li>
+<li>Grant break-glass access that expires on its own, and alert owners before
+time-bound grants expire.</li>
+<li>Check live roles with the Fabric Core MCP, and audit admin coverage with the
+<code>onelake-catalog-cli</code> Skill.</li>
+<li>Create each workspace&#39;s identity from its manifest, and review every Fabric
+identity in the tenant.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Challenges 00–01 complete.</li>
-<li>(Recommended) Microsoft Graph MCP installed so the agent can resolve UPNs to
-object IDs for you.</li>
+<li>Challenges 00–01 complete. You have the automation service principal (SPN),
+its group <code>sg-fabric-workspace-provisioner</code> enabled in the tenant settings from
+<a href="challenge-00-setup.html">challenge 00</a>, and the manifest
+<code>workspaces/dev-plt-myteam-playground.yaml</code>. Tasks 4 and 6 rely on the
+&quot;Service principals can access read-only admin APIs&quot; setting.</li>
+<li>The SPN has the Microsoft Graph application permissions <code>GroupMember.Read.All</code>
+(or <code>Group.Read.All</code>) and <code>User.Read.All</code>, with admin consent. The scripts use
+them to resolve UPNs to object IDs.</li>
+<li>The Fabric Core MCP server and Skills for Fabric, installed as shown below.</li>
+<li>Optional: the Microsoft MCP Server for IT Admins, so chat can look up users and
+groups by name. It signs in as you, so the workflows can&#39;t use it, and no task
+needs it. Setup is in <a href="#mcp-tips">MCP tips</a>.</li>
 </ul>
+<p>To install the Core MCP server and the Skills, run from a terminal:</p>
+<pre><code class="language-bash">copilot mcp add --transport http fabric https://api.fabric.microsoft.com/v1/mcp/core
+copilot plugin marketplace add microsoft/skills-for-fabric
+copilot plugin install fabric-skills@fabric-collection
+</code></pre>
+<p>In a Copilot CLI session, <code>/mcp add</code> adds the server too.</p>
 <h2 id="tasks">Tasks</h2>
-<h3 id="task-1-access-manifest-schema">Task 1 — Access manifest schema</h3>
-<p>Add <code>schemas/access.schema.json</code> and example manifests under <code>access/</code>:</p>
-<pre><code class="language-yaml"># access/dev-plt-myteam-playground.yaml
-workspace: dev-plt-myteam-playground
+<h3 id="task-1-access-manifest-and-schema">Task 1 — Access manifest and schema</h3>
+<p><a href="challenge-01-workspace-as-code.html">Challenge 01</a> created the admin and
+member groups. The manifest below also binds a viewer group, so create it and
+print its object ID:</p>
+<pre><code class="language-bash">az ad group create --display-name grp_fabric_dev_plt_viewer --mail-nickname grp_fabric_dev_plt_viewer
+az ad group show --group grp_fabric_dev_plt_viewer --query id -o tsv
+</code></pre>
+<p>Add <code>schemas/access.schema.json</code> and one manifest per workspace under <code>access/</code>,
+named after the workspace. Start with <code>access/dev-plt-myteam-playground.yaml</code>:</p>
+<pre><code class="language-yaml">workspace: dev-plt-myteam-playground
+allowRemovals: false
+workspaceIdentity: true
 bindings:
   - principalType: Group
-    identifier: &lt;objectId&gt;
-    displayName: sg-plt-myteam
+    identifier: 44444444-4444-4444-4444-444444444444
+    displayName: grp_fabric_dev_plt_admin
     role: Admin
-    expiresOn: null              # null allowed for Group bindings only
-  - principalType: User
-    identifier: alice@contoso.com
+    expiresOn: null
+  - principalType: Group
+    identifier: 77777777-7777-7777-7777-777777777777
+    displayName: grp_fabric_dev_plt_member
     role: Member
-    expiresOn: 2026-08-31         # max 90 days from createdOn
-    justification: &quot;Migration project, ends 2026-08-31&quot;
+    expiresOn: null
+  - principalType: Group
+    identifier: 88888888-8888-8888-8888-888888888888
+    displayName: grp_fabric_dev_plt_viewer
+    role: Viewer
+    expiresOn: null
+  - principalType: ServicePrincipal
+    identifier: 99999999-9999-9999-9999-999999999999   # service principal object ID, not the app (client) ID
+    displayName: gh-fabric-workspace-provisioner
+    role: Admin
+    expiresOn: null
+  - principalType: User
+    identifier: workspace-owner@contoso.com
+    displayName: Workspace owner
+    role: Member
+    expiresOn: &quot;2027-02-19&quot;
+    justification: &quot;Pilot owner for the playground; re-justify at each review.&quot;
 </code></pre>
-<h3 id="task-2-validation-rules">Task 2 — Validation rules</h3>
-<p>Extend <code>scripts/validate.py</code>:</p>
+<p>Replace the placeholder IDs with the object IDs of your groups and your SPN.
+List every <code>owners</code> entry from the workspace manifest here too, with the same
+principal and role; Task 2 checks it.</p>
+<p>The schema enforces these fields:</p>
 <ul>
-<li><code>access-min-two-admins</code>: each workspace must have ≥ 2 Admins.</li>
-<li><code>access-group-preferred</code>: warn on every <code>User</code> admin.</li>
-<li><code>access-user-must-expire</code>: block any <code>User</code> binding without <code>expiresOn</code>.</li>
-<li><code>access-expiry-within-90-days</code>: block any <code>expiresOn</code> &gt; 90 days out for <code>User</code>.</li>
-<li><code>access-justification-for-users</code>: block any <code>User</code> binding without
-<code>justification</code> ≥ 30 chars.</li>
-<li><code>prd-no-user-admins</code>: in <code>prd-*</code> workspaces, <em>block</em> <code>User</code> Admins entirely.</li>
+<li><code>workspace</code>: the workspace name.</li>
+<li><code>allowRemovals</code>: boolean, default <code>false</code> (Task 3).</li>
+<li><code>workspaceIdentity</code>: boolean, default <code>false</code>. <code>true</code> gives the workspace a
+workspace identity (Task 7).</li>
+<li><code>principalType</code>: <code>Group</code>, <code>User</code> or <code>ServicePrincipal</code>.</li>
+<li><code>identifier</code>: an object ID. <code>User</code> bindings may use a UPN instead.</li>
+<li><code>displayName</code>: the group, SPN or person name, so reviewers can read the
+bindings. Task 2 checks group names against it.</li>
+<li><code>role</code>: <code>Admin</code>, <code>Member</code>, <code>Contributor</code> or <code>Viewer</code>.</li>
+<li><code>expiresOn</code>: <code>null</code>, a date such as <code>&quot;2027-02-19&quot;</code>, or a UTC date-time such as
+<code>&quot;2026-11-28T14:00:00Z&quot;</code> for break-glass (Task 5). Quote it, so YAML loaders
+keep it a string.</li>
+<li><code>justification</code>: required on <code>User</code> bindings.</li>
+<li><code>breakGlass</code>: optional boolean that only the Task 5 workflow sets.</li>
 </ul>
-<h3 id="task-3-provisioner-reconciliation">Task 3 — Provisioner reconciliation</h3>
-<p>Extend <code>scripts/provision.py</code> to reconcile access <strong>declaratively</strong>:</p>
+<p>The workspace&#39;s <code>environment</code>, <code>team</code> and <code>owners</code> stay in
+<code>workspaces/dev-plt-myteam-playground.yaml</code>, and the validator reads them from
+there. Pick an <code>expiresOn</code> within 90 days of the day you open the PR.</p>
+<h3 id="task-2-validation-rules">Task 2 — Validation rules</h3>
+<p>Extend <code>scripts/validate.py</code> to check <code>access/*.yaml</code>, and add <code>access/**</code> to
+the <code>paths</code> filter in <code>.github/workflows/validate.yml</code>. The rule IDs are
+suggestions. Each rule fires when:</p>
+<ul>
+<li><code>access-workspace-declared</code> (block): the file name doesn&#39;t match <code>workspace</code>,
+or <code>workspaces/&lt;workspace&gt;.yaml</code> doesn&#39;t exist.</li>
+<li><code>access-min-two-admins</code> (block): no Admin binding is a Group, and fewer than
+two are Users. Service principals don&#39;t count: the provisioner is always an
+Admin, and it can&#39;t stand in for a person.</li>
+<li><code>access-group-name</code> (warn): a Group <code>displayName</code> doesn&#39;t follow
+<code>grp_&lt;fabric|powerbi&gt;_&lt;env&gt;_&lt;team&gt;_&lt;role&gt;</code> with the workspace manifest&#39;s
+<code>environment</code> and <code>team</code> and the binding&#39;s role, such as
+<code>grp_fabric_dev_plt_admin</code>. It&#39;s the pattern the rules engine checks for
+<code>owners[].groupName</code>:
+<code>^grp_(fabric|powerbi)_(sbx|dev|stg|prd)_[a-z0-9]{2,6}_(admin|member|contributor|viewer)$</code>.</li>
+<li><code>access-group-preferred</code> (warn): a User binding has the Admin role.</li>
+<li><code>access-user-must-expire</code> (block): a User binding has no <code>expiresOn</code>.</li>
+<li><code>access-expiry-within-90-days</code> (block): a User binding&#39;s <code>expiresOn</code> is more
+than 90 days after the day validation runs.</li>
+<li><code>access-justification-for-users</code> (block): a User binding has no
+<code>justification</code>, or one shorter than 30 characters.</li>
+<li><code>access-owners-declared</code> (block): an <code>owners</code> entry in the workspace manifest
+is missing here, or has a different role. Task 3 explains why.</li>
+<li><code>prd-no-user-admins</code> (block): a User binding has the Admin role on a workspace
+whose manifest says <code>environment: prd</code>. Decide production from that field,
+never from the name.</li>
+</ul>
+<p>Check every <code>access/*.yaml</code> on each run, in a <code>check_access()</code> function of its
+own. <code>validate.yml</code> runs <code>validate.py --changed-only</code>, and
+<code>changed_workspace_files()</code> returns workspace manifests only. A PR that changes
+only <code>access/</code> would otherwise pass unchecked, even one that adds a User Admin
+to a production workspace. Checking every access file also catches a PR that
+changes only a manifest&#39;s <code>owners</code>, which <code>access-owners-declared</code> compares.
+Don&#39;t add access files to <code>changed_workspace_files()</code> or
+<code>all_workspace_files()</code>, because <code>main()</code> validates every file they return as a
+workspace manifest.</p>
+<p>Have <code>check_access()</code> return a <code>FileResult</code> for each access file. Call it in
+<code>main()</code>, just before <code>render_markdown</code>, so its findings go in the same report
+and a blocking one fails validation:</p>
+<pre><code class="language-python">results.extend(check_access())
+</code></pre>
+<h3 id="task-3-reconcile-and-report-drift">Task 3 — Reconcile and report drift</h3>
+<p>Extend <code>scripts/provision.py</code> so each <code>access/&lt;workspace&gt;.yaml</code> drives that
+workspace&#39;s role assignments. Add <code>access/**</code> to the <code>paths</code> filter in
+<code>.github/workflows/provision.yml</code>, and a daily <code>schedule</code> so expiry takes effect
+without a merge.</p>
 <ol>
-<li>For each <code>access/&lt;workspace&gt;.yaml</code>, fetch the live role assignments.</li>
-<li>Compute additions / updates / removals against the manifest.</li>
-<li>Apply additions and updates. <strong>Remove only with a confirmation field in the
-manifest</strong> (<code>allowRemovals: true</code>). Report users whose access differs from the
-manifest in a drift issue before removing them.</li>
+<li>Resolve the workspace ID and list its role assignments
+(<code>GET /v1/workspaces/{workspaceId}/roleAssignments</code>, following
+<code>continuationToken</code>).</li>
+<li>Resolve UPNs to object IDs through Microsoft Graph. On 401 or 403, stop with
+exit code 3 and an error that names the missing permission, as
+<code>provision.py</code> and <code>drift.py</code> do. Never treat either as &quot;user not found&quot;.</li>
+<li>Treat a binding whose <code>expiresOn</code> has passed as absent.</li>
+<li>Add missing bindings (<code>POST</code>) and fix roles that differ
+(<code>PATCH .../roleAssignments/{roleAssignmentId}</code>).</li>
+<li>Delete assignments that aren&#39;t declared, or have expired, only when the
+manifest says <code>allowRemovals: true</code>. Never delete the provisioner&#39;s own
+assignment.</li>
 </ol>
+<p>With <code>DRY_RUN=true</code>, the provisioner only logs what it would do. Log each
+binding that hasn&#39;t expired the same way, without calling Fabric or Graph. The
+drift report shows how the bindings differ from the live roles.</p>
+<p>When <code>access/&lt;workspace&gt;.yaml</code> exists, <code>reconcile_workspace</code> ignores <code>owners</code>,
+in dry runs too. Otherwise the next run adds back an owner you removed.
+<code>owners</code> still seeds workspaces that have no access manifest yet.</p>
+<p>Extend <code>scripts/drift.py</code>, which <code>drift.yml</code> runs daily, with an access section
+in <code>drift-report.md</code>: assignments that aren&#39;t declared, declared bindings that
+are missing, role mismatches, and expired bindings that are still live. Any of
+them makes the script exit 2, its exit code for drift, so the workflow opens its
+drift issue.</p>
+<p><code>drift.py</code> already checks roles in <code>role_drift</code>, which compares each managed
+workspace&#39;s access, from the admin List Workspace Access Details API (Preview),
+with the workspace manifest&#39;s <code>owners</code>. It ignores the SPN and reports every
+other principal with access that isn&#39;t an owner. Skip <code>role_drift</code> for
+workspaces that have <code>access/&lt;workspace&gt;.yaml</code>; otherwise every declared
+binding that isn&#39;t an owner shows up as drift. For those workspaces, the access
+section compares live roles with every binding instead.</p>
+<p>Start each workspace with <code>allowRemovals: false</code> and read its drift issue. Once
+the list of removals is right, set <code>allowRemovals: true</code> in a reviewed PR. From
+then on the manifest is authoritative.</p>
+<p>The scripts call the REST API rather than the Core MCP because they run
+unattended in GitHub Actions as the SPN; use the MCP for checks from chat
+(Task 6). If you manage workspaces with Terraform, the
+<code>fabric_workspace_role_assignment</code> resource is the alternative.</p>
 <h3 id="task-4-quarterly-access-review">Task 4 — Quarterly access review</h3>
 <p>Add <code>.github/workflows/access-review.yml</code>:</p>
 <ul>
-<li>Schedule: cron <code>0 9 1 */3 *</code> (09:00 UTC, first day of every quarter).</li>
-<li>For each <code>access/*.yaml</code>, list bindings whose <code>expiresOn</code> falls in the next 30
-days. Open one PR per workspace that proposes:<ul>
-<li>removing the expired bindings, <strong>or</strong></li>
-<li>extending their <code>expiresOn</code> (requires justification update).</li>
+<li>Triggers: cron <code>0 9 1 */3 *</code> (09:00 UTC on the first day of January, April,
+July and October), plus <code>workflow_dispatch</code> so you can test it.</li>
+<li>For each <code>access/*.yaml</code>, list the bindings that have expired or expire before
+the next review.</li>
+<li>Open one PR per workspace that removes those bindings, or an issue when
+nothing expires, so every workspace is reviewed each quarter. To keep a
+binding, the reviewer sets a new <code>expiresOn</code>, at most 90 days out, and updates
+its <code>justification</code> in the PR.</li>
+<li>If a binding is also in the workspace manifest&#39;s <code>owners</code>, the PR removes it
+there too, or <code>access-owners-declared</code> blocks it.</li>
+<li>List the workspace&#39;s Group bindings in the PR or issue, and ask the reviewer
+to confirm each group&#39;s membership is still right. Group owners manage
+membership in Microsoft Entra.</li>
+<li>Request review from the workspace&#39;s code owners, or mention them in the issue.</li>
 </ul>
-</li>
+<p>Removing a binding from the manifest removes the assignment only when
+<code>allowRemovals: true</code> (Task 3).</p>
+<p>The review also covers access that workspace roles don&#39;t show. To read it, the
+workflow signs in as the SPN through OIDC, like <code>drift.yml</code>, and it never writes
+to Fabric.</p>
+<p>OneLake security roles decide what Viewers, and people who have only the Read
+permission on an item, can see in a lakehouse, mirrored database or mirrored
+catalog. Admins, Members and Contributors see all the data whatever the roles
+say
+(<a href="https://learn.microsoft.com/fabric/onelake/security/data-access-control-model" target="_blank" rel="noopener">Learn</a>).
+For each of those items, list its roles with List Data Access Roles
+(<code>GET /v1/workspaces/{workspaceId}/items/{itemId}/dataAccessRoles</code>, following
+<code>continuationToken</code>), and add each role&#39;s members to the PR or issue:</p>
+<ul>
+<li><code>microsoftEntraMembers</code> are users and groups, by object ID. Resolve them to
+names through Microsoft Graph, as in Task 3.</li>
+<li><code>fabricItemMembers</code> aren&#39;t people. Each entry stands for everyone who holds an
+item permission, such as <code>ReadAll</code>, on the item at <code>sourcePath</code>. A new
+lakehouse gets a DefaultReader role with such an entry, so everyone with
+ReadAll on it can read all its data while DefaultReader is unchanged.</li>
 </ul>
-<p>Assign the PR to the workspace&#39;s CODEOWNERS.</p>
+<p>The workflow calls REST because it runs unattended; from chat, the Core MCP
+<code>onelake_list_data_access_roles</code> tool lists the same roles. This review only
+reads roles; <a href="challenge-10-onelake-security-as-code.html">challenge 10</a> manages
+them as code.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Admin item access details API — <a href="https://learn.microsoft.com/rest/api/fabric/admin/items/list-item-access-details" target="_blank" rel="noopener">Learn</a>. GA route: review workspace roles and OneLake security roles only.</p>
+</blockquote>
+<p>Sharing an item gives people access to it without a workspace role, and no Core
+API manages item permissions. For each item, call
+<code>GET /v1/admin/workspaces/{workspaceId}/items/{itemId}/users</code>, and list in the
+PR or issue the principals that hold item permissions but have no binding in
+<code>access/</code>. Pass <code>type</code> for reports, dashboards, semantic models, apps and
+dataflows. The API allows 200 requests an hour, so pace the calls, and after a
+429 wait as long as <code>Retry-After</code> says. The SPN can call it through the
+&quot;Service principals can access read-only admin APIs&quot; setting.</p>
+<p>Shares can&#39;t be declared in <code>access/</code>, so they aren&#39;t drift. The reviewer
+decides which to keep and removes the rest in the Fabric portal.</p>
 <h3 id="task-5-jit-break-glass">Task 5 — JIT break-glass</h3>
-<p>Add <code>.github/PULL_REQUEST_TEMPLATE/jit-break-glass.md</code> and a workflow
-<code>access-jit.yml</code> that:</p>
+<p>Add <code>.github/PULL_REQUEST_TEMPLATE/jit-break-glass.md</code>, which asks for the
+incident link, the person, the role, the reason and the approver. Then add
+<code>.github/workflows/access-jit.yml</code>:</p>
 <ol>
-<li>Watches for PRs with the <code>break-glass</code> label.</li>
-<li>Sets <code>expiresOn</code> to <code>now + 24h</code> on every <code>User</code> binding added in the PR.</li>
-<li>After merge, schedules a follow-up PR (via <code>workflow_dispatch</code>) that removes
-the binding at expiry.</li>
+<li>When a PR gets the <code>break-glass</code> label, the workflow sets <code>breakGlass: true</code>
+and an <code>expiresOn</code> 24 hours ahead (UTC date-time) on every User binding the PR
+adds, and commits that change to the PR branch.</li>
+<li>After merge, the provisioner adds the assignment (Task 3).</li>
+<li>An hourly job deletes break-glass assignments whose <code>expiresOn</code> has passed,
+with the same REST calls as Task 3 and even when <code>allowRemovals</code> is <code>false</code>,
+then opens a PR that removes the binding.</li>
 </ol>
-<p>Document each break-glass binding&#39;s audit trail: the PR, provisioning run, and
-automatic remediation PR.</p>
-<h3 id="task-6-verify-via-fabric-core-mcp">Task 6 — Verify via Fabric Core MCP</h3>
-<p>From chat:</p>
-<pre><code>Which workspaces does alice@contoso.com have any role on?
-List all User principals with Admin on prd-* workspaces.
-Show role assignments for &quot;&lt;workspace&gt;&quot; — group by role.
+<p>Each break-glass grant leaves three linked records: the PR that granted it, the
+provisioning run that applied it and the PR that removed it.</p>
+<p>Next, alert owners a week before a time-bound grant expires. With the Core MCP
+<code>create_item</code> tool, create an Eventhouse named <code>eh_gov_access</code> in
+<code>dev-plt-myteam-playground</code>. It comes with a KQL database of the same name
+(<a href="https://learn.microsoft.com/fabric/real-time-intelligence/create-eventhouse" target="_blank" rel="noopener">Learn</a>).</p>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/eventhouse-cli In workspace &quot;dev-plt-myteam-playground&quot;, create the table AccessGrants(workspace:string, principal:string, role:string, breakGlass:bool, expiresOn:datetime, observedAt:datetime) in the KQL database eh_gov_access.
 </code></pre>
-<p>Compare the answer with the contents of <code>access/</code>. They should match.</p>
+<p>After each run, <code>scripts/provision.py</code> appends one row per time-bound binding
+with <code>.set-or-append</code> or <code>.ingest inline</code> through the KQL management endpoint.
+The SPN&#39;s workspace Admin role covers it. Run the provisioner once, so the table
+has rows before you create the alert.</p>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/activator-cli In workspace &quot;dev-plt-myteam-playground&quot;, create an Activator named act_gov_access_expiry with a KQL source on the KQL database eh_gov_access. Run this query in time-axis mode on observedAt every 3600 seconds, returning all rows. Use grantId as the object ID, and email the workspace owners when daysLeft becomes less than 7.
+declare query_parameters(startTime:datetime, endTime:datetime);
+AccessGrants
+| where observedAt between (startTime .. endTime)
+| extend daysLeft = datetime_diff(&#39;day&#39;, expiresOn, observedAt)
+| extend grantId = strcat(workspace, &quot;/&quot;, principal, &quot;/&quot;, role)
+</code></pre>
+<h3 id="task-6-check-live-roles-from-chat">Task 6 — Check live roles from chat</h3>
+<p>In a Copilot CLI session with the Fabric Core MCP connected:</p>
+<pre><code class="language-text">Use list_workspace_roles for &quot;dev-plt-myteam-playground&quot;. Group the assignments by role, compare them with access/dev-plt-myteam-playground.yaml and list every difference.
+Which User principals hold Admin on workspaces whose manifest under workspaces/ says environment: prd?
+</code></pre>
+<p>The answers should match <code>access/</code>. A difference is drift, and Task 3&#39;s drift
+report should list it too.</p>
+<p>If you also use the hosted OneLake MCP server (Preview), don&#39;t treat its
+<code>onelake_get_principal_access</code> result as proof of access: it can report
+<code>canRead: false</code> even when you can read the item. OneLake checks permissions on
+each operation, so the operation&#39;s own result is the answer
+(<a href="https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp" target="_blank" rel="noopener">Learn</a>).</p>
+<p>Then audit admin coverage across workspaces with a Skill. It calls admin APIs,
+so run it signed in as a Fabric administrator, or as the SPN.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-11-27): Admin workspace access details API — <a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspace-access-details" target="_blank" rel="noopener">Learn</a>. GA route: count Admins per workspace with list_workspace_roles.</p>
+</blockquote>
+<p>In a Copilot CLI session:</p>
+<pre><code class="language-text">/onelake-catalog-cli Find workspace admin gaps for the workspaces listed in access/, with a threshold of 2 admins. Show single-admin workspaces, workspaces with no human admin, and service principal admins separately.
+</code></pre>
+<p>Read the results with these points in mind:</p>
+<ul>
+<li>The Skill counts a group admin as one admin and doesn&#39;t resolve its members,
+so a Group-first workspace shows one admin and no human admin. Check the
+group&#39;s members in Microsoft Entra before you call it a gap.</li>
+<li>Service principal admins are counted separately: they meet a numeric
+threshold but add no accountable person. That&#39;s why <code>access-min-two-admins</code>
+ignores them.</li>
+<li>Single-admin workspaces are the main finding. The Skill can&#39;t fix them,
+because no admin API writes workspace roles. Send fixes to the workspace
+admins as PRs that change <code>access/</code>.</li>
+</ul>
+<h3 id="task-7-workspace-identity">Task 7 — Workspace identity</h3>
+<p>A workspace identity is a service principal that Fabric creates and manages for
+one workspace. OneLake shortcuts, pipelines, semantic models and Dataflows Gen2
+(CI/CD) in the workspace can authenticate with it when they connect to data
+sources, and trusted workspace access relies on it. Only workspace Admins can
+create or delete it, it starts with no workspace role, and My workspace can&#39;t
+have one
+(<a href="https://learn.microsoft.com/fabric/security/workspace-identity" target="_blank" rel="noopener">Learn</a>).</p>
+<ol>
+<li>Set <code>workspaceIdentity: true</code> in <code>access/dev-plt-myteam-playground.yaml</code>, as
+in Task 1.</li>
+<li>In <code>scripts/provision.py</code>, call Get Workspace
+(<code>GET /v1/workspaces/{workspaceId}</code>). Its <code>workspaceIdentity</code> field holds
+the identity&#39;s <code>applicationId</code> and <code>servicePrincipalId</code>. If the manifest says
+<code>true</code> and the response has no identity, call
+<code>POST /v1/workspaces/{workspaceId}/provisionIdentity</code>. It returns 200 with
+the identity, or 202 with a <code>Location</code> URL to poll. It needs the workspace
+Admin role, which the SPN holds. No Core MCP tool creates an identity, so
+the script uses REST. With Terraform, set
+<code>identity = { type = &quot;SystemAssigned&quot; }</code> on <code>fabric_workspace</code> instead.</li>
+<li>In the access section of <code>scripts/drift.py</code>, report each workspace whose
+identity doesn&#39;t match its flag: an identity the manifest doesn&#39;t declare,
+or <code>true</code> with no identity.</li>
+<li>Never delete an identity from a script. Items that use it break, and a
+deleted identity can&#39;t be restored. To remove one, set
+<code>workspaceIdentity: false</code> in a reviewed PR; then a workspace Admin deletes
+it on the <strong>Workspace identity</strong> tab of the workspace settings. Until they
+do, the drift issue lists it.</li>
+<li>Give the identity a workspace role only when a feature needs one. Add a
+<code>ServicePrincipal</code> binding whose <code>identifier</code> is its <code>servicePrincipalId</code>
+and whose <code>displayName</code> is the workspace name, which the identity shares.
+For example, OneLake shortcuts that use trusted workspace access need the
+identity as a Contributor, and the workspace on an F SKU capacity rather
+than a trial
+(<a href="https://learn.microsoft.com/fabric/security/security-trusted-workspace-access" target="_blank" rel="noopener">Learn</a>).
+<a href="challenge-11-network-exfiltration-guardrails.html">Challenge 11</a> uses
+trusted workspace access.</li>
+</ol>
+<p>Check the result in a Copilot CLI session with the Fabric Core MCP connected:</p>
+<pre><code class="language-text">Use get_workspace for &quot;dev-plt-myteam-playground&quot; and show its workspaceIdentity. Does access/dev-plt-myteam-playground.yaml bind its servicePrincipalId to a role?
+</code></pre>
+<p>Keep these points in mind:</p>
+<ul>
+<li>Workspace Admins, Members and Contributors can pick the identity in
+connections, and anyone given access to it can act as it. Task 4&#39;s review of
+those bindings is also the review of who can use the identity.</li>
+<li>Fabric also creates a service principal and an app registration for the
+identity in Microsoft Entra ID. Don&#39;t change or delete either in Azure: items
+that use the identity stop working, and Fabric may revert the change. Adding
+API permissions there is supported.</li>
+<li>Deleting a workspace removes its identity only when the workspace is
+permanently deleted, normally when the retention period ends. A restored
+workspace needs a new identity, which the provisioner creates. If you delete
+workspaces and recreate them with the same name, delete the identity first,
+or ask a Fabric administrator to permanently delete the workspace during the
+retention period. Otherwise app registrations with the same name build up.</li>
+</ul>
+<p>The manifests cover only managed workspaces, so review identities across the
+tenant too. At each quarterly review, a Fabric administrator opens OneLake
+catalog &gt; <strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Fabric identities</strong> and selects
+<strong>Export</strong> to download the list as a CSV file
+(<a href="https://learn.microsoft.com/fabric/admin/fabric-identities-manage" target="_blank" rel="noopener">Learn</a>).
+Each identity should belong to a workspace whose access manifest says
+<code>workspaceIdentity: true</code>, and its state should be Active. For any other
+identity, bring its workspace under a manifest, or ask the workspace&#39;s Admins
+whether they still need it. Get Workspace doesn&#39;t return the state, so the
+export is where Inactive, Deleting, Unusable, Failed and DeleteFailed
+identities show up. For a Failed identity, Learn&#39;s troubleshooting steps are to
+wait an hour, delete it, and create it again at least 5 minutes later; the
+provisioner&#39;s next run does the creating.</p>
+<p>To see when identities were created, retrieved or deleted, and when tokens were
+issued for them, search the <strong>Activities - friendly names</strong> field in Microsoft
+Purview Audit for &quot;fabric identity&quot;.</p>
+<p>A tenant can have 10,000 Fabric identities by default. A Fabric administrator
+can set a different maximum with the &quot;Define maximum number of Fabric
+identities in a tenant&quot; setting, under Developer settings in OneLake catalog &gt;
+<strong>Govern</strong> &gt; <strong>Configurations</strong> &gt; <strong>Tenant settings</strong>, or in the Admin portal&#39;s
+<strong>Tenant settings</strong>.</p>
 <h2 id="success-criteria">Success criteria</h2>
 <ul>
-<li class="task"><input disabled="" type="checkbox"> Every workspace under management has a corresponding <code>access/&lt;name&gt;.yaml</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> A PR adding a <code>User</code> Admin to a <code>prd-*</code> workspace is blocked.</li>
-<li class="task"><input disabled="" type="checkbox"> The quarterly review workflow opens a PR with at least one expiring binding
-when you fast-forward <code>expiresOn</code>.</li>
-<li class="task"><input disabled="" type="checkbox"> A <code>break-glass</code>-labelled PR results in an automatic expiry follow-up.</li>
+<li class="task"><input disabled="" type="checkbox"> Every managed workspace has <code>access/&lt;name&gt;.yaml</code>, and validation passes.</li>
+<li class="task"><input disabled="" type="checkbox"> A PR that adds a User Admin to a workspace whose manifest says
+<code>environment: prd</code> is blocked.</li>
+<li class="task"><input disabled="" type="checkbox"> A User binding without <code>expiresOn</code>, or with one more than 90 days out, is
+blocked.</li>
+<li class="task"><input disabled="" type="checkbox"> After a merge, the workspace&#39;s role assignments match <code>access/</code>, and an
+assignment added outside the repo shows up in the drift report.</li>
+<li class="task"><input disabled="" type="checkbox"> Running the review workflow with a binding that expires before the next
+review opens a PR for that workspace, and a workspace with nothing
+expiring gets an issue.</li>
+<li class="task"><input disabled="" type="checkbox"> For a lakehouse in the workspace, the review lists the members of its
+OneLake security roles.</li>
+<li class="task"><input disabled="" type="checkbox"> A <code>break-glass</code>-labeled PR gets a 24-hour <code>expiresOn</code>, and within an hour
+of expiry the assignment is gone and a PR removes the binding.</li>
+<li class="task"><input disabled="" type="checkbox"> Moving a test binding&#39;s <code>expiresOn</code> from 10 days out to 5 days out
+triggers the Activator alert after the next provisioner run.</li>
+<li class="task"><input disabled="" type="checkbox"> The Core MCP answers match <code>access/</code>, and you can explain each gap that
+<code>/onelake-catalog-cli</code> reports.</li>
+<li class="task"><input disabled="" type="checkbox"> After a merge with <code>workspaceIdentity: true</code>, the provisioner has created
+the identity, and <code>get_workspace</code> shows its <code>servicePrincipalId</code>.</li>
+<li class="task"><input disabled="" type="checkbox"> The Fabric identities export matches the <code>workspaceIdentity</code> flags, and
+every identity is Active.</li>
 </ul>
 <h2 id="stretch-goals">Stretch goals</h2>
 <ul>
-<li><strong>Per-item access.</strong> Extend the model and expiry rules to item-level permissions
-(e.g. semantic model build / read).</li>
-<li><strong>Time-bound elevation.</strong> Replace break-glass with PIM-style activation: a PR
-that sets <code>expiresOn=now+1h</code> and pins which <code>User</code> principal can claim it.</li>
-<li><strong>Slack/Teams notification.</strong> When an expiry PR auto-opens, post to a channel
-with a link.</li>
+<li><strong>Time-bound elevation with PIM for Groups.</strong> Bind a group to the Admin role
+and let people activate its membership for a few hours with Privileged
+Identity Management
+(<a href="https://learn.microsoft.com/entra/id-governance/privileged-identity-management/concept-pim-for-groups" target="_blank" rel="noopener">Learn</a>).
+Compare it with Task 5: PIM elevates through group membership, so <code>access/</code>
+doesn&#39;t change.</li>
+<li><strong>Entra access reviews.</strong> Review the members of the <code>grp_fabric_*</code> groups with
+Microsoft Entra access reviews
+(<a href="https://learn.microsoft.com/entra/id-governance/access-reviews-overview" target="_blank" rel="noopener">Learn</a>).
+The repo review covers what each workspace grants; Entra covers who is in
+each group.</li>
+<li><strong>Teams notification.</strong> When the review workflow opens a PR or an issue, post
+a link in the workspace team&#39;s Teams channel.</li>
 </ul>
 <h2 id="mcp-tips">MCP tips</h2>
 <ul>
-<li>Pair Core MCP with <strong>Microsoft Graph MCP</strong>. Then prompts like <em>&quot;Add
-<a href="mailto:alice@contoso.com" target="_blank" rel="noopener">alice@contoso.com</a> as Member to workspace X expiring 2026-08-31&quot;</em> resolve UPN
-to objectId without you fetching it manually.</li>
+<li>The Core MCP role tools (<code>list_workspace_roles</code>, <code>get_workspace_role</code>,
+<code>add_workspace_role</code>, <code>update_workspace_role</code> and <code>delete_workspace_role</code>) take
+object IDs, not emails or group names.</li>
+<li>A role change made from chat is drift until <code>access/</code> changes too. With
+<code>allowRemovals: true</code>, the next provisioner run removes it. Use chat to look,
+and PRs to change.</li>
+<li><strong>Microsoft MCP Server for IT Admins (optional).</strong> It lets chat resolve users
+and groups by name; the Core MCP tools page calls it the Microsoft MCP Server
+for Enterprise. It supports delegated permissions only, so it runs as you,
+never as the SPN, and no task needs it. To set it up:<ol>
+<li>A Cloud Application Administrator or Application Administrator registers an
+app for &quot;Accounts in this organizational directory only&quot;.</li>
+<li>In the app&#39;s <strong>Manifest</strong>, add <code>http://127.0.0.1</code> to
+<code>publicClient.redirectUris</code>. The portal&#39;s redirect URI box rejects it.</li>
+<li>Add the delegated Microsoft Graph permissions <code>MCP.Server.Access</code>,
+<code>User.Read</code> and <code>EntitlementMgmt-SubjectAccess.ReadWrite</code>, plus what your
+prompts need, such as <code>User.Read.All</code>. Grant admin consent on the
+<strong>API permissions</strong> page.</li>
+<li>Add the server under <code>mcpServers</code> in <code>~/.copilot/mcp-config.json</code>, as shown
+below.</li>
+</ol>
+</li>
 </ul>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;mcp-admin&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://mcp.svc.cloud.microsoft/admin&quot;,
+      &quot;headers&quot;: {},
+      &quot;tools&quot;: [&quot;*&quot;],
+      &quot;oauthClientId&quot;: &quot;&lt;REGISTERED_APP_CLIENT_ID&gt;&quot;,
+      &quot;oauthPublicClient&quot;: true
+    }
+  }
+}
+</code></pre>
+<p>In the Copilot app, use <strong>Customize</strong> &gt; <strong>MCP</strong> &gt; <strong>Add server</strong> &gt; <strong>HTTP</strong> with
+the same name, URL and client ID. The older <code>/enterprise</code> URL is being replaced
+by <code>/admin</code>.</p>
 <h2 id="skills-tips">Skills tips</h2>
 <ul>
-<li>No workload-specific skill is required here. You can use <code>activator-authoring-cli</code>
-to fire a Reflex when expiry &lt; 7 days (notify the owner) as a stretch enhancement.</li>
+<li><code>/eventhouse-cli</code> creates tables and runs management commands in an existing
+KQL database. It doesn&#39;t create the Eventhouse; use the Core MCP <code>create_item</code>
+tool for that.</li>
+<li><code>/activator-cli</code> needs the KQL database&#39;s item ID and its workspace ID, not
+the Eventhouse ID. Return all rows from the query, and let a &quot;becomes&quot;
+condition do the filtering, so the alert fires once per crossing. Use
+<code>startTime</code> and <code>endTime</code> in time-axis mode instead of <code>ago()</code>.</li>
+<li><code>/onelake-catalog-cli</code> reads tenant-wide admin APIs, so run it as a Fabric
+administrator or as the SPN. It only reports; changes go through <code>access/</code>.</li>
 </ul>
 <h2 id="references">References</h2>
 <ul>
-<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/add-workspace-role-assignment" target="_blank" rel="noopener">Fabric workspace role assignments REST API</a></li>
-<li><a href="https://learn.microsoft.com/graph/mcp-server/get-started" target="_blank" rel="noopener">Microsoft Graph MCP</a></li>
-<li><a href="https://learn.microsoft.com/azure/active-directory/privileged-identity-management/pim-configure" target="_blank" rel="noopener">Privileged Identity Management</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/workspaces/add-workspace-role-assignment" target="_blank" rel="noopener">Add Workspace Role Assignment (REST)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/fundamentals/roles-workspaces" target="_blank" rel="noopener">Roles in workspaces</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/tools-core-mcp-server" target="_blank" rel="noopener">Core MCP server tools</a></li>
+<li><a href="https://learn.microsoft.com/graph/mcp-server/get-started" target="_blank" rel="noopener">Get started with the Microsoft MCP Server for IT Admins</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/workspaces/list-workspace-access-details" target="_blank" rel="noopener">List Workspace Access Details (admin, Preview)</a></li>
+<li><a href="https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-configure" target="_blank" rel="noopener">Privileged Identity Management</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/security/data-access-control-model" target="_blank" rel="noopener">OneLake security access control model</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/core/onelake-data-access-security/list-data-access-roles" target="_blank" rel="noopener">List Data Access Roles (REST)</a></li>
+<li><a href="https://learn.microsoft.com/rest/api/fabric/admin/items/list-item-access-details" target="_blank" rel="noopener">List Item Access Details (admin, Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp" target="_blank" rel="noopener">Hosted OneLake MCP server (Preview)</a></li>
+<li><a href="https://learn.microsoft.com/fabric/security/workspace-identity" target="_blank" rel="noopener">Workspace identity</a></li>
+<li><a href="https://learn.microsoft.com/fabric/admin/fabric-identities-manage" target="_blank" rel="noopener">Manage Fabric identities</a></li>
+<li><a href="https://learn.microsoft.com/fabric/security/security-trusted-workspace-access" target="_blank" rel="noopener">Trusted workspace access</a></li>
 </ul>
 
         </article>
-        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-access-manifest-schema">Task 1 — Access manifest schema</a><a class="lvl-3" href="#task-2-validation-rules">Task 2 — Validation rules</a><a class="lvl-3" href="#task-3-provisioner-reconciliation">Task 3 — Provisioner reconciliation</a><a class="lvl-3" href="#task-4-quarterly-access-review">Task 4 — Quarterly access review</a><a class="lvl-3" href="#task-5-jit-break-glass">Task 5 — JIT break-glass</a><a class="lvl-3" href="#task-6-verify-via-fabric-core-mcp">Task 6 — Verify via Fabric Core MCP</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
+        <aside class="doc-toc"><div class="doc-toc-title">On this page</div><nav><a class="lvl-2" href="#why-this-challenge-exists">Why this challenge exists</a><a class="lvl-2" href="#learning-objectives">Learning objectives</a><a class="lvl-2" href="#prerequisites">Prerequisites</a><a class="lvl-2" href="#tasks">Tasks</a><a class="lvl-3" href="#task-1-access-manifest-and-schema">Task 1 — Access manifest and schema</a><a class="lvl-3" href="#task-2-validation-rules">Task 2 — Validation rules</a><a class="lvl-3" href="#task-3-reconcile-and-report-drift">Task 3 — Reconcile and report drift</a><a class="lvl-3" href="#task-4-quarterly-access-review">Task 4 — Quarterly access review</a><a class="lvl-3" href="#task-5-jit-break-glass">Task 5 — JIT break-glass</a><a class="lvl-3" href="#task-6-check-live-roles-from-chat">Task 6 — Check live roles from chat</a><a class="lvl-3" href="#task-7-workspace-identity">Task 7 — Workspace identity</a><a class="lvl-2" href="#success-criteria">Success criteria</a><a class="lvl-2" href="#stretch-goals">Stretch goals</a><a class="lvl-2" href="#mcp-tips">MCP tips</a><a class="lvl-2" href="#skills-tips">Skills tips</a><a class="lvl-2" href="#references">References</a></nav></aside>
       </div>
     </div>
   </main>
