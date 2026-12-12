@@ -107,7 +107,7 @@ On 2026-12-08 the standalone Power BI Copilot setting turned off by default, and
 
 1. Find both settings in the export. Learn words the standalone setting's title two ways, so take the exact title from the export. Record the decision in `tenant/settings.yaml` and a short `docs/decisions/copilot.md` (what, who, when). If you did [challenge 06](../06-data-agent-governance/challenge.md) Task 7, "Review the AI tenant settings", its review already records both settings and the OpenAI subprocessor setting, so link to it from `docs/decisions/copilot.md` rather than record them there again.
 2. Record the Microsoft 365 side: unless a Microsoft 365 admin enables "Fabric data available in Microsoft Copilot", Copilot can't use Fabric data, and that setting isn't in the Fabric export. If standalone Copilot is restricted to approved items, Microsoft Copilot honors that during the preview, so include that setting in the decision.
-3. Compare the decision with a fresh export, which shows both settings as they are since the 2026-12-08 change. Where they differ, open a PR: the plan comment shows the change, and the merge applies it. Then check the nightly drift report.
+3. Compare the decision with a fresh export, which shows both settings' current values. Where they differ, open a PR: the plan comment shows the change, and the merge applies it. Then check the nightly drift report.
 
 ### Task 6 — Block an item type with a Fabric policy
 
