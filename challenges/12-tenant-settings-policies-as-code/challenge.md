@@ -15,7 +15,7 @@ Fabric policies add allow-only rules for item creation, external data sharing an
 1. Export tenant settings with their capacity, domain and workspace overrides, and choose which settings the repo owns.
 2. Apply settings and capacity overrides from YAML: a plan on every PR and an apply on merge, within the API's rate limit.
 3. Report drift nightly, including the overrides the API can only list.
-4. Handle the Copilot setting change due on 2026-12-08.
+4. Record a decision on the Copilot settings whose defaults changed on 2026-12-08.
 5. Block an item type with a Fabric policy, and know the GA route where policies aren't available.
 
 ## Prerequisites
@@ -56,7 +56,7 @@ settings:
     enabled: true
     enabledSecurityGroups: [sg-fabric-workspace-provisioner]
     owner: plt
-  - title: Make Microsoft Copilot available in Power BI and Fabric
+  - title: Users can access Microsoft Copilot available in Power BI and Fabric
     enabled: true
     owner: plt
     justification: Approved for all users; see the decision record.
@@ -101,13 +101,13 @@ To test it, change one of your settings in OneLake catalog > Govern > Configurat
 
 ### Task 5 — The Copilot change
 
-> **Preview** (checked 2026-11-27): Microsoft Copilot in Power BI and Fabric — [Learn](https://learn.microsoft.com/fabric/iq/connectors/copilot-power-bi-fabric). GA route: record both settings as the export shows them on the day you run the task.
+> **Preview** (checked 2026-12-12): Microsoft Copilot in Power BI and Fabric — [Learn](https://learn.microsoft.com/fabric/iq/connectors/copilot-power-bi-fabric). GA route: record both settings as the export shows them on the day you run the task.
 
-On 2026-12-08 the standalone Power BI Copilot setting turns off by default, and "Make Microsoft Copilot available in Power BI and Fabric" turns on by default. Admins can turn the standalone setting back on until standalone Power BI Copilot and App Copilot retire on 2027-01-15; turning it on doesn't extend that date. Copilot in the report pane isn't part of the change.
+On 2026-12-08 the standalone Power BI Copilot setting turned off by default, and "Users can access Microsoft Copilot available in Power BI and Fabric" turned on by default. Admins can turn the standalone setting back on until standalone Power BI Copilot and App Copilot retire on 2027-01-15; turning it on doesn't extend that date. Copilot in the report pane isn't part of the change.
 
 1. Find both settings in the export. Learn words the standalone setting's title two ways, so take the exact title from the export. Record the decision in `tenant/settings.yaml` and a short `docs/decisions/copilot.md` (what, who, when). If you did [challenge 06](../06-data-agent-governance/challenge.md) Task 7, "Review the AI tenant settings", its review already records both settings and the OpenAI subprocessor setting, so link to it from `docs/decisions/copilot.md` rather than record them there again.
 2. Record the Microsoft 365 side: unless a Microsoft 365 admin enables "Fabric data available in Microsoft Copilot", Copilot can't use Fabric data, and that setting isn't in the Fabric export. If standalone Copilot is restricted to approved items, Microsoft Copilot honors that during the preview, so include that setting in the decision.
-3. Before 2026-12-08, compare the decision with the new defaults and prepare the PR where they differ. After that date, confirm the export and check the nightly drift report.
+3. Compare the decision with a fresh export, which shows both settings' current values. Where they differ, open a PR: the plan comment shows the change, and the merge applies it. Then check the nightly drift report.
 
 ### Task 6 — Block an item type with a Fabric policy
 

@@ -27,7 +27,7 @@ challenge puts production agents through the same pull-request review as
 workspaces and items.
 
 Tenant settings decide who can use data agents and Copilot, and the Copilot
-defaults change on 2026-12-08. Once Microsoft Purview Data Security Posture
+defaults changed on 2026-12-08. Once Microsoft Purview Data Security Posture
 Management (DSPM) is set up, Purview records the questions people ask data
 agents and the answers they get. No Fabric API or Core MCP tool reads those
 records, so a stretch goal reviews them in the Microsoft Purview portal and
@@ -47,8 +47,8 @@ keeps a dated record of each review in the repo.
 6. Report unmanaged agents, changed sources and changed instructions in the
    daily drift report.
 7. Review the AI tenant settings that agents and Copilot depend on,
-   including the Copilot changes on 2026-12-08 and 2027-01-15, and record
-   each decision.
+   including the Copilot defaults that changed on 2026-12-08 and the
+   standalone Copilot retirement on 2027-01-15, and record each decision.
 
 ## Prerequisites
 
@@ -571,10 +571,10 @@ shared with during the access review in
 ### Task 7 — Review the AI tenant settings
 
 Data agents depend on tenant settings that a Fabric administrator can change
-at any time, and the Copilot settings change on 2026-12-08. No Core MCP tool
-reads tenant settings, and `/onelake-catalog-cli` reads them only in its
-admin modes, which need the Fabric administrator role. The service principal
-doesn't have it, so use the Fabric admin REST API.
+at any time, and two Copilot settings changed their defaults on 2026-12-08.
+No Core MCP tool reads tenant settings, and `/onelake-catalog-cli` reads
+them only in its admin modes, which need the Fabric administrator role. The
+service principal doesn't have it, so use the Fabric admin REST API.
 
 Export the tenant settings again the way
 [challenge 00](../00-setup/challenge.md) does, to
@@ -612,7 +612,7 @@ Check the overrides for `contosoprodf4` and `contosononprodf2`. If an
 override differs from the tenant setting, ask that capacity's admin why,
 and record the answer in the review.
 
-> **Preview** (checked 2026-11-27): Microsoft Copilot in Power BI and Fabric — [Learn](https://learn.microsoft.com/fabric/iq/connectors/copilot-power-bi-fabric). GA route: review the generally available settings, and mark a preview setting the export doesn't list as not present.
+> **Preview** (checked 2026-12-12): Microsoft Copilot in Power BI and Fabric — [Learn](https://learn.microsoft.com/fabric/iq/connectors/copilot-power-bi-fabric). GA route: review the generally available settings, and mark a preview setting the export doesn't list as not present.
 
 Record the review in `agents/evidence/ai-settings-<YYYY-MM-DD>.md`:
 
@@ -630,7 +630,7 @@ Record the review in `agents/evidence/ai-settings-<YYYY-MM-DD>.md`:
 | <Copilot capacities setting, as the export titles it> | | | | Data agents, Copilot | |
 | <OpenAI subprocessor setting, as the export titles it> | | | | Copilot and agents on OpenAI-operated models | |
 | Allow Microsoft Purview to secure AI interactions | | | | Purview records of data agent use | |
-| Make Microsoft Copilot available in Power BI and Fabric | | | | Microsoft Copilot in Power BI and Fabric | |
+| Users can access Microsoft Copilot available in Power BI and Fabric | | | | Microsoft Copilot in Power BI and Fabric | |
 | <standalone Copilot in Power BI setting, as the export titles it> | | | | Standalone Copilot in Power BI, until 2027-01-15 | |
 | Only show approved items in the standalone Copilot in Power BI experience (preview) | | | | Limits standalone Copilot and, during the preview, Microsoft Copilot | |
 ```
@@ -653,13 +653,13 @@ AI (for example, Copilot, Microsoft's MCP tools) on this model and its
 related reports" would stop this, but it would also stop the group from
 using the agent, because the setting covers data agents too.
 
-"Make Microsoft Copilot available in Power BI and Fabric" is off by default
-until 2026-12-08 and on by default after that, so record a decision rather
-than rely on the default. Microsoft Copilot also needs "Fabric data
-available in Microsoft Copilot", a Microsoft 365 setting that isn't in the
-export, so ask a Microsoft 365 administrator for its value.
+"Users can access Microsoft Copilot available in Power BI and Fabric" was
+off by default until 2026-12-08 and has been on by default since, so record
+a decision rather than rely on the default. Microsoft Copilot also needs
+"Fabric data available in Microsoft Copilot", a Microsoft 365 setting that
+isn't in the export, so ask a Microsoft 365 administrator for its value.
 
-On 2026-12-08 the standalone Copilot in Power BI setting turns off by default, and standalone Power BI Copilot retires on 2027-01-15.
+On 2026-12-08 the standalone Copilot in Power BI setting turned off by default, and standalone Power BI Copilot retires on 2027-01-15.
 Turning the standalone setting back on restores it only until 2027-01-15.
 
 During the preview, Microsoft Copilot also honors the approved-items
@@ -697,7 +697,7 @@ overrides.
       `## Data agents`.
 - [ ] A fresh export has `capacityOverrides`, and
       `agents/evidence/ai-settings-<YYYY-MM-DD>.md` records a decision for
-      each setting, including the two that change on 2026-12-08.
+      each setting, including the two whose defaults changed on 2026-12-08.
 
 ## Stretch goals
 

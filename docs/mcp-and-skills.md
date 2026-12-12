@@ -18,7 +18,7 @@ Challenge 00 installs the first two servers. The rest are optional. Statuses wer
 | [Fabric Core MCP Server](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/core-remote/overview-core-mcp-server) | Remote | GA | Manage workspaces, workspace roles, folders, items, and OneLake shortcuts, data access roles and settings |
 | [Fabric MCP Server](https://learn.microsoft.com/rest/api/fabric/articles/mcp-servers/pro-dev-local/overview-local-mcp-server) | Local | GA | Read API docs offline, work with OneLake files and tables, run jobs and use Data Factory tools |
 | [Hosted OneLake MCP](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp) | Remote | Preview | Browse files, inspect table metadata and manage directories in one item |
-| [Data Warehouse MCP](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server) | Remote | Preview | Run T-SQL against a warehouse or SQL analytics endpoint |
+| [Data Warehouse MCP](https://learn.microsoft.com/fabric/data-warehouse/data-warehouse-mcp-server) | Remote | Preview | Run T-SQL against a warehouse or SQL analytics endpoint. GA route: the [SQL query editor](https://learn.microsoft.com/fabric/data-warehouse/sql-query-editor) |
 | [Eventhouse MCP](https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-eventhouse) | Remote | Preview | Discover schemas and run KQL against Eventhouse data |
 | [Activator MCP](https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-activator) | Remote | Preview | Create and manage monitoring rules |
 | [Operations agent MCP](https://learn.microsoft.com/fabric/real-time-intelligence/mcp-remote-operations-agent) | Remote | Preview | Configure operations agent instructions, playbooks and monitoring |

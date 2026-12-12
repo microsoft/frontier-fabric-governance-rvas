@@ -145,8 +145,9 @@ small shared capacity have teams take turns, or use a larger SKU
 (<a href="https://learn.microsoft.com/fabric/data-engineering/spark-job-concurrency-and-queueing" target="_blank" rel="noopener">Learn</a>).</li>
 <li class="task"><input disabled="" type="checkbox"> One SPN per team, or one shared SPN with federated credentials for
 each team&#39;s copy (<a href="doc-identity-model.html#federated-credentials">Federated credentials</a>).
-An app takes at most 20 federated credentials and each copy needs
-three, so a shared SPN covers at most six teams
+An app takes at most 20 federated credentials. Each copy needs three,
+and Challenge 08 adds a fourth, so a shared SPN covers at most six
+teams, or five if they run Challenge 08
 (<a href="https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations" target="_blank" rel="noopener">Learn</a>).
 Unless everyone who can push is trusted, pick one of the options in
 <a href="doc-identity-model.html#pull-request-runs">Pull request runs</a>.</li>
@@ -651,7 +652,8 @@ Private Link decision and who runs the external share audit.</li>
 the team.</li>
 <li>Fabric policies aren&#39;t available in West Europe, North Europe, or West
 US; there, do § Task 7 instead of § Task 6.</li>
-<li>The Copilot defaults change on 2026-12-08 (§ Task 5, Preview).</li>
+<li>The Copilot defaults changed on 2026-12-08, and standalone Power BI
+Copilot retires on 2027-01-15 (§ Task 5, Preview).</li>
 </ul>
 </li>
 <li><strong>Done when:</strong> a merged <code>tenant/settings.yaml</code> change updates the setting,
@@ -662,8 +664,9 @@ with a Tenant settings finding.</li>
 <ul>
 <li><strong>Difficulty:</strong> High · <strong>Duration:</strong> 180–240 min · <strong>Dependencies:</strong> 00, 01, 02, 03, 04, 05, 09</li>
 <li><strong>Coach watch-outs:</strong><ul>
-<li>Start with the synthetic export (27 CSV files). Self-serve analytics is
-Preview; the synthetic export is the GA route.</li>
+<li>Start with the synthetic export (27 CSV files). A real export is set up
+on Purview&#39;s Solution integrations page, which is Preview; the
+synthetic export is the GA route.</li>
 <li>The pilot needs the silver and gold layers with data in
 <code>prd-fin-revenue</code>; without them, pilot in <code>dev-fin-revenue</code>.</li>
 <li>The certifier needs write permission on both gold items and must be in a

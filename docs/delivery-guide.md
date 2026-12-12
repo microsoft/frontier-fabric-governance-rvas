@@ -59,8 +59,9 @@ for the challenges.
       ([Learn](https://learn.microsoft.com/fabric/data-engineering/spark-job-concurrency-and-queueing)).
 - [ ] One SPN per team, or one shared SPN with federated credentials for
       each team's copy ([Federated credentials](identity-model.md#federated-credentials)).
-      An app takes at most 20 federated credentials and each copy needs
-      three, so a shared SPN covers at most six teams
+      An app takes at most 20 federated credentials. Each copy needs three,
+      and Challenge 08 adds a fourth, so a shared SPN covers at most six
+      teams, or five if they run Challenge 08
       ([Learn](https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations)).
       Unless everyone who can push is trusted, pick one of the options in
       [Pull request runs](identity-model.md#pull-request-runs).
@@ -394,7 +395,8 @@ Challenge 06 needs 08, so it doesn't fit in two days. Offer it as a follow-up.
     the team.
   - Fabric policies aren't available in West Europe, North Europe, or West
     US; there, do § Task 7 instead of § Task 6.
-  - The Copilot defaults change on 2026-12-08 (§ Task 5, Preview).
+  - The Copilot defaults changed on 2026-12-08, and standalone Power BI
+    Copilot retires on 2027-01-15 (§ Task 5, Preview).
 - **Done when:** a merged `tenant/settings.yaml` change updates the setting,
   or posts a plan in plan-only mode; and a portal change opens a drift issue
   with a Tenant settings finding.
@@ -402,8 +404,9 @@ Challenge 06 needs 08, so it doesn't fit in two days. Offer it as a follow-up.
 ### Challenge 13 — Purview Data Governance transition assessment
 - **Difficulty:** High · **Duration:** 180–240 min · **Dependencies:** 00, 01, 02, 03, 04, 05, 09
 - **Coach watch-outs:**
-  - Start with the synthetic export (27 CSV files). Self-serve analytics is
-    Preview; the synthetic export is the GA route.
+  - Start with the synthetic export (27 CSV files). A real export is set up
+    on Purview's Solution integrations page, which is Preview; the
+    synthetic export is the GA route.
   - The pilot needs the silver and gold layers with data in
     `prd-fin-revenue`; without them, pilot in `dev-fin-revenue`.
   - The certifier needs write permission on both gold items and must be in a

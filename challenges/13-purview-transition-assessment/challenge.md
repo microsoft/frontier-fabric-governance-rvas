@@ -79,8 +79,6 @@ In a Copilot CLI session, `/mcp add` adds the server too.
 
 ### Task 1 — Load the Purview export
 
-> **Preview** (checked 2026-11-28): Unified Catalog self-serve analytics — [Learn](https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics). GA route: the synthetic export in `data/purview-export/`.
-
 Self-serve analytics publishes Unified Catalog metadata to a Fabric lakehouse or an ADLS Gen2 account. The repo's `data/purview-export/` folder holds a synthetic export for a fictional Contoso tenant: 27 CSV files modeled on the self-serve analytics data model. Work through the challenge with it, then repeat the assessment on your real export. A real export has a different shape: Delta Parquet files in PascalCase folders under `DomainModel`, and some column names differ from the synthetic files.
 
 Check the workspace first. In a Copilot CLI session:
@@ -106,6 +104,8 @@ Every table loaded.
 `custom_access_use_case` is empty by design. A missing file or any other empty table raises an error that names it. Rerunning the notebook replaces the tables.
 
 Task 6 pilots one slice of this export: the Revenue subdomain of Corporate Finance, the Revenue reporting data product, the assets `fact_revenue` and `sm_gold_revenue`, the glossary terms Revenue, Recognized revenue and Deferred revenue, the critical data element Revenue amount, the quality rule "Revenue amount is not empty" and the data product's access policy set.
+
+> **Preview** (checked 2026-12-12): Solution integrations, the Purview portal page where self-serve analytics is set up — [Learn](https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics). GA route: the synthetic export in `data/purview-export/`.
 
 **Real export (optional).** A Data Governance Administrator turns on self-serve analytics:
 
