@@ -81,7 +81,8 @@ for (const page of pages) {
   html = html.replace(/\s*<!--[^<]*TOP NAV[^<]*-->\s*/g, '\n');
   html = html.replace(/\s*<nav class="topnav">[\s\S]*?<\/nav>/, `\n${navHtml(activeKey(page))}\n`);
   html = html.replace(/\s*<!--[^<]*FOOTER[^<]*-->\s*/g, '\n');
-  html = html.replace(/\s*<footer\b[\s\S]*?<\/footer>/, `\n${footerHtml}\n`);
+  // Also absorb the blank lines after the footer, so a rebuild doesn't add one each time.
+  html = html.replace(/\s*<footer\b[\s\S]*?<\/footer>(?:[^\S\n]*\n)*/, `\n${footerHtml}\n\n`);
   html = injectScript(html);
   writeFileSync(path, html);
 }
