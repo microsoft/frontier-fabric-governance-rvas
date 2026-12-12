@@ -121,9 +121,6 @@ copilot plugin install fabric-skills@fabric-collection
 <p>In a Copilot CLI session, <code>/mcp add</code> adds the server too.</p>
 <h2 id="tasks">Tasks</h2>
 <h3 id="task-1-load-the-purview-export">Task 1 — Load the Purview export</h3>
-<blockquote>
-<p><strong>Preview</strong> (checked 2026-11-28): Unified Catalog self-serve analytics — <a href="https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics" target="_blank" rel="noopener">Learn</a>. GA route: the synthetic export in <code>data/purview-export/</code>.</p>
-</blockquote>
 <p>Self-serve analytics publishes Unified Catalog metadata to a Fabric lakehouse or an ADLS Gen2 account. The repo&#39;s <code>data/purview-export/</code> folder holds a synthetic export for a fictional Contoso tenant: 27 CSV files modeled on the self-serve analytics data model. Work through the challenge with it, then repeat the assessment on your real export. A real export has a different shape: Delta Parquet files in PascalCase folders under <code>DomainModel</code>, and some column names differ from the synthetic files.</p>
 <p>Check the workspace first. In a Copilot CLI session:</p>
 <pre><code class="language-text">Use list_items to list the items in the sbx-plt-purview-assess workspace.
@@ -141,6 +138,9 @@ Every table loaded.
 </code></pre>
 <p><code>custom_access_use_case</code> is empty by design. A missing file or any other empty table raises an error that names it. Rerunning the notebook replaces the tables.</p>
 <p>Task 6 pilots one slice of this export: the Revenue subdomain of Corporate Finance, the Revenue reporting data product, the assets <code>fact_revenue</code> and <code>sm_gold_revenue</code>, the glossary terms Revenue, Recognized revenue and Deferred revenue, the critical data element Revenue amount, the quality rule &quot;Revenue amount is not empty&quot; and the data product&#39;s access policy set.</p>
+<blockquote>
+<p><strong>Preview</strong> (checked 2026-12-12): Solution integrations, the Purview portal page where self-serve analytics is set up — <a href="https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics" target="_blank" rel="noopener">Learn</a>. GA route: the synthetic export in <code>data/purview-export/</code>.</p>
+</blockquote>
 <p><strong>Real export (optional).</strong> A Data Governance Administrator turns on self-serve analytics:</p>
 <ol>
 <li>In <code>purview_export</code>, select Properties on <code>Files</code> and copy its URL. Add the name of the folder Purview should write to at the end of the URL.</li>

@@ -71,7 +71,7 @@
 <li>Export tenant settings with their capacity, domain and workspace overrides, and choose which settings the repo owns.</li>
 <li>Apply settings and capacity overrides from YAML: a plan on every PR and an apply on merge, within the API&#39;s rate limit.</li>
 <li>Report drift nightly, including the overrides the API can only list.</li>
-<li>Handle the Copilot setting change due on 2026-12-08.</li>
+<li>Record a decision on the Copilot settings whose defaults changed on 2026-12-08.</li>
 <li>Block an item type with a Fabric policy, and know the GA route where policies aren&#39;t available.</li>
 </ol>
 <h2 id="prerequisites">Prerequisites</h2>
@@ -103,7 +103,7 @@ GET https://api.fabric.microsoft.com/v1/admin/workspaces/delegatedTenantSettingO
     enabled: true
     enabledSecurityGroups: [sg-fabric-workspace-provisioner]
     owner: plt
-  - title: Make Microsoft Copilot available in Power BI and Fabric
+  - title: Users can access Microsoft Copilot available in Power BI and Fabric
     enabled: true
     owner: plt
     justification: Approved for all users; see the decision record.
@@ -133,13 +133,13 @@ DELETE https://api.fabric.microsoft.com/v1/admin/capacities/{capacityId}/delegat
 <p>To test it, change one of your settings in OneLake catalog &gt; Govern &gt; Configurations &gt; Tenant settings; where Govern isn&#39;t available, for example with tenant Private Link, use Settings &gt; Admin portal &gt; Tenant settings. Then run <code>drift.yml</code> from the Actions tab instead of waiting for the night; the issue it opens shows the change under <code>## Tenant settings</code>. Each run opens a new issue until the drift is gone, and the workflow never closes them. Revert your change, rerun <code>drift.yml</code>, and close the issues once the run is clean.</p>
 <h3 id="task-5-the-copilot-change">Task 5 — The Copilot change</h3>
 <blockquote>
-<p><strong>Preview</strong> (checked 2026-11-27): Microsoft Copilot in Power BI and Fabric — <a href="https://learn.microsoft.com/fabric/iq/connectors/copilot-power-bi-fabric" target="_blank" rel="noopener">Learn</a>. GA route: record both settings as the export shows them on the day you run the task.</p>
+<p><strong>Preview</strong> (checked 2026-12-12): Microsoft Copilot in Power BI and Fabric — <a href="https://learn.microsoft.com/fabric/iq/connectors/copilot-power-bi-fabric" target="_blank" rel="noopener">Learn</a>. GA route: record both settings as the export shows them on the day you run the task.</p>
 </blockquote>
-<p>On 2026-12-08 the standalone Power BI Copilot setting turns off by default, and &quot;Make Microsoft Copilot available in Power BI and Fabric&quot; turns on by default. Admins can turn the standalone setting back on until standalone Power BI Copilot and App Copilot retire on 2027-01-15; turning it on doesn&#39;t extend that date. Copilot in the report pane isn&#39;t part of the change.</p>
+<p>On 2026-12-08 the standalone Power BI Copilot setting turned off by default, and &quot;Users can access Microsoft Copilot available in Power BI and Fabric&quot; turned on by default. Admins can turn the standalone setting back on until standalone Power BI Copilot and App Copilot retire on 2027-01-15; turning it on doesn&#39;t extend that date. Copilot in the report pane isn&#39;t part of the change.</p>
 <ol>
 <li>Find both settings in the export. Learn words the standalone setting&#39;s title two ways, so take the exact title from the export. Record the decision in <code>tenant/settings.yaml</code> and a short <code>docs/decisions/copilot.md</code> (what, who, when). If you did <a href="challenge-06-data-agent-governance.html">challenge 06</a> Task 7, &quot;Review the AI tenant settings&quot;, its review already records both settings and the OpenAI subprocessor setting, so link to it from <code>docs/decisions/copilot.md</code> rather than record them there again.</li>
 <li>Record the Microsoft 365 side: unless a Microsoft 365 admin enables &quot;Fabric data available in Microsoft Copilot&quot;, Copilot can&#39;t use Fabric data, and that setting isn&#39;t in the Fabric export. If standalone Copilot is restricted to approved items, Microsoft Copilot honors that during the preview, so include that setting in the decision.</li>
-<li>Before 2026-12-08, compare the decision with the new defaults and prepare the PR where they differ. After that date, confirm the export and check the nightly drift report.</li>
+<li>Compare the decision with a fresh export, which shows both settings&#39; current values. Where they differ, open a PR: the plan comment shows the change, and the merge applies it. Then check the nightly drift report.</li>
 </ol>
 <h3 id="task-6-block-an-item-type-with-a-fabric-policy">Task 6 — Block an item type with a Fabric policy</h3>
 <blockquote>
