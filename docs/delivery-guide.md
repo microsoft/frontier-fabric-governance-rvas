@@ -404,8 +404,9 @@ Challenge 06 needs 08, so it doesn't fit in two days. Offer it as a follow-up.
 ### Challenge 13 — Purview Data Governance transition assessment
 - **Difficulty:** High · **Duration:** 180–240 min · **Dependencies:** 00, 01, 02, 03, 04, 05, 09
 - **Coach watch-outs:**
-  - Start with the synthetic export (27 CSV files). Self-serve analytics is
-    Preview; the synthetic export is the GA route.
+  - Start with the synthetic export (27 CSV files). A real export is set up
+    on Purview's Solution integrations page, which is Preview; the
+    synthetic export is the GA route.
   - The pilot needs the silver and gold layers with data in
     `prd-fin-revenue`; without them, pilot in `dev-fin-revenue`.
   - The certifier needs write permission on both gold items and must be in a
