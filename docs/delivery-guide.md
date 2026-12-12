@@ -394,7 +394,8 @@ Challenge 06 needs 08, so it doesn't fit in two days. Offer it as a follow-up.
     the team.
   - Fabric policies aren't available in West Europe, North Europe, or West
     US; there, do § Task 7 instead of § Task 6.
-  - The Copilot defaults change on 2026-12-08 (§ Task 5, Preview).
+  - The Copilot defaults changed on 2026-12-08, and standalone Power BI
+    Copilot retires on 2027-01-15 (§ Task 5, Preview).
 - **Done when:** a merged `tenant/settings.yaml` change updates the setting,
   or posts a plan in plan-only mode; and a portal change opens a drift issue
   with a Tenant settings finding.
