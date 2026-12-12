@@ -59,8 +59,9 @@ for the challenges.
       ([Learn](https://learn.microsoft.com/fabric/data-engineering/spark-job-concurrency-and-queueing)).
 - [ ] One SPN per team, or one shared SPN with federated credentials for
       each team's copy ([Federated credentials](identity-model.md#federated-credentials)).
-      An app takes at most 20 federated credentials and each copy needs
-      three, so a shared SPN covers at most six teams
+      An app takes at most 20 federated credentials. Each copy needs three,
+      and Challenge 08 adds a fourth, so a shared SPN covers at most six
+      teams, or five if they run Challenge 08
       ([Learn](https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations)).
       Unless everyone who can push is trusted, pick one of the options in
       [Pull request runs](identity-model.md#pull-request-runs).
