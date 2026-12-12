@@ -342,12 +342,6 @@ Which User principals hold Admin on workspaces whose manifest under workspaces/ 
 The answers should match `access/`. A difference is drift, and Task 3's drift
 report should list it too.
 
-If you also use the hosted OneLake MCP server (Preview), don't treat its
-`onelake_get_principal_access` result as proof of access: it can report
-`canRead: false` even when you can read the item. OneLake checks permissions on
-each operation, so the operation's own result is the answer
-([Learn](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp)).
-
 Then audit admin coverage across workspaces with a Skill. It calls admin APIs,
 so run it signed in as a Fabric administrator, or as the SPN.
 
@@ -505,6 +499,11 @@ identities in a tenant" setting, under Developer settings in OneLake catalog >
 - A role change made from chat is drift until `access/` changes too. With
   `allowRemovals: true`, the next provisioner run removes it. Use chat to look,
   and PRs to change.
+- If you also use the hosted OneLake MCP server (Preview), don't treat its
+  `onelake_get_principal_access` result as proof of access: it can report
+  `canRead: false` even when you can read the item. OneLake checks permissions
+  on each operation, so the operation's own result is the answer
+  ([Learn](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp)).
 - **Microsoft MCP Server for IT Admins (optional).** It lets chat resolve users
   and groups by name; the Core MCP tools page calls it the Microsoft MCP Server
   for Enterprise. It supports delegated permissions only, so it runs as you,
