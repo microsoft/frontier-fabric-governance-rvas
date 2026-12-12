@@ -39,6 +39,24 @@ Then check these:
 - APM without `-g` writes the servers to `.mcp.json` in the folder you ran it in. Copilot CLI loads that file only in a trusted folder, and `copilot -p` skips it in an untrusted one. Trust the folder, or install again with `-g`.
 - The local Fabric MCP Server needs Node.js 22 or later. It reads `--namespace` and `--read-only` when it starts, so restart it or start a new session after you change them.
 
+### `search_catalog` doesn't find an item
+
+> **Preview** (checked 2026-12-12): Catalog Search API, which the Core MCP `search_catalog` tool calls — [Learn](https://learn.microsoft.com/rest/api/fabric/core/catalog/search). GA route: List Items, which returns descriptions and tags.
+
+`search_catalog` returns only items you can read, and it matches only display names, workspace names and descriptions. Learn says new and updated entries can take a couple of minutes to appear ([catalog search overview](https://learn.microsoft.com/rest/api/fabric/articles/onelakecatalog/overview)), but the `onelake-catalog-cli` skill warns that the index can lag up to 24 hours. Check that you can open the item, and search for a word from its name or description. To confirm a change you just made, read the item with `get_item`. Don't gate a pull request on a search hit.
+
+### Hosted OneLake MCP tools fail
+
+> **Preview** (checked 2026-12-12): Hosted OneLake MCP — [Learn](https://learn.microsoft.com/fabric/onelake/onelake-hosted-mcp). GA route: the local Fabric MCP Server's onelake tools, or the Core MCP Server for shortcuts and data access roles.
+
+Start with what [Hosted OneLake MCP](mcp-and-skills.md#hosted-onelake-mcp) says a connection needs. Then check these:
+
+- Initialization returns `404`: confirm the item, the environment and the endpoint's availability before you configure the agent.
+- Initialization works, but a tool fails: "A name-addressed URL can initialize successfully but fail when a tool uses its URL context." Put the workspace and item IDs in the URL, and use names only as tool arguments.
+- The server rejects the token: request one for the Azure Storage audience, `https://storage.azure.com/`. A Fabric API token doesn't work.
+- A tool rejects its arguments: leave out optional strings such as `path` and `prefix` instead of sending `null`.
+- `onelake_get_principal_access` returns `canRead: false`: it "can report canRead: false even when the same caller can read the item". Test the read itself, as that identity.
+
 ## Sign-in and permissions
 
 ### `AADSTS700213` or `AADSTS70021` in the Azure login step (OIDC)
@@ -207,3 +225,132 @@ With `LIVE_CHECKS=true`, `validate.py` looks up each group owner in Microsoft Gr
 ```bash
 az ad group show --group grp_fabric_dev_plt_admin --query id -o tsv
 ```
+
+## Catalog metadata
+
+### Update Item rejects the service principal
+
+Update Item supports a service principal only "When the item type in the call is supported" ([Update Item](https://learn.microsoft.com/rest/api/fabric/core/items/update-item)), and Learn names no error code for the other types. Set the description in the portal to the manifest's text. `apply_catalog.py` and `provision_items.py` write only what changed, so the next run skips the item, and drift stays clean. Add each item type that rejects the service principal to this entry, as challenge 09's Task 3 asks.
+
+### An endorsement finding doesn't clear
+
+No API writes endorsement. Either correct the manifest's `endorsement`, or change the item's endorsement in its settings in the portal. Promoting needs write permission on the item, and certifying also needs authorization from a Fabric administrator ([Endorsement](https://learn.microsoft.com/fabric/fundamentals/endorsement-promote-certify)). If nobody on your team can certify, a Fabric administrator can authorize you in the Certification tenant setting, or delegate certification setup to domain administrators ([Enable item certification](https://learn.microsoft.com/fabric/admin/endorsement-certification-enable)). A lakehouse without `endorsementDetails` is listed as unchecked, which isn't drift. After the fix, run **drift** from **Actions** and close the old issues, as in [A new drift issue every day](#a-new-drift-issue-every-day).
+
+### Govern shows old numbers, or isn't there
+
+A Fabric administrator's view refreshes once a day. An item owner's view refreshes each time Govern opens, and **Refresh** gets the latest data ([Govern](https://learn.microsoft.com/fabric/governance/onelake-catalog-govern)). Govern isn't available when Private Link is activated, and it doesn't support guest users. There, use the `onelake-catalog-cli` report in `catalog/reports/`.
+
+## OneLake security
+
+### A read test doesn't match the roles
+
+Role changes take about 5 minutes to apply, and changes to a group's members about an hour. Engines with their own cache can take another hour ([Data access control model](https://learn.microsoft.com/fabric/onelake/security/data-access-control-model)). Wait that long, then check these ([Troubleshoot OneLake security for SQL analytics endpoints](https://learn.microsoft.com/fabric/onelake/security/troubleshoot-onelake-security-for-sql-analytics-endpoints)):
+
+- The test user is a Viewer of the workspace, has no other access to the lakehouse, and is in the groups your test expects. Admins, Members and Contributors bypass the roles.
+- A user, not the service principal, owns the lakehouse, and that user is an Admin, Member or Contributor. To take it over, open the lakehouse's settings and select **Take over** on the **About** tab. You need read and write permissions on the lakehouse ([Take over item ownership](https://learn.microsoft.com/fabric/fundamentals/item-ownership-take-over)).
+- The SQL analytics endpoint uses User's identity access mode. New endpoints start in delegated identity mode, so an Admin or Member switches each one: open the endpoint, then **Security** > **View data access mode** > **Data access mode settings** > **User's identity access mode** > **Apply**.
+- No role member is a mail-enabled group or a distribution list. OneLake security on the SQL analytics endpoint doesn't support them.
+- Nobody renamed a table outside the manifest or edited the endpoint's `OLS_` roles.
+
+### `PreconditionFailed`, or "OneLake security roles changed outside Git"
+
+Someone changed the roles in Fabric outside Git, so `apply_onelake_security.py` didn't apply the manifest and exited 2, and the workflow opened the issue from `onelake-security-report.md`. With `PreconditionFailed`, the change came after the script read the roles, so the report can miss it. Select **Re-run all jobs** on the run that opened the issue: the rerun reads the roles again and opens a new issue that shows the change. Then either:
+
+- Keep the change: add it to the manifest and merge. The run after that merge reports it once more, because it compares the live roles with the manifest's previous version. The live roles already match the manifest, so close that issue too.
+- Undo it: run **onelake-security** from **Actions**. A manual run has no previous commit, so it skips that comparison and writes the manifest's roles.
+
+Then close the workflow's issues, and any nightly drift issue that reported the same change.
+
+### `apply_onelake_security.py` stops on 401 or 403
+
+Writing roles needs Reshare on the item, so the service principal must be an Admin or Member of the workspace, as [challenge 10](../challenges/10-onelake-security-as-code/challenge.md)'s prerequisites say. For other causes, see [Sign-in works, but a call returns 401 or 403](#sign-in-works-but-a-call-returns-401-or-403).
+
+### `DataAccessRoleChangeRestrictedByPolicy`
+
+The tenant's "Manage OneLake data access roles" policy doesn't let the caller change the data access roles on this item ([Create Or Update Data Access Roles](https://learn.microsoft.com/rest/api/fabric/core/onelake-data-access-security/create-or-update-data-access-roles)). A retry won't help. Ask your Fabric administrator which callers the policy allows.
+
+### Roles disappeared after the first apply
+
+The bulk call deletes every role the request leaves out. Add the missing roles to the manifest from challenge 10's Task 1 export, and merge. With `keepDefaultReader: true`, the script copies the live `DefaultReader` role, so it can't bring back a deleted one. Users who relied on `DefaultReader` lose data access even with ReadAll, so give them a role in the manifest.
+
+## Network
+
+### `apply_network.py` exits 3, or the policy won't apply
+
+Exit 3 means a call returned 401 or 403. Setting the policy needs the Admin role on the workspace ([Set Network Communication Policy](https://learn.microsoft.com/rest/api/fabric/core/workspaces/set-network-communication-policy)). Then check these:
+
+- The three tenant settings under Advanced networking are on. The inbound setting is off by default and can take up to 15 minutes to apply.
+- The workspace is on an F SKU capacity, not a trial.
+- `Microsoft.Network` is re-registered on your Azure subscription.
+- The workspace holds only item types that outbound access protection supports. You can't turn it on otherwise ([Outbound access protection](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview)).
+
+If the write fails because the ETag changed, someone edited the policy after the script read it. Find out what they changed before you rerun **network** from **Actions**: the rerun replaces their edit with the manifest.
+
+### `RequestDeniedByInboundPolicy`, or you're locked out
+
+> **Preview** (checked 2026-12-12): Set Firewall Rules API — [Learn](https://learn.microsoft.com/rest/api/fabric/core/workspaces/set-firewall-rules). GA route: set the rules in the portal under Workspace settings > Inbound networking.
+
+Inbound `Deny` can also block the pipeline's own calls from the self-hosted runner. Add the runner's public IP to the rules, or set the rules in the portal and keep the manifest as the record. The runner can still fix the policy, because the communication policy API "remains accessible from public networks, even if public access to the workspace is blocked", although tenant-level network restrictions still apply ([Private links support](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support)). If a bad IP rule locks you out, Learn says to "use the API to update IP firewall rules" ([IP firewall](https://learn.microsoft.com/fabric/security/security-workspace-level-firewall-overview)).
+
+### A read from outside the allowed network still works
+
+The firewall rules apply only while inbound is `Deny`, so check the live policy first. Denying public access can take up to 30 minutes to take effect, so retry for that long before you record a failed test ([Set up private links](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-set-up)).
+
+### Sessions start slowly, or `pip install` fails
+
+Both are expected with outbound access protection. It turns off starter pools, so sessions take about 3–5 minutes to start, and Spark can't reach PyPI. Download the wheel files and their dependencies on another machine, and upload them to the environment as custom libraries, which Learn recommends, or host a PyPI mirror. JFrog Artifactory and Azure Artifact Feed connections aren't supported in workspaces with outbound access protection ([Manage libraries with outbound access protection](https://learn.microsoft.com/fabric/data-engineering/environment-manage-library-with-outbound-access-protection)).
+
+### `audit_external_shares.py` exits 2 or 3
+
+Exit 2 means a share isn't in `network/external-shares.yaml`. Add the shares you approve to the file, and revoke the others. Learn warns that "A revoked external data share can't be restored" ([Manage external data sharing](https://learn.microsoft.com/fabric/governance/external-data-sharing-manage)).
+
+Exit 3 means a call returned 401 or 403. Learn says: "To use this API, enable the External data sharing admin switch for the calling principal" ([List External Data Shares](https://learn.microsoft.com/rest/api/fabric/admin/external-data-shares-provider/list-external-data-shares)). For the service principal, add `sg-fabric-workspace-provisioner` to the "External data sharing" tenant setting, and check that the group is in "Service principals can access read-only admin APIs" and "Service principals can access admin APIs used for updates". The External data sharing setting also lets the service principal create shares. If it shouldn't, have a Fabric administrator run the audit instead.
+
+## Tenant settings
+
+### 403 after a tenant settings apply
+
+If the apply took `sg-fabric-workspace-provisioner` out of a setting it needs, the job removed its own access. A Fabric administrator adds the group back under **OneLake catalog** > **Govern** > **Configurations** > **Tenant settings**, or **Settings** > **Admin portal** > **Tenant settings** where Govern isn't available. Then fix `tenant/settings.yaml` to match. A tenant setting change can take up to 15 minutes to apply ([About tenant settings](https://learn.microsoft.com/fabric/admin/about-tenant-settings)). Before you merge a change, check the plan comment for changes to the group's own settings. For other 403s, see [Sign-in works, but a call returns 401 or 403](#sign-in-works-but-a-call-returns-401-or-403).
+
+## Fabric policies
+
+> **Preview** (checked 2026-12-12): Fabric policies and the policy set APIs — [Learn](https://learn.microsoft.com/fabric/governance/fabric-policies-overview). GA route: Task 7 of [challenge 12](../challenges/12-tenant-settings-policies-as-code/challenge.md).
+
+### Policies aren't available
+
+Fabric policies aren't available in West Europe, North Europe or West US. On a capacity in those regions, do challenge 12's Task 7 instead. Elsewhere, check that a Fabric administrator turned on the Policies tenant setting, and that it includes the capacity admin if it's limited to security groups.
+
+### The skill can't create the policy set
+
+Create it in the portal: in `sbx-plt-policies`, select **New item** > **Policy set**, and set **Policy set scope** to **A capacity**. You can't change the scope later. Then let the skill add the rule.
+
+### The policy set isn't enforced
+
+A new policy set stays inactive until the capacity admin activates it, and "Git doesn't support activation" ([Fabric policies REST API](https://learn.microsoft.com/fabric/governance/fabric-policies-rest-api)). The service principal can't activate it either, because it isn't a capacity admin. In the set's **Status** menu, select **Active** and then the capacity, or call the [Activate Policy Set API](https://learn.microsoft.com/rest/api/fabric/policyset/activation/activate) with the capacity's ID as `capacityId`. A capacity has one active set, and the API replaces an active set only with `allowReplace=true`; the default is false. The Policies Center, under **OneLake catalog** > **Govern**, shows the active set. Changes take up to 15 minutes to apply.
+
+### A policy blocks the wrong items
+
+Rule values are API item types, not portal names: a pipeline is `DataPipeline` ([Policy set definition](https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/policyset-definition)). Once a policy has rules, it blocks every item creation that no rule allows. Changes take up to 15 minutes to apply. Before you change a rule, find the denied operation in the Fabric audit logs.
+
+## Purview transition
+
+### The load notebook stops on a table
+
+The error names the table. Check that every CSV file from `data/purview-export/` is in the `purview-export` folder under `Files` in `purview_export`, and that `purview_export` is the notebook's default lakehouse. If you changed either while a session was running, restart the session. `custom_access_use_case` is empty by design. A complete load ends with "Loaded 27 of 27 tables."
+
+### The real export doesn't arrive, or doesn't load
+
+> **Preview** (checked 2026-12-12): Solution integrations, the Purview portal page where self-serve analytics is set up — [Learn](https://learn.microsoft.com/purview/unified-catalog-self-serve-analytics). GA route: the synthetic export in `data/purview-export/`.
+
+A Data Governance Administrator sets up the real export. If it doesn't arrive or doesn't load, check these:
+
+- Managed private endpoints: "Publishing Unified Catalog metadata to a Fabric workspace isn't supported in Fabric tenants with Managed Private Endpoints enabled." Learn's workaround is a Fabric tenant without them.
+- Only governed assets: "Purview only publishes governed assets data."
+- The Purview managed identity is a Contributor on `sbx-plt-purview-assess`, through `access/sbx-plt-purview-assess.yaml`.
+- The export lands under `Files` as Delta Parquet, one PascalCase folder per table under `DomainModel`. Don't run the notebook on it: under `Tables`, create a OneLake shortcut to each table folder you need.
+- Before you run `inventory.sql` and `holders.sql`, check each table's columns and change the names in both scripts.
+- A deleted and re-created asset gets a new ID, so match assets across exports by name.
+
+### A read test fails after an access change
+
+Workspace access changes take effect the next time the user signs in to Fabric ([Give access to workspaces](https://learn.microsoft.com/fabric/fundamentals/give-access-workspaces)), so sign in again as the test identity. With OneLake security on, allow up to two hours, as in [A read test doesn't match the roles](#a-read-test-doesnt-match-the-roles). If the producer's read fails too, fix that first: until it works, a refused read proves nothing about access.
